@@ -1,12 +1,16 @@
 //! DocModel: the safe subset of a DOCX, with styles already resolved (every
 //! paragraph and run carries its final properties), in points.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Document {
     pub page: PageSetup,
     pub blocks: Vec<Block>,
+    pub headers: HeaderFooters,
+    pub footers: HeaderFooters,
+    /// Images by the virtual path the Typst source refers to.
+    pub files: BTreeMap<String, Vec<u8>>,
     /// Features outside the subset that were seen (and dropped or approximated).
     pub unsupported: BTreeSet<&'static str>,
 }
@@ -19,6 +23,31 @@ pub struct PageSetup {
     pub margin_right: f64,
     pub margin_bottom: f64,
     pub margin_left: f64,
+    /// Page top to the header's top (`w:pgMar/@w:header`).
+    pub header_distance: f64,
+    /// Page bottom to the footer's bottom (`w:pgMar/@w:footer`).
+    pub footer_distance: f64,
+    /// `w:titlePg`: the first page has its own header and footer.
+    pub title_page: bool,
+    /// `w:evenAndOddHeaders` (settings): even pages have their own.
+    pub even_and_odd: bool,
+    /// `w:pgNumType/@w:start`.
+    pub number_start: Option<i64>,
+}
+
+/// One kind of header (or footer) per page type; `None` where the document
+/// has none.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct HeaderFooters {
+    pub default: Option<Vec<Block>>,
+    pub first: Option<Vec<Block>>,
+    pub even: Option<Vec<Block>>,
+}
+
+impl HeaderFooters {
+    pub fn is_empty(&self) -> bool {
+        self.default.is_none() && self.first.is_none() && self.even.is_none()
+    }
 }
 
 impl Default for PageSetup {
@@ -31,6 +60,11 @@ impl Default for PageSetup {
             margin_right: 90.0,
             margin_bottom: 72.0,
             margin_left: 90.0,
+            header_distance: 36.0,
+            footer_distance: 36.0,
+            title_page: false,
+            even_and_odd: false,
+            number_start: None,
         }
     }
 }
@@ -49,6 +83,8 @@ pub struct Paragraph {
     pub mark: RunProps,
     /// List label ("1.", "•") drawn before the first line.
     pub label: Option<Box<Label>>,
+    /// Floating images anchored to this paragraph (no text wrap).
+    pub anchors: Vec<Anchor>,
     pub inlines: Vec<Inline>,
 }
 
@@ -81,6 +117,89 @@ pub enum Inline {
     /// A footnote: its reference mark goes here, its paragraphs at the
     /// bottom of the page.
     Footnote(Vec<Block>),
+    /// A page number field (`PAGE`, `NUMPAGES`).
+    Field {
+        kind: FieldKind,
+        props: RunProps,
+    },
+    /// A picture in the line of text.
+    Image(Image),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FieldKind {
+    Page,
+    NumPages,
+}
+
+/// A picture: a file of `Document::files`, drawn at this size in points.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Image {
+    pub path: String,
+    pub width: f64,
+    pub height: f64,
+}
+
+/// A picture or line placed relative to its paragraph, the margin or the page.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Anchor {
+    pub content: Floating,
+    pub horizontal: Position,
+    pub vertical: Position,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Floating {
+    Image(Image),
+    Line(Line),
+}
+
+impl Floating {
+    /// Width and height of the frame, in points.
+    pub fn size(&self) -> (f64, f64) {
+        match self {
+            Self::Image(image) => (image.width, image.height),
+            Self::Line(line) => (line.width, line.height),
+        }
+    }
+}
+
+/// A straight line shape across its frame (top-left to bottom-right, or
+/// the other diagonal when flipped).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Line {
+    pub width: f64,
+    pub height: f64,
+    /// Stroke thickness in points.
+    pub stroke: f64,
+    /// `RRGGBB`.
+    pub color: String,
+    /// Runs bottom-left to top-right.
+    pub rising: bool,
+}
+
+/// One axis of an anchor's position.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Position {
+    pub from: PositionFrom,
+    /// Offset in points, or an alignment within the reference.
+    pub place: Placement,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PositionFrom {
+    Page,
+    Margin,
+    /// The text column (horizontally) or the paragraph (vertically).
+    Text,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Placement {
+    Offset(f64),
+    Start,
+    Center,
+    End,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

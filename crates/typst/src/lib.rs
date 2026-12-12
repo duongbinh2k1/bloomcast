@@ -4,6 +4,7 @@
 //! Written for docgen, using office2pdf (Apache-2.0) as a reading reference
 //! only (docs/13-office2pdf-notes.md); no code is copied from it.
 
+mod drawing;
 mod fonts;
 pub mod model;
 mod numbering;
@@ -116,7 +117,7 @@ pub fn convert(docx: &[u8], fonts: &Arc<FontSet>, options: Options) -> Result<Re
     timings.generate = started.elapsed();
 
     let started = Instant::now();
-    let world = world::DocWorld::new(generated.source.clone(), Arc::clone(fonts));
+    let world = world::DocWorld::new(generated.source.clone(), Arc::clone(fonts), &document.files);
     let compiled = typst::compile::<PagedDocument>(&world);
     let paged = compiled.output.map_err(|errors| {
         Error::Typeset(

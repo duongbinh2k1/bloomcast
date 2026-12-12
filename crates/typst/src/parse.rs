@@ -2,15 +2,16 @@
 //! resolves styles, and records every feature outside the safe subset in
 //! `Document::unsupported` instead of failing.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use docgen_ooxml::{Limits, Package};
 use unicode_normalization::UnicodeNormalization;
 
 use crate::Error;
+use crate::drawing::{self, Drawing};
 use crate::model::{
-    Align, Block, Cell, CellAlign, Document, Inline, PageSetup, Paragraph, ParagraphProps, Row,
-    RunProps, Table,
+    Align, Anchor, Block, Cell, CellAlign, Document, FieldKind, Floating, HeaderFooters, Image,
+    Inline, PageSetup, Paragraph, ParagraphProps, Row, RunProps, Table,
 };
 use crate::numbering::{NumberRef, Numbering};
 use crate::styles::{
@@ -45,9 +46,50 @@ pub fn read(docx: &[u8]) -> Result<Document, Error> {
                 .collect()
         })
         .unwrap_or_default();
-    let mut reader = Reader::new(&sheet, numbering);
+    let even_and_odd = parse_part(&package, &format!("{folder}/settings.xml"))?
+        .and_then(|settings| settings.child("evenAndOddHeaders").map(toggle))
+        .unwrap_or(false);
+    let mut reader = Reader::new(&sheet, numbering, &package, &main);
     reader.footnotes = notes;
-    Ok(reader.document(&document))
+    let mut document = reader.document(&document)?;
+    document.page.even_and_odd = even_and_odd;
+    Ok(document)
+}
+
+/// Image formats Typst can draw, by file extension.
+const IMAGE_FORMATS: [&str; 6] = ["png", "jpg", "jpeg", "gif", "svg", "webp"];
+
+/// A field being read: `w:fldChar` begin … separate … end.
+#[derive(Debug, Default)]
+struct OpenField {
+    instruction: String,
+    /// The field is drawn by Typst, so its cached result is skipped.
+    replaced: bool,
+    in_result: bool,
+}
+
+fn field_kind(instruction: &str) -> Option<FieldKind> {
+    match instruction
+        .split_whitespace()
+        .next()?
+        .to_ascii_uppercase()
+        .as_str()
+    {
+        "PAGE" => Some(FieldKind::Page),
+        "NUMPAGES" | "SECTIONPAGES" => Some(FieldKind::NumPages),
+        _ => None,
+    }
+}
+
+/// Internal relationships of `part`: id → target part.
+fn relationships(package: &Package, part: &str) -> HashMap<String, String> {
+    package
+        .relationships_of(part)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|r| r.mode == docgen_ooxml::TargetMode::Internal)
+        .map(|r| (r.id, r.target))
+        .collect()
 }
 
 fn parse_part(package: &Package, name: &str) -> Result<Option<Element>, Error> {
@@ -60,6 +102,13 @@ fn parse_part(package: &Package, name: &str) -> Result<Option<Element>, Error> {
 struct Reader<'a> {
     sheet: &'a StyleSheet,
     numbering: Numbering,
+    package: &'a Package,
+    /// Relationships (id → part) of the part being read.
+    relationships: HashMap<String, String>,
+    /// Images used so far: virtual path → bytes, and part → virtual path.
+    files: BTreeMap<String, Vec<u8>>,
+    media: HashMap<String, String>,
+    fields: Vec<OpenField>,
     /// `footnotes.xml` by `w:id`.
     footnotes: HashMap<String, Element>,
     /// Inside a footnote: a reference there is ignored (Word allows none).
@@ -68,36 +117,72 @@ struct Reader<'a> {
 }
 
 impl<'a> Reader<'a> {
-    fn new(sheet: &'a StyleSheet, numbering: Numbering) -> Self {
+    fn new(sheet: &'a StyleSheet, numbering: Numbering, package: &'a Package, part: &str) -> Self {
         Self {
             sheet,
             numbering,
+            package,
+            relationships: relationships(package, part),
+            files: BTreeMap::new(),
+            media: HashMap::new(),
+            fields: Vec::new(),
             footnotes: HashMap::new(),
             in_footnote: false,
             unsupported: BTreeSet::new(),
         }
     }
 
-    fn document(mut self, document: &Element) -> Document {
+    fn document(mut self, document: &Element) -> Result<Document, Error> {
         let mut blocks = Vec::new();
         let mut page = PageSetup::default();
+        let mut references = Vec::new();
         if let Some(body) = document.child("body") {
             for child in body.elements() {
                 if child.name == "sectPr" {
-                    page = self.section(child);
+                    (page, references) = self.section(child);
                 } else {
                     self.block(child, &mut blocks);
                 }
             }
         }
-        Document {
+        let mut headers = HeaderFooters::default();
+        let mut footers = HeaderFooters::default();
+        let body_relationships = self.relationships.clone();
+        for (is_header, kind, id) in references {
+            let Some(part) = body_relationships.get(&id) else {
+                continue;
+            };
+            let Some(root) = parse_part(self.package, part)? else {
+                continue;
+            };
+            self.relationships = relationships(self.package, part);
+            let mut story = Vec::new();
+            for child in root.elements() {
+                self.block(child, &mut story);
+            }
+            let set = if is_header {
+                &mut headers
+            } else {
+                &mut footers
+            };
+            match kind.as_str() {
+                "first" => set.first = Some(story),
+                "even" => set.even = Some(story),
+                _ => set.default = Some(story),
+            }
+        }
+        Ok(Document {
             page,
             blocks,
+            headers,
+            footers,
+            files: self.files,
             unsupported: self.unsupported,
-        }
+        })
     }
 
-    fn section(&mut self, sect: &Element) -> PageSetup {
+    /// Page setup and the header/footer references: (header?, type, r:id).
+    fn section(&mut self, sect: &Element) -> (PageSetup, Vec<(bool, String, String)>) {
         let mut page = PageSetup::default();
         if let Some(size) = sect.child("pgSz")
             && let (Some(w), Some(h)) = (
@@ -114,11 +199,25 @@ impl<'a> Reader<'a> {
             page.margin_bottom = get("bottom").map_or(page.margin_bottom, f64::abs);
             page.margin_left = get("left").unwrap_or(page.margin_left);
             page.margin_right = get("right").unwrap_or(page.margin_right);
+            page.header_distance = get("header").map_or(page.header_distance, f64::abs);
+            page.footer_distance = get("footer").map_or(page.footer_distance, f64::abs);
         }
+        page.title_page = sect.child("titlePg").is_some_and(toggle);
+        page.number_start = sect
+            .child("pgNumType")
+            .and_then(|n| n.attr("start"))
+            .and_then(|v| v.parse().ok());
+        let mut references = Vec::new();
         for child in sect.elements() {
             match child.name.as_str() {
                 "headerReference" | "footerReference" => {
-                    self.unsupported.insert("headers-footers");
+                    if let Some(id) = child.attr("id") {
+                        references.push((
+                            child.name == "headerReference",
+                            child.attr("type").unwrap_or("default").to_string(),
+                            id.to_string(),
+                        ));
+                    }
                 }
                 "cols" if child.attr("num").and_then(|n| n.parse::<u32>().ok()) > Some(1) => {
                     self.unsupported.insert("columns");
@@ -126,7 +225,7 @@ impl<'a> Reader<'a> {
                 _ => {}
             }
         }
-        page
+        (page, references)
     }
 
     fn block(&mut self, element: &Element, out: &mut Vec<Block>) {
@@ -200,6 +299,7 @@ impl<'a> Reader<'a> {
             props: props.clone(),
             mark,
             label,
+            anchors: Vec::new(),
             inlines: Vec::new(),
         };
         self.inlines(p, &style_run, &mut current, out);
@@ -218,11 +318,24 @@ impl<'a> Reader<'a> {
         for child in container.elements() {
             match child.name.as_str() {
                 "r" => self.run(child, base, current, out),
-                "hyperlink" | "ins" | "smartTag" | "customXml" | "fldSimple" | "dir" | "bdo" => {
-                    if child.name == "fldSimple" {
-                        self.unsupported.insert("fields");
+                "fldSimple" => {
+                    match child.attr("instr").and_then(field_kind) {
+                        Some(kind) => current.inlines.push(Inline::Field {
+                            kind,
+                            props: base.clone(),
+                        }),
+                        // Other fields show their cached result, as Word
+                        // does until they are updated.
+                        None => self.inlines(child, base, current, out),
                     }
+                }
+                "hyperlink" | "ins" | "smartTag" | "customXml" | "dir" | "bdo" => {
                     self.inlines(child, base, current, out);
+                }
+                "AlternateContent" => {
+                    if let Some(fallback) = child.child("Fallback") {
+                        self.inlines(fallback, base, current, out);
+                    }
                 }
                 "sdt" => {
                     if let Some(content) = child.child("sdtContent") {
@@ -249,7 +362,21 @@ impl<'a> Reader<'a> {
                 return;
             }
         }
+        self.run_content(r, &props, current, out);
+    }
+
+    fn run_content(
+        &mut self,
+        r: &Element,
+        props: &RunProps,
+        current: &mut Paragraph,
+        out: &mut Vec<Block>,
+    ) {
+        let props = props.clone();
         for child in r.elements() {
+            if self.fields.iter().any(|f| f.replaced && f.in_result) && child.name != "fldChar" {
+                continue;
+            }
             match child.name.as_str() {
                 "t" => push_text(current, &child.text(), &props),
                 "tab" | "ptab" => current.inlines.push(Inline::Tab),
@@ -263,6 +390,7 @@ impl<'a> Reader<'a> {
                             },
                             mark: current.mark.clone(),
                             label: None,
+                            anchors: Vec::new(),
                             inlines: Vec::new(),
                         };
                         let done = std::mem::replace(current, rest);
@@ -280,8 +408,22 @@ impl<'a> Reader<'a> {
                 "sym" => {
                     self.unsupported.insert("symbols");
                 }
-                "drawing" => {
-                    self.unsupported.insert("images");
+                "drawing" => self.drawing(child, current),
+                // A shape with a fallback: a straight line is drawn from the
+                // shape itself (its fallback picture is often blank), any
+                // other shape from its fallback.
+                "AlternateContent" => {
+                    let line = child
+                        .child("Choice")
+                        .and_then(|choice| choice.child("drawing"))
+                        .filter(|d| matches!(drawing::read(d), Drawing::Line(..)));
+                    match (line, child.child("Fallback")) {
+                        (Some(line), _) => self.drawing(line, current),
+                        (None, Some(fallback)) => self.run_content(fallback, &props, current, out),
+                        (None, None) => {
+                            self.unsupported.insert("shapes");
+                        }
+                    }
                 }
                 "pict" | "object" => {
                     self.unsupported.insert("shapes");
@@ -294,12 +436,100 @@ impl<'a> Reader<'a> {
                 "endnoteReference" => {
                     self.unsupported.insert("endnotes");
                 }
-                "fldChar" | "instrText" => {
-                    self.unsupported.insert("fields");
+                "fldChar" => match child.attr("fldCharType") {
+                    Some("begin") => self.fields.push(OpenField::default()),
+                    Some("separate") => {
+                        if let Some(field) = self.fields.last_mut() {
+                            field.in_result = true;
+                            if let Some(kind) = field_kind(&field.instruction) {
+                                field.replaced = true;
+                                current.inlines.push(Inline::Field {
+                                    kind,
+                                    props: props.clone(),
+                                });
+                            }
+                        }
+                    }
+                    Some("end") => {
+                        if let Some(field) = self.fields.pop()
+                            && !field.replaced
+                            && !field.in_result
+                            && let Some(kind) = field_kind(&field.instruction)
+                        {
+                            current.inlines.push(Inline::Field {
+                                kind,
+                                props: props.clone(),
+                            });
+                        }
+                    }
+                    _ => {}
+                },
+                "instrText" => {
+                    if let Some(field) = self.fields.last_mut() {
+                        field.instruction.push_str(&child.text());
+                    }
                 }
                 _ => {}
             }
         }
+    }
+
+    /// A picture in the line or anchored to the paragraph; shapes and
+    /// formats Typst cannot draw are reported.
+    fn drawing(&mut self, element: &Element, current: &mut Paragraph) {
+        let picture = match drawing::read(element) {
+            Drawing::Picture(picture) => picture,
+            Drawing::Line(line, (horizontal, vertical)) => {
+                current.anchors.push(Anchor {
+                    content: Floating::Line(line),
+                    horizontal,
+                    vertical,
+                });
+                return;
+            }
+            Drawing::Other => {
+                self.unsupported.insert("shapes");
+                return;
+            }
+        };
+        let Some(path) = self.image_file(&picture.embed) else {
+            self.unsupported.insert("images");
+            return;
+        };
+        if picture.wraps_text {
+            self.unsupported.insert("text-wrap");
+        }
+        let image = Image {
+            path,
+            width: picture.width,
+            height: picture.height,
+        };
+        match picture.anchor {
+            None => current.inlines.push(Inline::Image(image)),
+            Some((horizontal, vertical)) => current.anchors.push(Anchor {
+                content: Floating::Image(image),
+                horizontal,
+                vertical,
+            }),
+        }
+    }
+
+    /// The virtual path of the image a relationship points at, registering
+    /// its bytes on first use; `None` for a missing part or other format.
+    fn image_file(&mut self, id: &str) -> Option<String> {
+        let part = self.relationships.get(id)?;
+        if let Some(path) = self.media.get(part) {
+            return Some(path.clone());
+        }
+        let extension = part.rsplit_once('.')?.1.to_ascii_lowercase();
+        if !IMAGE_FORMATS.contains(&extension.as_str()) {
+            return None;
+        }
+        let bytes = self.package.part(part)?.to_vec();
+        let path = format!("media/{}.{extension}", self.files.len() + 1);
+        self.files.insert(path.clone(), bytes);
+        self.media.insert(part.clone(), path.clone());
+        Some(path)
     }
 
     /// The note a `w:footnoteReference` points at, read like body content.

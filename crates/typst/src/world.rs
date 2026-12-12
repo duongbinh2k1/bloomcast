@@ -1,6 +1,8 @@
-//! The Typst `World`: one virtual `main.typ`, fonts from the `FontSet`, no
-//! file or network access, no clock (deterministic output).
+//! The Typst `World`: one virtual `main.typ`, the document's images held in
+//! memory, fonts from the `FontSet`, no file or network access, no clock
+//! (deterministic output).
 
+use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
 
 use typst::diag::{FileError, FileResult};
@@ -21,15 +23,21 @@ fn library() -> &'static LazyHash<Library> {
 pub struct DocWorld {
     source: Source,
     fonts: Arc<FontSet>,
+    /// Images by virtual path (`media/1.png`).
+    files: BTreeMap<String, Bytes>,
 }
 
 impl DocWorld {
-    pub fn new(text: String, fonts: Arc<FontSet>) -> Self {
+    pub fn new(text: String, fonts: Arc<FontSet>, files: &BTreeMap<String, Vec<u8>>) -> Self {
         let path = VirtualPath::new("main.typ").expect("`main.typ` is a valid virtual path");
         let id = FileId::new(RootedPath::new(VirtualRoot::Project, path));
         Self {
             source: Source::new(id, text),
             fonts,
+            files: files
+                .iter()
+                .map(|(path, bytes)| (path.clone(), Bytes::new(bytes.clone())))
+                .collect(),
         }
     }
 }
@@ -57,10 +65,12 @@ impl World for DocWorld {
 
     fn file(&self, id: FileId) -> FileResult<Bytes> {
         if id == self.source.id() {
-            Ok(Bytes::new(self.source.text().as_bytes().to_vec()))
-        } else {
-            Err(not_found(id))
+            return Ok(Bytes::new(self.source.text().as_bytes().to_vec()));
         }
+        self.files
+            .get(id.vpath().get_without_slash())
+            .cloned()
+            .ok_or_else(|| not_found(id))
     }
 
     fn font(&self, index: usize) -> Option<Font> {

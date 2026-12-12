@@ -58,11 +58,91 @@ fn every_fixture_converts_to_pdf_in_best_effort_mode() {
 
 #[test]
 fn strict_mode_refuses_documents_outside_the_subset() {
-    let error = convert(&fixture("images"), &fonts(), Options::default()).unwrap_err();
+    let equation = docx_with_body(
+        r#"<w:p><m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"/></w:p>"#,
+    );
+    let error = convert(&equation, &fonts(), Options::default()).unwrap_err();
     let Error::Unsupported(features) = error else {
         panic!("expected Unsupported, got {error:?}");
     };
-    assert!(features.contains(&"images"), "{features:?}");
+    assert!(features.contains(&"equations"), "{features:?}");
+}
+
+#[test]
+fn pictures_are_drawn_from_the_package() {
+    let model = read_model(&fixture("images")).unwrap();
+    assert!(model.unsupported.is_empty(), "{:?}", model.unsupported);
+    assert!(!model.files.is_empty());
+    let pictures = model
+        .blocks
+        .iter()
+        .filter_map(|b| match b {
+            Block::Paragraph(p) => Some(p),
+            _ => None,
+        })
+        .flat_map(|p| &p.inlines)
+        .filter(|i| matches!(i, Inline::Image(_)))
+        .count();
+    assert!(pictures > 0);
+    let rendered = convert(&fixture("images"), &fonts(), Options::default()).unwrap();
+    assert!(rendered.pdf.starts_with(b"%PDF"));
+}
+
+#[test]
+fn headers_and_footers_carry_page_numbers() {
+    let body = r#"<w:p><w:r><w:t>Body</w:t></w:r></w:p><w:p><w:r><w:br w:type="page"/></w:r><w:r><w:t>Two</w:t></w:r></w:p><w:sectPr><w:headerReference w:type="default" r:id="rIdH" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"/><w:footerReference w:type="default" r:id="rIdF" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"/><w:titlePg/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440" w:header="720" w:footer="720"/></w:sectPr>"#;
+    let mut package =
+        docgen_ooxml::Package::read(&docx_with_body(body), &Default::default()).unwrap();
+    let w = r#"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main""#;
+    package
+        .set_part(
+            "word/header9.xml",
+            format!(r#"<w:hdr {w}><w:p><w:r><w:t>Running head</w:t></w:r></w:p></w:hdr>"#)
+                .into_bytes(),
+        )
+        .unwrap();
+    package
+        .set_part(
+            "word/footer9.xml",
+            format!(r#"<w:ftr {w}><w:p><w:r><w:t xml:space="preserve">Page </w:t></w:r><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>9</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r><w:r><w:t xml:space="preserve"> of </w:t></w:r><w:fldSimple w:instr="NUMPAGES"><w:r><w:t>9</w:t></w:r></w:fldSimple></w:p></w:ftr>"#)
+                .into_bytes(),
+        )
+        .unwrap();
+    let rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/";
+    package
+        .add_relationship(
+            "word/document.xml",
+            "rIdH",
+            &format!("{rel}header"),
+            "header9.xml",
+        )
+        .unwrap();
+    package
+        .add_relationship(
+            "word/document.xml",
+            "rIdF",
+            &format!("{rel}footer"),
+            "footer9.xml",
+        )
+        .unwrap();
+    let docx = package.write().unwrap();
+
+    let model = read_model(&docx).unwrap();
+    assert!(model.unsupported.is_empty(), "{:?}", model.unsupported);
+    assert!(model.page.title_page);
+    assert!(model.headers.default.is_some() && model.footers.default.is_some());
+    let source = typst_source(&docx, &fonts()).unwrap();
+    assert!(source.contains("counter(page).display()"), "{source}");
+    assert!(source.contains("counter(page).final()"), "{source}");
+    assert!(
+        !source.contains(r#"#"9""#),
+        "cached field results are dropped: {source}"
+    );
+    // titlePg without a first-page header: page 1 has none.
+    assert!(source.contains("if p == 1 { none }"), "{source}");
+
+    let rendered = convert(&docx, &fonts(), Options::default()).unwrap();
+    assert_eq!(rendered.pages, 2);
 }
 
 #[test]
