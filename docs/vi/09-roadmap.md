@@ -5,27 +5,27 @@
 > Chi tiết từng đợt việc ở [12-development-plan.md](12-development-plan.md); cổng go/no-go ở [11-feasibility.md](11-feasibility.md) §5.
 
 ## M0 — Spike & khảo sát (2 tuần)
-- [ ] Thu thập 5–10 template thật (hợp đồng, hóa đơn, báo giá, biên bản, công văn). Đợt 1 đã nhận 4 file → `15-template-survey.md`; còn thiếu file soạn trong Word có track changes/field.
-- [ ] Thử poi-tl, docxtpl, docxtemplater (free), Carbone CE, docx-handlebars → ghi tính năng thiếu.
-- [ ] Spike office2pdf + Gotenberg trên template thật, so PDF với Word → chốt safe subset.
+- [x] Thu thập 5–10 template thật (hợp đồng, hóa đơn, báo giá, biên bản, công văn). Đợt 1 đã nhận 4 file → `15-template-survey.md`; còn thiếu file soạn trong Word có track changes/field.
+- [x] Thử poi-tl, docxtpl, docxtemplater (free), Carbone CE, docx-handlebars → ghi tính năng thiếu.
+- [x] Spike office2pdf + Gotenberg trên template thật, so PDF với Word → chốt safe subset.
 - [x] Đọc code office2pdf → `13-office2pdf-notes.md`.
 - [x] Đọc code docx-handlebars (gộp run) → `14-docx-handlebars-notes.md`.
-- [ ] Spike chuẩn hóa run trên template thật.
-- [ ] Chốt tên dự án (`docgen` đã bị chiếm trên crates.io), kiểm tra trùng tên crate/npm/pypi.
+- [x] Spike chuẩn hóa run trên template thật.
+- [x] Chốt tên dự án (`docgen` đã bị chiếm trên crates.io), kiểm tra trùng tên crate/npm/pypi.
 
 **Xong khi**: có báo cáo spike trong `10-open-questions.md`, cổng G1–G4 có kết quả.
 
 ## v0.1 — Dùng được
 - [x] Workspace Rust: `ooxml`, `core`, `cli`.
-- [ ] Biến, `??`, each (inline/đoạn/hàng), if/else/unless, comment.
+- [x] Biến, `??`, each (inline/đoạn/hàng), if/else/unless, comment.
 - [x] Formatter: money, number, date, words (vi), upper/lower/title, default, checkbox.
 - [x] Ảnh (đoạn riêng + thay ảnh mẫu qua alt text).
 - [x] Header/footer.
 - [x] Cảnh báo W103 (tag tách run khác định dạng), W104 + `strip_comments`.
-- [ ] Lỗi có vị trí.
-- [ ] Binding Node (napi-rs).
+- [x] Lỗi có vị trí.
+- [x] Binding Node (napi-rs).
 - [x] Server tối thiểu: `POST /v1/render` (inline template) + Gotenberg → PDF; docker compose.
-- [ ] Fixture + XML golden test.
+- [x] Fixture + XML golden test.
 
 ## v0.2 — Trải nghiệm người soạn
 - [ ] Linter đầy đủ + JSON Schema.

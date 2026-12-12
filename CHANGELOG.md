@@ -1,0 +1,34 @@
+# Changelog
+
+All notable changes to this project. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
+[Semantic Versioning](https://semver.org/).
+
+## [Unreleased] — planned 0.1.0
+
+First usable version: DOCX templates filled from JSON, output as DOCX or PDF.
+
+### Template syntax (`docs/04-template-syntax.md`)
+- Variables with paths (`{{customer.name}}`, `{{items[0].name}}`), `??` fallback, comments, `\{{` escape.
+- Loops `{{#each}}` with `{{else}}`, aliases (`as |item i|`), `@index`/`@number`/`@first`/`@last`/`@length`; scope found automatically (inline, paragraph, table row, rows) or set with `scope=`.
+- Conditions `{{#if}}` / `{{else if}}` / `{{else}}` / `{{#unless}}`, comparisons and `and`/`or`/`not`.
+- Formatters: `number`, `money`, `date`, Vietnamese `words`, `upper`/`lower`/`title`/`trim`/`truncate`, `default`, `checkbox`; locales vi-VN and en-US; host formatters (Rust API).
+- Images `{{%name}}` in text or by swapping a sample picture through its alt text; PNG/JPEG/GIF/BMP.
+- Headers and footers.
+
+### Engine
+- Tags split across runs by Word are merged (W103 when the runs differ in formatting); template formatting is kept.
+- Compile once (serializable IR), render many; deterministic output.
+- Duplicate IDs from repetition made unique; empty cells/tables repaired.
+- Comments stripped by default (W104 when kept).
+- Errors and warnings with locations (part, paragraph, table cell, snippet); strict mode turns data warnings into E011.
+- Safety limits on packages (zip bomb, zip slip, DTD); templates cannot run code or read files.
+
+### Tools
+- CLI: `docgen lint` (text/JSON), `docgen render` (stdin/stdout, `--strict`, `--locale`, `--image-dir`).
+- Server: `POST /v1/render` (DOCX, PDF, PDF/A through Gotenberg), `POST /v1/lint`, `GET /healthz`; Docker compose with fonts.
+- Node binding: `Engine`, `compile`, `render`, `renderWithReport`, `renderAsync`, `lint`, `DocgenError`.
+
+### Known limits
+- PDF goes through LibreOffice (Gotenberg) only; the Typst fast path comes later.
+- Not yet: rich text/HTML tags (`{{~…}}`), stored templates on the server, JSON Schema output, Python/WASM bindings, host formatters and image resolvers from Node.

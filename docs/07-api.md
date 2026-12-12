@@ -67,13 +67,20 @@ POST /v1/jobs
 ## In-process SDKs
 
 ### Node
+Available in v0.1 (`bindings/node`, types in `index.d.ts`):
 ```ts
-import { Engine } from "@docgen/node";
-const engine = new Engine({ locale: "vi-VN" });
-const tpl = engine.compile(await fs.readFile("contract.docx"));
-console.log(tpl.lint(), tpl.schema());
+import { Engine, DocgenError } from "@docgen/node";
+const engine = new Engine({ locale: "vi-VN", strict: false, stripComments: true });
+const tpl = engine.compile(await fs.readFile("contract.docx")); // throws DocgenError on template errors
+console.log(tpl.lint());                                         // { ok, errors, warnings }
 const docx: Buffer = tpl.render({ contract_no: "HD-2026-015", items: [...] });
+const { docx: out, warnings } = tpl.renderWithReport(data);
+const viaPool: Buffer = await tpl.renderAsync(data);             // libuv thread pool
+engine.lint(buffer);                                             // report without throwing
 ```
+- `DocgenError` has `code` (first error code) and `diagnostics` (`{code, message, location}`); data that is not an object throws `TypeError`.
+- A compiled template is reusable and safe to render concurrently. Prebuilt binaries: linux x64/arm64 (glibc, musl), macOS x64/arm64, Windows x64.
+- Planned: `tpl.schema()` (v0.2), host formatters and image resolvers from JS.
 
 ### Python
 ```python

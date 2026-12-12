@@ -67,13 +67,20 @@ POST /v1/jobs
 ## SDK in-process
 
 ### Node
+Đã có trong v0.1 (`bindings/node`, kiểu trong `index.d.ts`):
 ```ts
-import { Engine } from "@docgen/node";
-const engine = new Engine({ locale: "vi-VN" });
-const tpl = engine.compile(await fs.readFile("hop-dong.docx"));
-console.log(tpl.lint(), tpl.schema());
+import { Engine, DocgenError } from "@docgen/node";
+const engine = new Engine({ locale: "vi-VN", strict: false, stripComments: true });
+const tpl = engine.compile(await fs.readFile("hop-dong.docx")); // ném DocgenError khi template lỗi
+console.log(tpl.lint());                                        // { ok, errors, warnings }
 const docx: Buffer = tpl.render({ so_hop_dong: "HD-2026-015", items: [...] });
+const { docx: out, warnings } = tpl.renderWithReport(data);
+const viaPool: Buffer = await tpl.renderAsync(data);            // chạy trên thread pool của libuv
+engine.lint(buffer);                                            // báo cáo, không ném lỗi
 ```
+- `DocgenError` có `code` (mã lỗi đầu tiên) và `diagnostics` (`{code, message, location}`); dữ liệu không phải object thì ném `TypeError`.
+- Template đã compile dùng lại được và render song song an toàn. Binary dựng sẵn: linux x64/arm64 (glibc, musl), macOS x64/arm64, Windows x64.
+- Dự kiến: `tpl.schema()` (v0.2), formatter và image resolver viết bằng JS.
 
 ### Python
 ```python

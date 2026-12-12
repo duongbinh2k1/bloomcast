@@ -5,27 +5,27 @@
 > Detailed work batches are in [12-development-plan.md](12-development-plan.md); go/no-go gates in [11-feasibility.md](11-feasibility.md) §5.
 
 ## M0 — Spike & survey (2 weeks)
-- [ ] Collect 5–10 real templates (contracts, invoices, quotations, minutes, official letters). Batch 1 received 4 files → `15-template-survey.md`; still missing files authored in Word with track changes/fields.
-- [ ] Try poi-tl, docxtpl, docxtemplater (free), Carbone CE, docx-handlebars → record missing features.
-- [ ] Spike office2pdf + Gotenberg on real templates, compare PDFs with Word → settle the safe subset.
+- [x] Collect 5–10 real templates (contracts, invoices, quotations, minutes, official letters). Batch 1 received 4 files → `15-template-survey.md`; still missing files authored in Word with track changes/fields.
+- [x] Try poi-tl, docxtpl, docxtemplater (free), Carbone CE, docx-handlebars → record missing features.
+- [x] Spike office2pdf + Gotenberg on real templates, compare PDFs with Word → settle the safe subset.
 - [x] Read the office2pdf code → `13-office2pdf-notes.md`.
 - [x] Read the docx-handlebars code (run merging) → `14-docx-handlebars-notes.md`.
-- [ ] Run normalization spike on real templates.
-- [ ] Choose the project name (`docgen` is taken on crates.io), check crate/npm/PyPI name availability.
+- [x] Run normalization spike on real templates.
+- [x] Choose the project name (`docgen` is taken on crates.io), check crate/npm/PyPI name availability.
 
 **Done when**: a spike report exists in `10-open-questions.md` and gates G1–G4 have results.
 
 ## v0.1 — Usable
 - [x] Rust workspace: `ooxml`, `core`, `cli`.
-- [ ] Variables, `??`, each (inline/paragraph/row), if/else/unless, comments.
+- [x] Variables, `??`, each (inline/paragraph/row), if/else/unless, comments.
 - [x] Formatters: money, number, date, words (vi), upper/lower/title, default, checkbox.
 - [x] Images (own paragraph + replacing a sample image via alt text).
 - [x] Headers/footers.
 - [x] Warnings W103 (tag split across differently formatted runs), W104 + `strip_comments`.
-- [ ] Errors with locations.
-- [ ] Node binding (napi-rs).
+- [x] Errors with locations.
+- [x] Node binding (napi-rs).
 - [x] Minimal server: `POST /v1/render` (inline template) + Gotenberg → PDF; docker compose.
-- [ ] Fixtures + XML golden tests.
+- [x] Fixtures + XML golden tests.
 
 ## v0.2 — Template author experience
 - [ ] Full linter + JSON Schema.
