@@ -29,7 +29,7 @@ Case groups: variables, split runs, inline/paragraph/row/table loops, nested loo
 | XML golden | Compare normalized `document.xml` (rsid removed, attributes sorted) with the golden |
 | Validity | Re-open with the OOXML parser; validate against the OOXML schema; (optional CI) opens in headless LibreOffice without errors |
 | Visual | PDF → PNG per page → compare with `reference-word.pdf` by pixel difference ratio + SSIM; threshold per case |
-| Fuzz | `cargo fuzz` for the tag parser and zip/XML reading (untrusted input) |
+| Fuzz | `cargo fuzz` for the tag parser and zip/XML reading (untrusted input); `docker/fuzz.sh` runs all targets in a container (no rustup needed) |
 | Property | Render with random data matching the schema → always a valid file |
 | Determinism | Render the same input twice → byte-identical output (IDs, zip entry order, timestamps) |
 

@@ -29,7 +29,7 @@ Nhóm case: biến, run bị tách, lặp inline/đoạn/hàng/bảng, lặp l�
 | XML golden | So `document.xml` đã chuẩn hóa (bỏ rsid, sắp xếp attribute) với golden |
 | Hợp lệ | Mở lại bằng parser OOXML; validate theo schema OOXML; (CI tùy chọn) mở bằng LibreOffice headless không lỗi |
 | Ảnh (visual) | PDF → PNG từng trang → so với `reference-word.pdf` bằng tỉ lệ pixel khác + SSIM; ngưỡng theo case |
-| Fuzz | `cargo fuzz` cho parser tag và đọc zip/XML (đầu vào không tin cậy) |
+| Fuzz | `cargo fuzz` cho parser tag và đọc zip/XML (đầu vào không tin cậy); `docker/fuzz.sh` chạy mọi target trong container (không cần rustup) |
 | Property | Render với dữ liệu ngẫu nhiên theo schema → luôn ra file hợp lệ |
 | Tất định | Render hai lần cùng đầu vào → output giống từng byte (ID, thứ tự entry zip, timestamp) |
 
