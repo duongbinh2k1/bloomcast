@@ -1,0 +1,53 @@
+# 09 — Lộ trình
+
+> English (bản gốc): [../09-roadmap.md](../09-roadmap.md)
+
+> Chi tiết từng đợt việc ở [12-development-plan.md](12-development-plan.md); cổng go/no-go ở [11-feasibility.md](11-feasibility.md) §5.
+
+## M0 — Spike & khảo sát (2 tuần)
+- [ ] Thu thập 5–10 template thật (hợp đồng, hóa đơn, báo giá, biên bản, công văn). Đợt 1 đã nhận 4 file → `15-template-survey.md`; còn thiếu file soạn trong Word có track changes/field.
+- [ ] Thử poi-tl, docxtpl, docxtemplater (free), Carbone CE, docx-handlebars → ghi tính năng thiếu.
+- [ ] Spike office2pdf + Gotenberg trên template thật, so PDF với Word → chốt safe subset.
+- [x] Đọc code office2pdf → `13-office2pdf-notes.md`.
+- [x] Đọc code docx-handlebars (gộp run) → `14-docx-handlebars-notes.md`.
+- [ ] Spike chuẩn hóa run trên template thật.
+- [ ] Chốt tên dự án (`docgen` đã bị chiếm trên crates.io), kiểm tra trùng tên crate/npm/pypi.
+
+**Xong khi**: có báo cáo spike trong `10-open-questions.md`, cổng G1–G4 có kết quả.
+
+## v0.1 — Dùng được
+- [ ] Workspace Rust: `ooxml`, `core`, `cli`.
+- [ ] Biến, `??`, each (inline/đoạn/hàng), if/else/unless, comment.
+- [ ] Formatter: money, number, date, words (vi), upper/lower/title, default, checkbox.
+- [ ] Ảnh (đoạn riêng + thay ảnh mẫu qua alt text).
+- [ ] Header/footer.
+- [ ] Cảnh báo W103 (tag tách run khác định dạng), W104 + `strip_comments`.
+- [ ] Lỗi có vị trí.
+- [ ] Binding Node (napi-rs).
+- [ ] Server tối thiểu: `POST /v1/render` (inline template) + Gotenberg → PDF; docker compose.
+- [ ] Fixture + XML golden test.
+
+## v0.2 — Trải nghiệm người soạn
+- [ ] Linter đầy đủ + JSON Schema.
+- [ ] Quản lý template có version trên server, `/lint`, `/schema`.
+- [ ] Binding Python, WASM; preview trong browser (demo page).
+- [ ] Visual regression test + báo cáo fidelity.
+- [ ] Lặp nhiều hàng/bảng, `pagebreak`, strict mode.
+- [ ] Backend Typst tự viết (tham khảo office2pdf, ADR-0006) cho safe subset, thử nghiệm qua `engine=typst`.
+
+## v0.3 — Đường nhanh
+- [ ] `docgen-convert` + trait Converter + Router.
+- [ ] Router tự chọn backend; safe subset đo theo office2pdf; W201 trong linter.
+- [ ] Batch job + webhook.
+- [ ] Template con.
+
+## v1.0
+- [ ] XLSX, PPTX.
+- [ ] Rich text/HTML, QR/barcode, gộp ô dọc, phép tính hạn chế.
+- [ ] Plugin Microsoft Graph.
+- [ ] Bộ template mẫu VN, docs site, SDK Java (WASM + REST client).
+
+## Sau v1 (ý tưởng)
+- AI gợi ý tag từ một tài liệu đã điền sẵn → sinh template + schema.
+- Word add-in chèn tag/xem trước.
+- Tích hợp ký số.

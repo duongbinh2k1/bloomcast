@@ -1,0 +1,79 @@
+# 06 — Converters & PDF
+
+> Tiếng Việt: [vi/06-converters.md](vi/06-converters.md)
+
+## Principles
+- **Do not write a full docx→PDF layout engine** ([ADR-0004](adr/0004-pluggable-converter.md)). That means rewriting Word (shaping, line breaking, tables, pagination, fields…): far too large, and not a differentiator.
+- PDF goes through the `Converter` trait; backends are replaceable.
+- **Fast path**: supports only a *safe subset* of Word features, translated to Typst. Outside the subset → LibreOffice fallback.
+
+## Trait
+```rust
+#[async_trait]
+pub trait Converter: Send + Sync {
+    fn name(&self) -> &'static str;
+    fn supports(&self, input: InputFormat, output: OutputFormat, lint: &LintReport) -> Support; // Full | Partial | No
+    async fn convert(&self, input: &[u8], req: &ConvertRequest) -> Result<Vec<u8>, ConvertError>;
+}
+
+pub struct ConvertRequest {
+    pub input: InputFormat,      // Docx, Xlsx, Pptx
+    pub output: OutputFormat,    // Pdf, PdfA2b, Png
+    pub fonts: FontSet,
+}
+```
+
+The `Router` picks a backend by configured priority + `supports()`; users can force a backend with the `engine=` parameter.
+
+## Backends
+
+### 1. Typst fast path (experimental in v0.2, stable in v0.3)
+```
+Rendered DOCX → docgen ooxml crate → DocModel (safe subset) → Typst source → typst crate → PDF
+```
+- **Written in-house**, reading the code of [office2pdf](https://github.com/developer0hye/office2pdf) (Apache-2.0, already does DOCX → Typst) as a reference — see [ADR-0006](adr/0006-own-typst-backend-reference-office2pdf.md). Lessons are in `13-office2pdf-notes.md` (written during M0).
+- Shares the `ooxml` crate with core (no `docx-rs`) → the linter and the converter detect features identically, so W201 is accurate.
+- Our own implementation of Typst's `World` trait: fonts from `FontSet`, no file/network reads; pin `typst` + `typst-pdf` to the same version.
+- Generates **Typst source text** (easy to debug: the `.typ` file can be dumped when comparing fidelity). User text goes in as **code-mode strings** (`#"..."`) instead of markup, avoiding a whole class of escaping bugs office2pdf hit (see `13-office2pdf-notes.md` §5).
+- The World never reads the disk, `today()` returns `None`, the comemo cache is evicted periodically on the server.
+- Fonts are loaded from `FontSet` (no system fonts on the server). office2pdf ships Typst's embedded fallback fonts.
+- Subset build order: page/margins → paragraphs + runs (font, bold/italic, color, alignment) → style inheritance → tables (widths, borders, shading, merged cells, repeated header) → lists → inline images → headers/footers + PAGE/NUMPAGES.
+- **Safe subset** (proposed, to be verified by the spike):
+
+| Group | Supported |
+|---|---|
+| Page | Paper size, margins, orientation (one section) |
+| Text | Font, size, bold/italic/underline, color, highlight |
+| Paragraph | Alignment (incl. justify), indentation, spacing before/after, line spacing, keep-with-next |
+| Styles | Paragraph/character style inheritance from `styles.xml`, docDefaults |
+| Lists | Bullets, single-level and basic multi-level numbering |
+| Tables | Fixed/auto column widths, borders, cell shading, horizontal/vertical merges, repeated header rows |
+| Images | Inline |
+| Headers/footers | Default + different first page; PAGE, NUMPAGES fields |
+| Page breaks | Manual |
+
+- **Outside the subset** (→ LibreOffice): text boxes, floating images/text wrap, multiple sections, newspaper columns, footnotes (until supported), SmartArt, charts, WordArt, complex fields (TOC…).
+- The linter emits a W201 warning for each feature outside the subset.
+- Extend the subset based on real templates first: **anchored horizontal lines** under the national motto/heading (nearly every Vietnamese administrative document has one) and **footnotes** (`15-template-survey.md` §3).
+
+### 2. LibreOffice via Gotenberg (v0.1, the initial default)
+- Calls Gotenberg's (MIT) `POST /forms/libreoffice/convert` over HTTP. Official image `gotenberg/gotenberg:8` (~669 MiB full, ~422 MiB LibreOffice-only variant).
+- Bundle fonts (Times New Roman, Arial, Calibri-compatible, common Vietnamese fonts) into a custom Gotenberg image.
+- PDF/A through Gotenberg's options.
+
+### 3. Microsoft Graph (v1, plugin)
+- Upload the DOCX to the user's OneDrive/SharePoint, then `GET /drive/items/{id}/content?format=pdf` → 302 to a PDF download link. Closest to Word; needs a Microsoft 365 account and `Files.ReadWrite.All` (or equivalent).
+- Known limitations (from Microsoft Q&A; no official quota documentation): encrypted files or files with sensitivity labels cannot be converted; reported timeouts around 47 s on large files; page counts sometimes differ from desktop Word; subject to general Graph throttling.
+
+### 4. Commercial (plugins, users buy their own license)
+- Aspose.Words, etc. — adapters only, not bundled.
+
+## Fonts
+- `FontSet` is the list of bundled fonts + user-provided fonts.
+- A font substitution table (e.g. Calibri → Carlito, Cambria → Caladea) shared by all backends.
+- The linter warns about template fonts missing from `FontSet`.
+- Fonts embedded in the template (`word/fonts/`; Google Docs exports plain `.ttf`, Word uses byte-obfuscated `.odttf`) can be added to the `FontSet` for that render.
+- **Vietnamese**: test stacked diacritics (ặ, ỗ, ữ…), precomposed (NFC) vs combining (NFD) — normalize to NFC when rendering.
+
+## Spike to run (M0)
+Take 5–10 real templates → run office2pdf and Gotenberg → compare both against PDFs printed from Word. Goal: learn which features real templates use, how office2pdf handles them (to learn from), and settle the safe subset for our own backend. Record results in `10-open-questions.md`.

@@ -1,0 +1,128 @@
+# 04 — Đặc tả cú pháp template (bản nháp v0)
+
+> English (bản gốc): [../04-template-syntax.md](../04-template-syntax.md)
+
+> Đây là **nguồn sự thật** cho parser. Mọi thay đổi phải cập nhật file này + fixture tương ứng.
+> Cú pháp lấy cảm hứng từ Handlebars (xem [ADR-0003](adr/0003-syntax-handlebars-like.md)).
+
+## 1. Dấu phân cách
+- Mặc định: `{{` và `}}`. Cấu hình được (vd. `[[ ]]`).
+- Khoảng trắng trong tag được bỏ qua: `{{ ten }}` ≡ `{{ten}}`.
+- Escape dấu mở: `\{{` → in ra `{{` nguyên văn.
+
+## 2. Biến
+```
+{{ten}}
+{{khach_hang.dia_chi.tinh}}
+{{items[0].ten}}
+{{ghi_chu ?? "Không có"}}        giá trị mặc định khi null/thiếu
+```
+- Đường dẫn: `.` cho field, `[n]` cho chỉ số mảng.
+- Giá trị được chuyển thành chuỗi; **giữ nguyên định dạng của run chứa tag**.
+- Ký tự `\n` trong dữ liệu → xuống dòng mềm (`<w:br/>`) trong cùng đoạn.
+- Thiếu field: chế độ `lenient` (mặc định) → chuỗi rỗng + cảnh báo; chế độ `strict` → lỗi.
+
+## 3. Vòng lặp
+```
+{{#each items}} ... {{/each}}
+{{#each items as |item i|}} {{i}}. {{item.ten}} {{/each}}
+```
+Biến phụ trong vòng lặp: `{{@index}}` (từ 0), `{{@number}}` (từ 1), `{{@first}}`, `{{@last}}`, `{{@length}}`.
+Truy cập phạm vi ngoài: `{{../cong_ty}}` hoặc `{{@root.cong_ty}}`.
+Mảng rỗng: `{{#each items}}...{{else}}Không có dữ liệu{{/each}}`.
+
+### Quy tắc phạm vi lặp (scope) — quan trọng
+Engine xác định **đơn vị được nhân bản** dựa vào vị trí tag mở/đóng:
+
+| Vị trí `{{#each}}` và `{{/each}}` | Đơn vị nhân bản |
+|---|---|
+| Cùng một đoạn văn | Phần nội dung giữa hai tag (inline) |
+| Ở hai đoạn khác nhau (không trong bảng) | Các đoạn từ đoạn chứa tag mở đến đoạn chứa tag đóng |
+| Cùng một hàng bảng (ô đầu và ô cuối, hoặc cùng ô) | **Hàng bảng** |
+| Ở hai hàng khác nhau của cùng bảng | Các hàng từ hàng mở đến hàng đóng |
+| Bao quanh cả bảng | Cả bảng |
+| Đánh dấu tường minh | `{{#each items scope="row"}}`, `"paragraph"`, `"table"`, `"inline"`, `"section"` |
+
+Bộ dò scope đi xuyên content control (`w:sdt`/`w:sdtContent`, kể cả loại bị khóa do Google Docs sinh).
+Đoạn văn/hàng chỉ chứa tag điều khiển (không có nội dung khác) sẽ bị **xóa** sau khi render để không để lại dòng trống.
+
+## 4. Điều kiện
+```
+{{#if co_giam_gia}} ... {{else if loai == "VIP"}} ... {{else}} ... {{/if}}
+{{#unless da_thanh_toan}} Chưa thanh toán {{/unless}}
+```
+Biểu thức hỗ trợ: `==`, `!=`, `>`, `>=`, `<`, `<=`, `and`, `or`, `not`, ngoặc `()`, literal chuỗi/số/`true`/`false`/`null`.
+Truthy: khác `null`, `false`, `0`, `""`, mảng rỗng.
+Phạm vi ẩn/hiện theo cùng quy tắc như vòng lặp (inline / đoạn / hàng / bảng).
+
+## 5. Formatter (pipe)
+```
+{{tong | money}}                         → 51.500.000 ₫
+{{tong | money:"VND":"code"}}            → 51.500.000 VND
+{{tong | words:"vi"}}                    → Năm mươi mốt triệu năm trăm nghìn đồng
+{{ngay | date:"DD/MM/YYYY"}}
+{{ngay | date:"[ngày] D [tháng] M [năm] YYYY"}}   → ngày 12 tháng 12 năm 2026
+{{so | number:2}}                        → 1.234,57
+{{ten | upper}}  {{ten | lower}}  {{ten | title}}
+{{mo_ta | truncate:100}}
+{{x | default:"—"}}
+{{da_dong_y | checkbox}}                 → ☒ nếu truthy, ☐ nếu không
+```
+Có thể nối: `{{ten | trim | upper}}`.
+Locale mặc định `vi-VN` (cấu hình được). Formatter tùy chỉnh đăng ký qua API của host.
+
+## 6. Ảnh
+```
+{{%logo}}
+{{%chu_ky width="4cm" height="auto"}}
+```
+- Đặt trong đoạn riêng hoặc trong ô bảng.
+- Dữ liệu: `{ "data": "<base64>" }` hoặc `{ "ref": "id" }` do host phân giải. **Core không tự tải URL**; server có thể tải URL nếu bật cấu hình và có allowlist.
+- Thay thế ảnh có sẵn: đặt tag vào *alt text* của ảnh mẫu → giữ kích thước/viền/vị trí của ảnh mẫu.
+
+## 7. Rich text / HTML (v1)
+```
+{{~noi_dung}}
+```
+HTML con được hỗ trợ: `p, br, b/strong, i/em, u, s, a, ul/ol/li, h1–h3, table` (cơ bản). Thẻ khác bị bỏ, giữ text.
+
+## 8. Khác (lộ trình)
+| Tính năng | Cú pháp dự kiến | Milestone |
+|---|---|---|
+| Ngắt trang | `{{pagebreak}}` | v0.2 |
+| Template con | `{{> dieu_khoan_chung}}` | v0.3 |
+| QR / barcode | `{{%qr ma_don}}` | v1 |
+| Gộp ô dọc trong vòng lặp | `{{#each items merge="ten_nhom"}}` | v1 |
+| Phép tính | `{{so_luong * don_gia}}`, `{{sum items "thanh_tien"}}` | v1 (hạn chế) |
+| Comment | `{{! ghi chú cho người soạn }}` | v0.1 |
+
+## 9. Lỗi & cảnh báo
+Mỗi lỗi có: mã lỗi, thông điệp tiếng Việt/Anh, **vị trí** (part, trang ước lượng, đoạn/bảng/hàng/ô, đoạn văn bản xung quanh).
+Ví dụ: `E002 Tag {{#each items}} chưa được đóng — document.xml, bảng 1, hàng 2, ô 1: "…{{#each items}}{{ten}}…"`
+
+| Mã | Ý nghĩa |
+|---|---|
+| E001 | Cú pháp tag sai |
+| E002 | Khối chưa đóng |
+| E003 | Đóng sai khối (`{{/if}}` cho `{{#each}}`) |
+| E004 | Formatter không tồn tại |
+| E005 | Phạm vi khối không hợp lệ (vd. mở trong bảng, đóng ngoài bảng) |
+| E006 | Định dạng file không hỗ trợ (vd. `.doc` Word 97-2003, file mã hóa) → hướng dẫn lưu lại thành `.docx` |
+| E007 | Gói vượt giới hạn an toàn (`03-architecture.md` §Giới hạn an toàn: kích thước, số entry, dung lượng giải nén, tỉ lệ nén) |
+| E008 | Gói hỏng hoặc không an toàn: zip hỏng, tên part không an toàn/trùng, XML có DOCTYPE, thiếu part bắt buộc |
+| E009 | Tag chứa phần tử không phải chữ (tab, xuống dòng, ảnh, field) giữa hai dấu mở/đóng |
+| E010 | Tùy chọn engine không hợp lệ (vd. delimiter rỗng hoặc mở/đóng giống nhau) |
+| E999 | Lỗi nội bộ (bug của docgen) |
+| W101 | Field không có trong dữ liệu (lenient) |
+| W103 | Tag trải qua nhiều run khác định dạng → output lấy định dạng của run đầu; báo hai `rPr` khác nhau để người soạn sửa |
+| W104 | Template có comment → có thể lộ ghi chú nội bộ trong output (xóa bằng tùy chọn `strip_comments`) |
+| W201 | Dùng tính năng ngoài safe subset → PDF sẽ đi LibreOffice |
+
+## 10. Suy ra JSON Schema
+Từ cây tag, linter sinh schema:
+- `{{a.b}}` → `a: object { b: string|number }`
+- `{{#each items}}{{ten}}{{/each}}` → `items: array<object { ten }>`
+- `{{#if x}}` → `x: any` (truthy)
+- `{{n | money}}` → `n: number`; `{{d | date}}` → `d: string (date)`
+- `{{x | checkbox}}` → `x: boolean`
+- `{{%logo}}` → `logo: ImageRef`

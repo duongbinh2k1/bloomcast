@@ -1,0 +1,53 @@
+# 09 — Roadmap
+
+> Tiếng Việt: [vi/09-roadmap.md](vi/09-roadmap.md)
+
+> Detailed work batches are in [12-development-plan.md](12-development-plan.md); go/no-go gates in [11-feasibility.md](11-feasibility.md) §5.
+
+## M0 — Spike & survey (2 weeks)
+- [ ] Collect 5–10 real templates (contracts, invoices, quotations, minutes, official letters). Batch 1 received 4 files → `15-template-survey.md`; still missing files authored in Word with track changes/fields.
+- [ ] Try poi-tl, docxtpl, docxtemplater (free), Carbone CE, docx-handlebars → record missing features.
+- [ ] Spike office2pdf + Gotenberg on real templates, compare PDFs with Word → settle the safe subset.
+- [x] Read the office2pdf code → `13-office2pdf-notes.md`.
+- [x] Read the docx-handlebars code (run merging) → `14-docx-handlebars-notes.md`.
+- [ ] Run normalization spike on real templates.
+- [ ] Choose the project name (`docgen` is taken on crates.io), check crate/npm/PyPI name availability.
+
+**Done when**: a spike report exists in `10-open-questions.md` and gates G1–G4 have results.
+
+## v0.1 — Usable
+- [ ] Rust workspace: `ooxml`, `core`, `cli`.
+- [ ] Variables, `??`, each (inline/paragraph/row), if/else/unless, comments.
+- [ ] Formatters: money, number, date, words (vi), upper/lower/title, default, checkbox.
+- [ ] Images (own paragraph + replacing a sample image via alt text).
+- [ ] Headers/footers.
+- [ ] Warnings W103 (tag split across differently formatted runs), W104 + `strip_comments`.
+- [ ] Errors with locations.
+- [ ] Node binding (napi-rs).
+- [ ] Minimal server: `POST /v1/render` (inline template) + Gotenberg → PDF; docker compose.
+- [ ] Fixtures + XML golden tests.
+
+## v0.2 — Template author experience
+- [ ] Full linter + JSON Schema.
+- [ ] Versioned template management on the server, `/lint`, `/schema`.
+- [ ] Python and WASM bindings; in-browser preview (demo page).
+- [ ] Visual regression tests + fidelity report.
+- [ ] Multi-row/table loops, `pagebreak`, strict mode.
+- [ ] Our own Typst backend (referencing office2pdf, ADR-0006) for the safe subset, experimental via `engine=typst`.
+
+## v0.3 — Fast path
+- [ ] `docgen-convert` + Converter trait + Router.
+- [ ] Router picks the backend automatically; safe subset measured against office2pdf; W201 in the linter.
+- [ ] Batch jobs + webhooks.
+- [ ] Sub-templates.
+
+## v1.0
+- [ ] XLSX, PPTX.
+- [ ] Rich text/HTML, QR/barcode, vertical cell merges, limited arithmetic.
+- [ ] Microsoft Graph plugin.
+- [ ] Vietnamese sample templates, docs site, Java SDK (WASM + REST client).
+
+## After v1 (ideas)
+- AI suggests tags from an already filled-in document → generates template + schema.
+- Word add-in to insert tags/preview.
+- Digital signature integration.

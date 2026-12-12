@@ -1,0 +1,102 @@
+# 13 — office2pdf code reading notes
+
+> Tiếng Việt: [vi/13-office2pdf-notes.md](vi/13-office2pdf-notes.md)
+
+> Read on 2026-12-12, version **0.11.1** (source from the crates.io package). Purpose: learn how DOCX → Typst → PDF is done in order to write docgen's own `typst` backend ([ADR-0006](adr/0006-own-typst-backend-reference-office2pdf.md)). Read only, not built or run.
+> Source: <https://github.com/developer0hye/office2pdf> (Apache-2.0). File paths below are relative to that crate's `src/`.
+
+## 1. Size — the most important point
+| Part | Lines of code (excluding tests) | Test lines |
+|---|---|---|
+| DOCX parser (`parser/docx*.rs`) | ~20,100 | ~28,500 |
+| XLSX parser | ~14,000 | ~17,100 |
+| PPTX parser | ~13,500 | ~16,400 |
+| Render (Typst generation, fonts, PDF — shared) | ~42,600 | ~69,900 |
+| IR | ~3,700 | ~1,000 |
+| **Whole crate** | **~105,000** | ~155,000 |
+
+- Built in ~10 months (0.1.0 on 2026-02-27); comments cite issues up to **#2300+** → each Word edge case is its own issue.
+- Many constants are **hand-tuned against Word/LibreOffice output** (e.g. `JUSTIFIED_SPACING_FLOOR = "80%"`, a 6pt leading compensation for text boxes, LibreOffice's 0.15pt offset).
+- **Consequence for docgen**: matching office2pdf is unrealistic. Our backend **must stick to the safe subset** and send everything else to Gotenberg. Estimated size of docgen's subset: roughly 8–15k lines (parser + codegen for paragraphs/runs/styles/tables/lists/inline images/headers-footers). The 6–10 week estimate is tight, with no slack.
+
+## 2. Pipeline (`lib_pipeline.rs::convert_bytes`)
+```
+bytes ─► detect OLE2 (encrypted file) → UnsupportedEncryption error
+      ─► extract fonts embedded in the file
+      ─► Parser (DOCX/PPTX/XLSX) → (ir::Document, Vec<ConvertWarning>)   [wrapped in catch_unwind]
+      ─► detect missing fonts → FallbackUsed warning
+      ─► typst_gen → TypstOutput { source: String (Typst source), images: Vec<ImageAsset> }
+      ─► pdf::compile → typst::compile::<PagedDocument> → typst_pdf::pdf → (PDF, page count)
+      ─► ConvertResult { pdf, warnings, metrics (parse/codegen/compile ms, sizes, page count) }
+```
+Worth learning: **warnings are separate from errors** (render still produces a PDF, with a list of warnings), and **per-phase timings** are part of the result.
+
+## 3. IR (`ir/`)
+- `Document { metadata, pages: Vec<Page>, styles: StyleSheet }`.
+- `Page` has 4 kinds: `Flow` (Word text), `FlowContinuous` (continuous section), `Fixed` (PPTX slide), `Sheet` (XLSX). docgen only needs **`Flow`**.
+- `FlowPage { size, margins, content: Vec<Block>, header, footer, first_header, first_footer, columns, page_numbering, … }` — each Word section becomes one `FlowPage`.
+- `Block` is an enum: `Paragraph`, `Table`, `List`, `Image`, `PageBreak`, `ColumnBreak`, plus many kinds outside docgen's subset (`FloatingTable`, `TextFrame`, `FloatingImage`, `FloatingTextBox`, `Chart`, `MathEquation`, `TableOfContents`…).
+- `Paragraph { style: ParagraphStyle, runs: Vec<Run> }`, `Run { text, style: TextStyle, href, footnote, inline_box }`.
+- **Styles are fully resolved at parse time**: the IR does not keep the style inheritance chain. Each paragraph/run carries the merged style (docDefaults → `basedOn` style → direct formatting). Codegen never needs to understand Word's cascade.
+- `Table { rows, column_widths, header_row_count, … }`, `TableCell { content: Vec<Block>, col_span, row_span, border, background, … }`. The IR has `row_span` (the README says rowspan only warns in some cases — needs real testing).
+- PAGE/NUMPAGES fields are encoded as **sentinel characters** in the text (`U+0011`, `U+0012`), replaced by `counter(page)` in codegen. A neat trick, easy to reuse.
+
+## 4. DOCX parser (`parser/docx.rs` + ~40 `docx_context_*` files)
+- Uses **`docx-rs` (their own fork)** for the main model, plus **dozens of raw XML scans with quick-xml** for what docx-rs lacks: columns, page borders, page numbering, line numbering, section vertical alignment, kerning, ligatures, theme fonts, default language, frames (`framePr`), wrap…
+  → **Lesson for Q8**: a high-level model (docx-rs) is not enough; you end up reading raw XML anyway → supports docgen's decision to **write its own `ooxml` layer on quick-xml** shared by core/linter/converter.
+- Order: expand altChunk → read settings (default tab, compat mode, auto-hyphenation) → pre-scan assets → `docx_rs::read_docx` → numbering → image/hyperlink maps → **style map** → numbering map → headers/footers → walk `document.children`, each element wrapped in `catch_unwind`.
+- Style cascade (`docx_styles.rs`): `build_style_map` builds the `basedOn` chain, `merge_paragraph_style` / `merge_text_style` merge explicit styles into resolved ones; a missing `styles.xml` falls back to **Word's built-in defaults**.
+- Lists (`docx_lists.rs`): `build_numbering_map` + `group_into_lists` group consecutive paragraphs with `numPr` into `Block::List`.
+- Tables (`docx_tables.rs`): `convert_table`, nesting limit `MAX_TABLE_DEPTH = 64`.
+- Defensive: depth limits, `catch_unwind` around each element, partial failures → `ParseSkipped` warning instead of failing the whole file.
+
+## 5. Typst code generation (`render/typst_gen*.rs`)
+- Generates **Typst source as a string** (`String`), with images supplied as virtual files. Roughly ~2 KB of source per page.
+- Page: `#set page(width:…pt, height:…pt, margin: (…))`, headers/footers via `#set page(header: …, footer: …)`.
+- Tables: `#table(...)` with `table.header(repeat: true, …)` for repeated header rows; non-repeated headers use `repeat: false`.
+- **Escaping text in markup is a major bug source** (`typst_gen_text.rs::escape_typst`); each rule is tied to an issue:
+  - Normalize to **NFC** before escaping (matches docgen's Vietnamese requirement).
+  - Escape `# * _ \` < > @ \ ~ / $ [ ] { } " ' -` (quotes and `-` because Typst turns them into smart quotes / en dashes / minus signs).
+  - At line start: `-`, `+`, `=` are read as list/heading; `"2026. "` is read as a numbered list → the dot must be escaped.
+  - `\n` → `#linebreak();` (the `;` keeps the next character from being parsed as a function call).
+  - Runs of spaces get collapsed by markup → emitted as a code string `#"   ";`.
+- **Lesson for docgen**: instead of escaping markup, consider putting **all user text in code-mode strings** (`#"..."` or `#text(...)[#"..."]`) — only `\` and `"` need escaping, avoiding the whole class of bugs above. Need to measure whether it affects line breaking/kerning between runs (spike T1).
+
+## 6. World and compilation (`render/pdf.rs`)
+- `MinimalWorld` implements `typst::World`:
+  - `main()` = a virtual `main.typ`; `source()`/`file()` only return the source and images from a `HashMap<String, Bytes>`, every other path → `NotFound` (**never reads the disk** — exactly docgen's safety requirement).
+  - `font()` is cached by index; prefers the legacy `kern` table to match how Office sets text.
+  - `today()` returns `None` → deterministic output.
+- Compilation: `typst::compile::<PagedDocument>(&world)` → `typst_pdf::pdf(&doc, &PdfOptions { standards, timestamp, tagged, .. })`. PDF/A-2b via `typst_pdf::PdfStandard::A_2b`, PDF/UA via `Ua_1`.
+- **comemo cache**: `TypstCompilationGuard` calls `comemo::evict(0)` when a compile batch starts so memory does not grow over time — **mandatory on a long-running server**.
+- Versions: `typst`, `typst-pdf`, `typst-layout`, `typst-kit` all at **0.15** (since 0.15 `PagedDocument` is no longer re-exported from `typst`; `typst-layout` is needed).
+
+## 7. Fonts (`render/font_subst.rs`, `font_context.rs`, `fonts/`)
+- Native: scans **system fonts** (process-wide cache) + user-added paths. WASM: embedded fonts only.
+- Substitution table by class (serif/sans): `Calibri → Carlito → Liberation Sans`, `Times New Roman ↔ Liberation Serif/Tinos`, `Arial ↔ Liberation Sans/Arimo`…; emits a `FallbackUsed { from, to }` warning.
+- Bundled fonts (~4.8 MB): Noto Sans/Serif, Noto Sans CJK SC, Selawik (Segoe UI substitute), with OFL license files.
+- **docgen differs**: the server does **not** scan system fonts; it only uses an explicit `FontSet` (deterministic, identical on every machine). The substitution table and fallback warnings are worth borrowing. Fonts need full Vietnamese diacritics (Noto has them).
+
+## 8. Testing
+- Very dense unit tests, mostly **asserting the generated Typst source** (e.g. `typst_gen_table_codegen_tests.rs`) and the IR structure after parsing (`tests/docx_fixtures.rs`).
+- Has `pdf_validation`, `perf_validation`, `public_visual_audit`, `bulk_conversion`; fixtures are not in the crates.io package (get them from GitHub if needed).
+- **Lesson**: test at 3 layers — IR after parsing, generated Typst source (snapshots), PDF/images — to know which layer a bug is in.
+
+## 9. Mapping onto docgen's T1–T6 plan
+| Step (12-development-plan.md, v0.2) | Read closely in office2pdf | docgen does differently |
+|---|---|---|
+| T1 World + page + paragraphs/runs | `render/pdf.rs` (MinimalWorld, comemo guard), `typst_gen.rs::write_page_setup`, `typst_gen_text.rs` | Fonts only from `FontSet`; user text as code-mode strings |
+| T2 Style inheritance | `parser/docx_styles.rs` (`build_style_map`, `merge_*`), `word_built_in_doc_defaults` | Read `styles.xml` with the `ooxml` crate; resolve everything at parse time like they do |
+| T3 Tables | `parser/docx_tables.rs`, `render/typst_gen_tables.rs` (repeated headers, spans, borders) | Try vertical merges on real templates right away |
+| T4 Lists | `parser/docx_lists.rs`, `numbering.rs`, `render/typst_gen_lists.rs` | Bullets + basic multi-level numbering only |
+| T5 Images, headers/footers, PAGE/NUMPAGES | `docx_media.rs`, `docx_sections.rs`, sentinels `U+0011/U+0012` | Inline images only, default + first-page headers/footers |
+| T6 Detecting features outside the subset | How they emit `ParseSkipped`/warnings | Detection shared with the linter (W201) |
+
+## 10. Decisions drawn
+1. Keep a **style-resolved IR**, `Flow` pages only, only the `Block`s in the subset.
+2. **Our own `ooxml` layer** is right (they use docx-rs but still scan raw XML heavily).
+3. User text → **code-mode strings** in Typst (try in T1), keep NFC.
+4. The World **never reads the disk**, `today() = None`, **evict comemo** periodically.
+5. Warnings separate from errors; `catch_unwind` around each element; depth limits.
+6. Pin `typst`/`typst-pdf`/`typst-layout` to the same version (0.15 at the time of reading).
+7. Do not chase office2pdf's coverage; everything outside the subset → Gotenberg.

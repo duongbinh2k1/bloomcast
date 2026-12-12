@@ -1,0 +1,80 @@
+# 05 — Render engine (DOCX)
+
+> English (bản gốc): [../05-rendering-engine.md](../05-rendering-engine.md)
+
+## Cấu trúc DOCX cần xử lý
+DOCX là file zip chứa các part XML:
+- `word/document.xml` — thân tài liệu
+- `word/header*.xml`, `word/footer*.xml` — header/footer (phải render tag ở đây)
+- `word/footnotes.xml`, `word/endnotes.xml` (v1)
+- `word/_rels/*.rels` — quan hệ (ảnh, header…)
+- `word/media/*` — ảnh
+- `[Content_Types].xml` — khai báo loại nội dung (phải cập nhật khi thêm ảnh định dạng mới)
+- `word/styles.xml`, `word/numbering.xml` — đọc, hạn chế sửa
+
+## Pipeline compile
+
+1. **Unzip** → danh sách part.
+2. **Chuẩn hóa run** (vấn đề khó nhất): Word thường tách `{{ten_khach}}` thành nhiều `<w:r>` do kiểm tra chính tả, lịch sử chỉnh sửa (`w:rsidR`), bookmark, `proofErr`. Thuật toán:
+   - Duyệt từng đoạn `<w:p>`, nối text của các `<w:t>` thành chuỗi phẳng kèm bảng ánh xạ offset → (run, vị trí).
+   - Tìm tag trên chuỗi phẳng.
+   - Với mỗi tag vắt qua nhiều run: gom toàn bộ text tag vào **run đầu tiên** (giữ `<w:rPr>` của run đầu), xóa phần tag ở các run sau, giữ lại text không thuộc tag. Nếu các run khác `rPr` thì phát **W103** kèm vị trí: trên template thật, không quy tắc tự động nào chọn đúng định dạng mọi lúc (`15-template-survey.md` §2.2).
+   - Xóa `<w:proofErr>` nằm giữa tag. Giữ nguyên `<w:bookmarkStart/End>` (chúng sẽ nằm cạnh run đã gộp): xóa chỉ một đầu của cặp bookmark sẽ làm hỏng tài liệu.
+   - Run không còn chữ và không còn nội dung nào khác sau khi gộp thì bị xóa; `<w:t>` có khoảng trắng ở đầu/cuối thì được thêm `xml:space="preserve"`.
+   - Không đụng tới run có `<w:fldChar>`/`<w:instrText>` (field) trừ khi tag nằm hoàn toàn trong text hiển thị.
+3. **Tokenize + parse** tag thành AST theo `04-template-syntax.md`.
+4. **Xác định scope** của khối (inline/đoạn/hàng/bảng/section) dựa vào vị trí node XML tổ tiên chung của tag mở và đóng. Content control (`w:sdt`/`w:sdtContent`) trong suốt với việc tìm tổ tiên: đi xuyên qua, không coi là ranh giới.
+5. **Dựng IR**: chuỗi các *segment* XML tĩnh xen kẽ *node động* (biến, khối lặp, khối điều kiện, ảnh). Segment tĩnh lưu dưới dạng bytes để render chỉ là nối chuỗi.
+6. **Lint + sinh schema** trên IR.
+7. **Cache** IR theo `sha256(template bytes) + phiên bản engine + cấu hình`.
+
+## Pipeline render
+1. Validate dữ liệu theo schema (lenient/strict).
+2. Duyệt IR, ghi ra `Vec<u8>`/writer streaming cho từng part:
+   - Biến: escape XML (`& < > " '`), `\n` → `</w:t><w:br/><w:t xml:space="preserve">`, luôn đặt `xml:space="preserve"` khi có khoảng trắng đầu/cuối.
+   - Lặp: render nội dung khối N lần với context con.
+   - Điều kiện: chọn nhánh.
+   - Đoạn/hàng chỉ còn tag điều khiển → bỏ.
+3. **Ảnh**: thêm file vào `word/media/`, thêm relationship mới (id duy nhất), tạo `<w:drawing>` với kích thước EMU (1 cm = 360000 EMU); khi thay ảnh mẫu thì giữ `wp:extent`/`a:ext` trừ khi chỉ định.
+4. **ID duy nhất**: khi nhân bản nội dung có `w14:paraId`, `wp:docPr id`, bookmark… phải sinh lại ID để tránh Word báo file lỗi.
+5. Zip lại (giữ thứ tự `[Content_Types].xml` đầu tiên, nén deflate).
+
+## Những bẫy đã biết
+| Bẫy | Cách xử lý |
+|---|---|
+| Tag bị tách run | Chuẩn hóa run (bước 2) |
+| Smart quotes `“ ”` trong biểu thức | Parser chấp nhận cả `"` và `“ ”` |
+| Autocorrect đổi `--`, `...` | Không dùng các ký tự này trong cú pháp |
+| ID trùng sau khi nhân bản | Sinh lại ID |
+| Ô bảng rỗng sau khi xóa nội dung | Mỗi `<w:tc>` phải còn ít nhất một `<w:p>` |
+| Danh sách đánh số khi lặp đoạn | Giữ `w:numPr`; tùy chọn restart numbering (v1) |
+| Header/footer có tag | Render như document.xml, context = root |
+| Track changes còn trong template | Linter cảnh báo; tùy chọn accept-all trước khi compile |
+| `{` lẻ trong văn bản thường | Chỉ coi là tag khi gặp `{{`; không bao giờ gom vượt quá đoạn hiện tại |
+| Chữ đã xóa (`w:delText`) hoặc mã field (`w:instrText`) có `{{` | Chỉ tìm tag trong `<w:t>`; bỏ qua `delText`/`instrText` |
+| Phần tử khác (`w:tab`, `w:br`, `w:drawing`, `fldChar`) nằm giữa một tag | Lỗi có vị trí, không xóa im lặng |
+| Output không tất định (ID ngẫu nhiên, thứ tự zip ngẫu nhiên) | ID tăng dần từ max hiện có; giữ thứ tự entry gốc; cố định timestamp entry zip |
+| Ảnh không phải PNG nhưng khai báo PNG | Nhận diện định dạng theo magic bytes |
+
+## XLSX / PPTX (v1)
+- XLSX: shared strings vs inline strings, lặp theo hàng (cập nhật `r`, `ref` của merge cell, công thức, vùng in, table), giữ kiểu số (không ghi số thành chuỗi).
+- PPTX: tag trong text frame, lặp slide (`{{#each}}` ở ghi chú/tiêu đề slide), ảnh.
+
+## API nội bộ (Rust, phác thảo)
+```rust
+pub struct Engine { formatters: FormatterRegistry, options: Options }
+
+impl Engine {
+    pub fn compile(&self, template: &[u8]) -> Result<CompiledTemplate, CompileError>;
+}
+
+pub struct CompiledTemplate { /* IR, lint report, schema */ }
+
+impl CompiledTemplate {
+    pub fn lint(&self) -> &LintReport;
+    pub fn schema(&self) -> &serde_json::Value;
+    pub fn render(&self, data: &serde_json::Value, ctx: &RenderContext) -> Result<Vec<u8>, RenderError>;
+}
+
+pub trait ImageResolver { fn resolve(&self, r: &ImageRef) -> Result<ImageData, RenderError>; }
+```

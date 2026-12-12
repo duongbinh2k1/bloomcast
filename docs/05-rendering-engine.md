@@ -1,0 +1,80 @@
+# 05 — Rendering engine (DOCX)
+
+> Tiếng Việt: [vi/05-rendering-engine.md](vi/05-rendering-engine.md)
+
+## DOCX structure to handle
+A DOCX is a zip file containing XML parts:
+- `word/document.xml` — document body
+- `word/header*.xml`, `word/footer*.xml` — headers/footers (tags must be rendered here too)
+- `word/footnotes.xml`, `word/endnotes.xml` (v1)
+- `word/_rels/*.rels` — relationships (images, headers…)
+- `word/media/*` — images
+- `[Content_Types].xml` — content type declarations (must be updated when adding a new image format)
+- `word/styles.xml`, `word/numbering.xml` — read, modify as little as possible
+
+## Compile pipeline
+
+1. **Unzip** → list of parts.
+2. **Run normalization** (the hardest problem): Word often splits `{{customer_name}}` into several `<w:r>` because of spell-check, edit history (`w:rsidR`), bookmarks, `proofErr`. Algorithm:
+   - Walk each paragraph `<w:p>`, concatenate the text of its `<w:t>` elements into a flat string with an offset map → (run, position).
+   - Find tags in the flat string.
+   - For each tag spanning several runs: move all of the tag's text into the **first run** (keeping the first run's `<w:rPr>`), remove the tag parts from later runs, keep text that does not belong to the tag. If the runs have different `rPr`, emit **W103** with the location: on real templates, no automatic rule picks the right formatting every time (`15-template-survey.md` §2.2).
+   - Remove `<w:proofErr>` inside a tag. Keep `<w:bookmarkStart/End>` where they are (they end up next to the merged run): removing only one end of a bookmark pair would corrupt the document.
+   - Runs left with no text and no other content after merging are removed; a `<w:t>` that gains leading/trailing whitespace gets `xml:space="preserve"`.
+   - Do not touch runs with `<w:fldChar>`/`<w:instrText>` (fields) unless the tag lies entirely in displayed text.
+3. **Tokenize + parse** tags into an AST per `04-template-syntax.md`.
+4. **Determine the scope** of each block (inline/paragraph/row/table/section) from the common ancestor XML node of its opening and closing tags. Content controls (`w:sdt`/`w:sdtContent`) are transparent for the ancestor search: pass through them, never treat them as a boundary.
+5. **Build the IR**: a sequence of static XML *segments* interleaved with *dynamic nodes* (variables, loop blocks, condition blocks, images). Static segments are stored as bytes so rendering is just concatenation.
+6. **Lint + generate the schema** from the IR.
+7. **Cache** the IR by `sha256(template bytes) + engine version + configuration`.
+
+## Render pipeline
+1. Validate data against the schema (lenient/strict).
+2. Walk the IR, writing to a `Vec<u8>`/streaming writer per part:
+   - Variables: XML-escape (`& < > " '`), `\n` → `</w:t><w:br/><w:t xml:space="preserve">`, always set `xml:space="preserve"` when there is leading/trailing whitespace.
+   - Loops: render the block content N times with a child context.
+   - Conditions: pick the branch.
+   - Paragraphs/rows left with only control tags → dropped.
+3. **Images**: add the file to `word/media/`, add a new relationship (unique id), create a `<w:drawing>` with EMU sizes (1 cm = 360000 EMU); when replacing a sample image, keep `wp:extent`/`a:ext` unless specified.
+4. **Unique IDs**: when duplicating content containing `w14:paraId`, `wp:docPr id`, bookmarks…, regenerate IDs so Word does not report a corrupt file.
+5. Re-zip (keep `[Content_Types].xml` first, deflate compression).
+
+## Known pitfalls
+| Pitfall | Handling |
+|---|---|
+| Tag split across runs | Run normalization (step 2) |
+| Smart quotes `“ ”` in expressions | Parser accepts both `"` and `“ ”` |
+| Autocorrect changes `--`, `...` | Do not use these characters in the syntax |
+| Duplicate IDs after duplication | Regenerate IDs |
+| Empty table cell after removing content | Every `<w:tc>` must keep at least one `<w:p>` |
+| Numbered lists when repeating paragraphs | Keep `w:numPr`; optional numbering restart (v1) |
+| Tags in headers/footers | Render like document.xml, context = root |
+| Track changes left in the template | Linter warns; optional accept-all before compiling |
+| Lone `{` in normal text | Only `{{` starts a tag; never merge beyond the current paragraph |
+| Deleted text (`w:delText`) or field code (`w:instrText`) containing `{{` | Only search for tags in `<w:t>`; ignore `delText`/`instrText` |
+| Other elements (`w:tab`, `w:br`, `w:drawing`, `fldChar`) inside a tag | Error with location, never silently removed |
+| Non-deterministic output (random IDs, random zip order) | IDs increase from the current max; keep the original entry order; fixed zip entry timestamps |
+| Non-PNG image declared as PNG | Detect the format from magic bytes |
+
+## XLSX / PPTX (v1)
+- XLSX: shared strings vs inline strings, row loops (update `r`, merged cell `ref`s, formulas, print areas, tables), keep numeric types (never write numbers as strings).
+- PPTX: tags in text frames, slide loops (`{{#each}}` in slide notes/title), images.
+
+## Internal API (Rust, sketch)
+```rust
+pub struct Engine { formatters: FormatterRegistry, options: Options }
+
+impl Engine {
+    pub fn compile(&self, template: &[u8]) -> Result<CompiledTemplate, CompileError>;
+}
+
+pub struct CompiledTemplate { /* IR, lint report, schema */ }
+
+impl CompiledTemplate {
+    pub fn lint(&self) -> &LintReport;
+    pub fn schema(&self) -> &serde_json::Value;
+    pub fn render(&self, data: &serde_json::Value, ctx: &RenderContext) -> Result<Vec<u8>, RenderError>;
+}
+
+pub trait ImageResolver { fn resolve(&self, r: &ImageRef) -> Result<ImageData, RenderError>; }
+```
