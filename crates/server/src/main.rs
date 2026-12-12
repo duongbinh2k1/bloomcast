@@ -1,0 +1,97 @@
+//! `docgen-server`: configured with environment variables.
+//!
+//! | Variable | Default | |
+//! |---|---|---|
+//! | `DOCGEN_ADDR` | `0.0.0.0:8080` | listen address |
+//! | `DOCGEN_GOTENBERG_URL` | (none: PDF disabled) | e.g. `http://gotenberg:3000` |
+//! | `DOCGEN_MAX_BODY_MB` | `50` | request body limit |
+//! | `DOCGEN_TIMEOUT_SECS` | `60` | time limit per request |
+//! | `DOCGEN_API_KEY` | (none: open) | `Authorization: Bearer <key>` on `/v1/*` |
+
+use std::process::ExitCode;
+use std::sync::Arc;
+use std::time::Duration;
+
+use docgen_convert::{Gotenberg, Router};
+use docgen_server::{Config, app};
+
+const MIB: usize = 1024 * 1024;
+
+#[tokio::main]
+async fn main() -> ExitCode {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| "info,tower_http=info".into()),
+        )
+        .init();
+    match run().await {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(message) => {
+            tracing::error!("{message}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+async fn run() -> Result<(), String> {
+    let addr = env("DOCGEN_ADDR").unwrap_or_else(|| "0.0.0.0:8080".to_string());
+    let config = Config {
+        max_body_bytes: number("DOCGEN_MAX_BODY_MB", 50)?.saturating_mul(MIB),
+        timeout: Duration::from_secs(number("DOCGEN_TIMEOUT_SECS", 60)? as u64),
+        api_key: env("DOCGEN_API_KEY"),
+    };
+    let mut converters = Router::default();
+    if let Some(url) = env("DOCGEN_GOTENBERG_URL") {
+        let gotenberg = Gotenberg::new(&url, config.timeout).map_err(|e| e.to_string())?;
+        converters = converters.with(Arc::new(gotenberg));
+        tracing::info!("PDF through Gotenberg at {url}");
+    } else {
+        tracing::warn!("DOCGEN_GOTENBERG_URL is not set: PDF output is disabled");
+    }
+    if config.api_key.is_none() {
+        tracing::warn!("DOCGEN_API_KEY is not set: the API is open to anyone who can reach it");
+    }
+    let listener = tokio::net::TcpListener::bind(&addr)
+        .await
+        .map_err(|e| format!("{addr}: {e}"))?;
+    tracing::info!("listening on {addr}");
+    let router = app(converters, config).layer(tower_http::trace::TraceLayer::new_for_http());
+    axum::serve(listener, router)
+        .with_graceful_shutdown(shutdown())
+        .await
+        .map_err(|e| e.to_string())
+}
+
+fn env(name: &str) -> Option<String> {
+    std::env::var(name).ok().filter(|v| !v.trim().is_empty())
+}
+
+fn number(name: &str, default: usize) -> Result<usize, String> {
+    env(name).map_or(Ok(default), |v| {
+        v.trim()
+            .parse()
+            .map_err(|_| format!("{name} must be a whole number, found \"{v}\""))
+    })
+}
+
+async fn shutdown() {
+    let ctrl_c = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+    #[cfg(unix)]
+    let terminate = async {
+        if let Ok(mut signal) =
+            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+        {
+            signal.recv().await;
+        }
+    };
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+    tokio::select! {
+        () = ctrl_c => {},
+        () = terminate => {},
+    }
+    tracing::info!("shutting down");
+}

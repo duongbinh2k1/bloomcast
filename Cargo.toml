@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/ooxml", "crates/core", "crates/cli"]
+members = ["crates/ooxml", "crates/core", "crates/convert", "crates/server", "crates/cli"]
 exclude = ["crates/ooxml/fuzz", "crates/core/fuzz"]
 
 [workspace.package]
@@ -13,6 +13,7 @@ publish = false
 [workspace.dependencies]
 docgen-ooxml = { path = "crates/ooxml" }
 docgen-core = { path = "crates/core" }
+docgen-convert = { path = "crates/convert" }
 clap = { version = "4", features = ["derive"] }
 proptest = { version = "1", default-features = false, features = ["std"] }
 quick-xml = "0.42"
@@ -20,6 +21,13 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
 base64 = "0.22"
+axum = { version = "0.8", features = ["multipart"] }
+reqwest = { version = "0.12", default-features = false, features = ["multipart", "rustls-tls"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "time", "signal"] }
+tower = "0.5"
+tower-http = { version = "0.6", features = ["limit", "timeout", "trace"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 unicode-normalization = "0.1"
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 

@@ -4,6 +4,27 @@
 
 ## REST API (docgen-server)
 
+### Available now (v0.1)
+`docgen-server` (crate `crates/server`) serves `GET /healthz`, `POST /v1/render` and `POST /v1/lint`; the rest of this section is the target design.
+- **Request**: JSON with `template.inline` (base64 .docx), `data`, `output` (`docx` default, `pdf`, `pdfa` = PDF/A-2b) and `options` (`strict`, `locale`, `strip_comments`, `engine`: `auto` or `libreoffice`); or `multipart/form-data` with a `template` file and `data`, `output`, `options` text fields. Unknown fields → 400. `template.id` (stored templates) → 400 until template storage exists.
+- **Success**: the file, with `Content-Type`, `Content-Disposition`, `X-Docgen-Engine` (`docgen` for DOCX, the converter's name for PDF), `X-Docgen-Warnings` (count) and `X-Docgen-Warning-Codes` (e.g. `W101,W102`).
+- **Errors**: JSON `{"code", "message", "errors"?, "warnings"?}`; template diagnostics carry their `location`.
+
+  | Status | `code` | When |
+  |---|---|---|
+  | 400 | `BAD_REQUEST` | malformed JSON/base64/fields, unknown `engine` |
+  | 401 | `UNAUTHORIZED` | API key set and `Authorization: Bearer` missing or wrong |
+  | 413 | `TOO_LARGE` | body over the limit |
+  | 415 | `UNSUPPORTED_MEDIA_TYPE` | neither JSON nor multipart |
+  | 422 | `E…` | template or data errors (E001–E011, strict mode), not a DOCX (E006), bad locale (E010) |
+  | 501 | `PDF_UNAVAILABLE` | PDF asked for, no converter configured |
+  | 502 | `CONVERTER_FAILED` | Gotenberg failed or is unreachable |
+  | 504 | `TIMEOUT` | over the time limit (render + conversion) |
+- `POST /v1/lint` takes the same template forms and answers `200 {"ok", "errors", "warnings"}`.
+- `GET /healthz` → `{"status": "ok", "pdf": ["libreoffice"]}` (open even with an API key).
+- **Configuration** (environment): `DOCGEN_ADDR` (`0.0.0.0:8080`), `DOCGEN_GOTENBERG_URL` (unset: PDF disabled), `DOCGEN_MAX_BODY_MB` (50), `DOCGEN_TIMEOUT_SECS` (60), `DOCGEN_API_KEY` (unset: open; a warning is logged). Renders run on the blocking pool, at most one per CPU at a time. Images must be inline (`{"data": …}`): the server has no image resolver yet.
+- `docker compose -f docker/compose.yaml up --build` starts the server and Gotenberg (with Carlito, Caladea, Liberation and Noto fonts); Gotenberg is not published outside the compose network.
+
 ### Templates
 | Method | Path | Description |
 |---|---|---|

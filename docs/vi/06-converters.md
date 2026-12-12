@@ -9,18 +9,17 @@
 
 ## Trait
 ```rust
-#[async_trait]
+// crates/convert (v0.1): object-safe without async_trait.
 pub trait Converter: Send + Sync {
-    fn name(&self) -> &'static str;
-    fn supports(&self, input: InputFormat, output: OutputFormat, lint: &LintReport) -> Support; // Full | Partial | No
-    async fn convert(&self, input: &[u8], req: &ConvertRequest) -> Result<Vec<u8>, ConvertError>;
+    fn name(&self) -> &'static str;            // "libreoffice"; used by engine= and X-Docgen-Engine
+    fn convert(&self, input: Vec<u8>, request: ConvertRequest) -> ConvertFuture<'_>; // Result<Vec<u8>, ConvertError>
 }
 
 pub struct ConvertRequest {
-    pub input: InputFormat,      // Docx, Xlsx, Pptx
-    pub output: OutputFormat,    // Pdf, PdfA2b, Png
-    pub fonts: FontSet,
+    pub input: InputFormat,      // Docx (later Xlsx, Pptx)
+    pub output: OutputFormat,    // Pdf, PdfA2b (later Png)
 }
+// Planned with the Typst backend: fn supports(&self, …, lint: &LintReport) -> Support, and a FontSet.
 ```
 
 `Router` chọn backend theo thứ tự ưu tiên cấu hình + `supports()`; người dùng có thể ép backend qua tham số `engine=`.

@@ -24,7 +24,7 @@
 - [x] Warnings W103 (tag split across differently formatted runs), W104 + `strip_comments`.
 - [ ] Errors with locations.
 - [ ] Node binding (napi-rs).
-- [ ] Minimal server: `POST /v1/render` (inline template) + Gotenberg → PDF; docker compose.
+- [x] Minimal server: `POST /v1/render` (inline template) + Gotenberg → PDF; docker compose.
 - [ ] Fixtures + XML golden tests.
 
 ## v0.2 — Template author experience

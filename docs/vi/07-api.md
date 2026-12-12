@@ -4,6 +4,27 @@
 
 ## REST API (docgen-server)
 
+### Đã có (v0.1)
+`docgen-server` (crate `crates/server`) phục vụ `GET /healthz`, `POST /v1/render` và `POST /v1/lint`; phần còn lại của mục này là thiết kế đích.
+- **Request**: JSON có `template.inline` (file .docx dạng base64), `data`, `output` (`docx` mặc định, `pdf`, `pdfa` = PDF/A-2b) và `options` (`strict`, `locale`, `strip_comments`, `engine`: `auto` hoặc `libreoffice`); hoặc `multipart/form-data` với file `template` và các trường text `data`, `output`, `options`. Trường lạ → 400. `template.id` (template lưu sẵn) → 400 cho đến khi có kho template.
+- **Thành công**: trả file, kèm `Content-Type`, `Content-Disposition`, `X-Docgen-Engine` (`docgen` với DOCX, tên converter với PDF), `X-Docgen-Warnings` (số cảnh báo) và `X-Docgen-Warning-Codes` (vd. `W101,W102`).
+- **Lỗi**: JSON `{"code", "message", "errors"?, "warnings"?}`; chẩn đoán của template có `location`.
+
+  | Status | `code` | Khi nào |
+  |---|---|---|
+  | 400 | `BAD_REQUEST` | JSON/base64/trường sai, `engine` không có |
+  | 401 | `UNAUTHORIZED` | có cấu hình API key mà thiếu hoặc sai `Authorization: Bearer` |
+  | 413 | `TOO_LARGE` | body vượt giới hạn |
+  | 415 | `UNSUPPORTED_MEDIA_TYPE` | không phải JSON hay multipart |
+  | 422 | `E…` | lỗi template hoặc dữ liệu (E001–E011, chế độ strict), không phải DOCX (E006), locale sai (E010) |
+  | 501 | `PDF_UNAVAILABLE` | xin PDF nhưng chưa cấu hình converter |
+  | 502 | `CONVERTER_FAILED` | Gotenberg lỗi hoặc không kết nối được |
+  | 504 | `TIMEOUT` | quá thời gian cho phép (render + chuyển đổi) |
+- `POST /v1/lint` nhận template theo cùng các cách trên, trả `200 {"ok", "errors", "warnings"}`.
+- `GET /healthz` → `{"status": "ok", "pdf": ["libreoffice"]}` (không cần API key).
+- **Cấu hình** (biến môi trường): `DOCGEN_ADDR` (`0.0.0.0:8080`), `DOCGEN_GOTENBERG_URL` (không đặt: tắt PDF), `DOCGEN_MAX_BODY_MB` (50), `DOCGEN_TIMEOUT_SECS` (60), `DOCGEN_API_KEY` (không đặt: mở; có ghi cảnh báo vào log). Việc render chạy trên blocking pool, mỗi lúc tối đa một lượt mỗi CPU. Ảnh phải gửi kèm (`{"data": …}`): server chưa có image resolver.
+- `docker compose -f docker/compose.yaml up --build` chạy server và Gotenberg (có font Carlito, Caladea, Liberation, Noto); Gotenberg không mở ra ngoài mạng compose.
+
 ### Template
 | Method | Path | Mô tả |
 |---|---|---|

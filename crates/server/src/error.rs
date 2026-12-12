@@ -1,0 +1,123 @@
+//! Error answers: `{"code", "message", "errors"?, "warnings"?}`.
+
+use axum::Json;
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use docgen_convert::ConvertError;
+use docgen_core::{CoreError, Diagnostic};
+use serde_json::json;
+
+#[derive(Debug)]
+pub struct ApiError {
+    status: StatusCode,
+    code: String,
+    message: String,
+    diagnostics: Vec<Diagnostic>,
+}
+
+impl ApiError {
+    fn new(status: StatusCode, code: &str, message: impl Into<String>) -> Self {
+        Self {
+            status,
+            code: code.to_string(),
+            message: message.into(),
+            diagnostics: Vec::new(),
+        }
+    }
+
+    pub(crate) fn bad_request(message: impl Into<String>) -> Self {
+        Self::new(StatusCode::BAD_REQUEST, "BAD_REQUEST", message)
+    }
+
+    pub(crate) fn unauthorized() -> Self {
+        Self::new(
+            StatusCode::UNAUTHORIZED,
+            "UNAUTHORIZED",
+            "missing or wrong API key (Authorization: Bearer <key>)",
+        )
+    }
+
+    pub(crate) fn unsupported_media_type() -> Self {
+        Self::new(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "UNSUPPORTED_MEDIA_TYPE",
+            "send application/json or multipart/form-data",
+        )
+    }
+
+    pub(crate) fn timeout() -> Self {
+        Self::new(
+            StatusCode::GATEWAY_TIMEOUT,
+            "TIMEOUT",
+            "the request took longer than the time limit",
+        )
+    }
+
+    /// Details go to the log, not to the client.
+    pub(crate) fn internal(detail: impl std::fmt::Display) -> Self {
+        tracing::error!("internal error: {detail}");
+        Self::new(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "INTERNAL",
+            "internal error (see the server log)",
+        )
+    }
+
+    /// A body the server would not read in full (size limit) or could not read.
+    pub(crate) fn body(status: StatusCode, message: impl Into<String>) -> Self {
+        if status == StatusCode::PAYLOAD_TOO_LARGE {
+            Self::new(
+                status,
+                "TOO_LARGE",
+                "the request body is larger than the server allows",
+            )
+        } else {
+            Self::bad_request(message)
+        }
+    }
+}
+
+impl From<CoreError> for ApiError {
+    fn from(error: CoreError) -> Self {
+        if let CoreError::Internal(detail) = &error {
+            return Self::internal(detail);
+        }
+        let status = StatusCode::UNPROCESSABLE_ENTITY;
+        let code = error.code();
+        let message = error.to_string();
+        let diagnostics = match error {
+            CoreError::Template(diagnostics) => diagnostics,
+            _ => Vec::new(),
+        };
+        Self {
+            status,
+            code: code.to_string(),
+            message,
+            diagnostics,
+        }
+    }
+}
+
+impl From<ConvertError> for ApiError {
+    fn from(error: ConvertError) -> Self {
+        let (status, code) = match &error {
+            ConvertError::Unavailable(_) => (StatusCode::NOT_IMPLEMENTED, "PDF_UNAVAILABLE"),
+            ConvertError::Timeout { .. } => (StatusCode::GATEWAY_TIMEOUT, "TIMEOUT"),
+            ConvertError::Backend { .. } => (StatusCode::BAD_GATEWAY, "CONVERTER_FAILED"),
+        };
+        Self::new(status, code, error.to_string())
+    }
+}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        let mut body = json!({"code": self.code, "message": self.message});
+        if !self.diagnostics.is_empty() {
+            let (errors, warnings): (Vec<&Diagnostic>, Vec<&Diagnostic>) =
+                self.diagnostics.iter().partition(|d| d.is_error());
+            body["errors"] = json!(errors);
+            body["warnings"] = json!(warnings);
+        }
+        (self.status, Json(body)).into_response()
+    }
+}

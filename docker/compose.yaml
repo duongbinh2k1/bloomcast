@@ -1,0 +1,30 @@
+# docgen-server + Gotenberg (LibreOffice) for PDF output.
+#   docker compose -f docker/compose.yaml up --build
+#   curl localhost:8080/healthz
+services:
+  docgen:
+    build:
+      context: ..
+      dockerfile: docker/server.Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      DOCGEN_GOTENBERG_URL: http://gotenberg:3000
+      DOCGEN_TIMEOUT_SECS: "60"
+      DOCGEN_MAX_BODY_MB: "50"
+      # DOCGEN_API_KEY: change-me
+      RUST_LOG: info
+    depends_on:
+      - gotenberg
+    restart: unless-stopped
+
+  gotenberg:
+    build:
+      context: .
+      dockerfile: gotenberg.Dockerfile
+    # Not published: only docgen talks to it.
+    command:
+      - gotenberg
+      - --api-timeout=60s
+      - --libreoffice-restart-after=50
+    restart: unless-stopped

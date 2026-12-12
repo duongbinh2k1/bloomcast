@@ -1,0 +1,132 @@
+//! Route handlers. Rendering is CPU-bound and runs on the blocking pool.
+
+use std::sync::Arc;
+
+use axum::Json;
+use axum::extract::{Request, State};
+use axum::http::{HeaderValue, header};
+use axum::response::{IntoResponse, Response};
+use docgen_convert::{ConvertRequest, InputFormat};
+use docgen_core::{CoreError, Diagnostic, Engine, Options, Rendered};
+use serde_json::{Value, json};
+
+use crate::request::{Job, RenderOptions};
+use crate::{ApiError, AppState};
+
+const DOCX_TYPE: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
+pub(crate) async fn healthz(State(state): State<Arc<AppState>>) -> Json<Value> {
+    Json(json!({"status": "ok", "pdf": state.converters.names()}))
+}
+
+pub(crate) async fn render(
+    State(state): State<Arc<AppState>>,
+    request: Request,
+) -> Result<Response, ApiError> {
+    tokio::time::timeout(state.config.timeout, render_job(&state, request))
+        .await
+        .map_err(|_| ApiError::timeout())?
+}
+
+async fn render_job(state: &AppState, request: Request) -> Result<Response, ApiError> {
+    let job = Job::read(request).await?;
+    // Pick the converter first: a bad engine fails before any work.
+    let converter = match job.output.pdf() {
+        Some(_) => Some(
+            state
+                .converters
+                .pick(&job.options.engine)
+                .map_err(|e| match e {
+                    docgen_convert::ConvertError::Unavailable(message)
+                        if !state.converters.is_empty() =>
+                    {
+                        ApiError::bad_request(message)
+                    }
+                    other => other.into(),
+                })?,
+        ),
+        None => None,
+    };
+    let engine = Engine::new(options(&job.options));
+    let (template, data) = (job.template, job.data);
+    let _permit = state.renders.acquire().await.map_err(ApiError::internal)?;
+    let rendered = tokio::task::spawn_blocking(move || -> Result<Rendered, CoreError> {
+        let compiled = engine.compile(&template)?;
+        let mut rendered = engine.render(&compiled, &data)?;
+        let mut warnings = compiled.diagnostics;
+        warnings.append(&mut rendered.diagnostics);
+        rendered.diagnostics = warnings;
+        Ok(rendered)
+    })
+    .await
+    .map_err(ApiError::internal)??;
+    let warnings = rendered.diagnostics;
+    let (body, content_type, file, engine_name) = match (converter, job.output.pdf()) {
+        (Some(converter), Some(output)) => {
+            let request = ConvertRequest {
+                input: InputFormat::Docx,
+                output,
+            };
+            let pdf = converter.convert(rendered.docx, request).await?;
+            (pdf, "application/pdf", "document.pdf", converter.name())
+        }
+        _ => (rendered.docx, DOCX_TYPE, "document.docx", "docgen"),
+    };
+    let mut response = body.into_response();
+    let headers = response.headers_mut();
+    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
+    let disposition = format!("attachment; filename=\"{file}\"");
+    headers.insert(header::CONTENT_DISPOSITION, header_value(&disposition));
+    headers.insert("x-docgen-engine", HeaderValue::from_static(engine_name));
+    headers.insert(
+        "x-docgen-warnings",
+        header_value(&warnings.len().to_string()),
+    );
+    if !warnings.is_empty() {
+        let mut codes: Vec<&str> = warnings.iter().map(|d| d.code).collect();
+        codes.dedup();
+        headers.insert("x-docgen-warning-codes", header_value(&codes.join(",")));
+    }
+    Ok(response)
+}
+
+pub(crate) async fn lint(
+    State(state): State<Arc<AppState>>,
+    request: Request,
+) -> Result<Json<Value>, ApiError> {
+    tokio::time::timeout(state.config.timeout, async {
+        let job = Job::read(request).await?;
+        let engine = Engine::new(options(&job.options));
+        let _permit = state.renders.acquire().await.map_err(ApiError::internal)?;
+        let diagnostics =
+            tokio::task::spawn_blocking(move || match engine.compile(&job.template) {
+                Ok(compiled) => Ok(compiled.diagnostics),
+                Err(CoreError::Template(diagnostics)) => Ok(diagnostics),
+                Err(other) => Err(other),
+            })
+            .await
+            .map_err(ApiError::internal)??;
+        let (errors, warnings): (Vec<&Diagnostic>, Vec<&Diagnostic>) =
+            diagnostics.iter().partition(|d| d.is_error());
+        Ok(Json(
+            json!({"ok": errors.is_empty(), "errors": errors, "warnings": warnings}),
+        ))
+    })
+    .await
+    .map_err(|_| ApiError::timeout())?
+}
+
+fn options(request: &RenderOptions) -> Options {
+    let defaults = Options::default();
+    Options {
+        strict: request.strict,
+        locale: request.locale.clone().unwrap_or(defaults.locale.clone()),
+        strip_comments: request.strip_comments.unwrap_or(defaults.strip_comments),
+        ..defaults
+    }
+}
+
+/// Header text we build ourselves is ASCII.
+fn header_value(text: &str) -> HeaderValue {
+    HeaderValue::from_str(text).unwrap_or_else(|_| HeaderValue::from_static(""))
+}

@@ -24,7 +24,7 @@
 - [x] Cảnh báo W103 (tag tách run khác định dạng), W104 + `strip_comments`.
 - [ ] Lỗi có vị trí.
 - [ ] Binding Node (napi-rs).
-- [ ] Server tối thiểu: `POST /v1/render` (inline template) + Gotenberg → PDF; docker compose.
+- [x] Server tối thiểu: `POST /v1/render` (inline template) + Gotenberg → PDF; docker compose.
 - [ ] Fixture + XML golden test.
 
 ## v0.2 — Trải nghiệm người soạn
