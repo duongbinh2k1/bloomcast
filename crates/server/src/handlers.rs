@@ -30,23 +30,20 @@ pub(crate) async fn render(
 
 async fn render_job(state: &AppState, request: Request) -> Result<Response, ApiError> {
     let job = Job::read(request).await?;
-    // Pick the converter first: a bad engine fails before any work.
-    let converter = match job.output.pdf() {
-        Some(_) => Some(
-            state
-                .converters
-                .pick(&job.options.engine)
-                .map_err(|e| match e {
-                    docgen_convert::ConvertError::Unavailable(message)
-                        if !state.converters.is_empty() =>
-                    {
-                        ApiError::bad_request(message)
-                    }
-                    other => other.into(),
-                })?,
-        ),
-        None => None,
-    };
+    // Check the engine first: a bad engine fails before any work.
+    if job.output.pdf().is_some() {
+        state
+            .converters
+            .pick(&job.options.engine)
+            .map_err(|e| match e {
+                docgen_convert::ConvertError::Unavailable(message)
+                    if !state.converters.is_empty() =>
+                {
+                    ApiError::bad_request(message)
+                }
+                other => other.into(),
+            })?;
+    }
     let engine = Engine::new(options(&job.options));
     let (template, data) = (job.template, job.data);
     let _permit = state.renders.acquire().await.map_err(ApiError::internal)?;
@@ -61,16 +58,26 @@ async fn render_job(state: &AppState, request: Request) -> Result<Response, ApiE
     .await
     .map_err(ApiError::internal)??;
     let warnings = rendered.diagnostics;
-    let (body, content_type, file, engine_name) = match (converter, job.output.pdf()) {
-        (Some(converter), Some(output)) => {
+    let mut fallback = None;
+    let (body, content_type, file, engine_name) = match job.output.pdf() {
+        Some(output) => {
             let request = ConvertRequest {
                 input: InputFormat::Docx,
                 output,
             };
-            let pdf = converter.convert(rendered.docx, request).await?;
-            (pdf, "application/pdf", "document.pdf", converter.name())
+            let converted = state
+                .converters
+                .convert(&job.options.engine, rendered.docx, request)
+                .await?;
+            fallback = converted.fallback;
+            (
+                converted.pdf,
+                "application/pdf",
+                "document.pdf",
+                converted.backend,
+            )
         }
-        _ => (rendered.docx, DOCX_TYPE, "document.docx", "docgen"),
+        None => (rendered.docx, DOCX_TYPE, "document.docx", "docgen"),
     };
     let mut response = body.into_response();
     let headers = response.headers_mut();
@@ -78,6 +85,11 @@ async fn render_job(state: &AppState, request: Request) -> Result<Response, ApiE
     let disposition = format!("attachment; filename=\"{file}\"");
     headers.insert(header::CONTENT_DISPOSITION, header_value(&disposition));
     headers.insert("x-docgen-engine", HeaderValue::from_static(engine_name));
+    if let Some(reason) = fallback {
+        tracing::info!(engine = engine_name, %reason, "PDF engine fell back");
+        let short: String = reason.chars().take(MAX_FALLBACK_HEADER).collect();
+        headers.insert("x-docgen-fallback", header_value(&short));
+    }
     headers.insert(
         "x-docgen-warnings",
         header_value(&warnings.len().to_string()),
@@ -127,6 +139,9 @@ fn options(request: &RenderOptions) -> Options {
 }
 
 /// Header text we build ourselves is ASCII.
+/// Longest `X-Docgen-Fallback` value, in characters.
+const MAX_FALLBACK_HEADER: usize = 300;
+
 fn header_value(text: &str) -> HeaderValue {
     HeaderValue::from_str(text).unwrap_or_else(|_| HeaderValue::from_static(""))
 }

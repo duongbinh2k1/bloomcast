@@ -22,7 +22,7 @@ pub struct ConvertRequest {
 // Planned with the Typst backend: fn supports(&self, …, lint: &LintReport) -> Support, and a FontSet.
 ```
 
-The `Router` picks a backend by configured priority + `supports()`; users can force a backend with the `engine=` parameter.
+The `Router` tries the backends in the configured auto order and moves to the next when one reports `Unsupported` or fails; users can force a backend with the `engine=` parameter (no fallback then).
 
 ## Backends
 
@@ -38,7 +38,7 @@ Rendered DOCX → docgen ooxml crate → DocModel (safe subset) → Typst source
 - Headers and footers (default/first/even, `titlePg`, `evenAndOddHeaders`, header/footer distances), `PAGE`/`NUMPAGES` fields (complex and simple; other fields keep their cached result, as Word shows them until updated), pictures in the line and anchored to the paragraph, margin or page (PNG/JPEG/GIF/SVG/WebP, held in memory by the World), straight line shapes drawn as lines (a shape's blank fallback picture is skipped), other shapes drawn from their `mc:Fallback` picture.
 - Approximated: an anchored picture never pushes text aside (text wrap other than none is reported as `text-wrap`); a header taller than its margin overlaps the body instead of pushing it down.
 - Not yet (→ `Error::Unsupported` in strict mode, so the router can fall back): endnotes, multiple sections, columns, frames, shapes without a fallback, EMF/WMF pictures, paragraph borders.
-- Server: `DOCGEN_FONT_DIR` registers it as `engine=typst`; `auto` still uses LibreOffice until the router reads the subset report (T6). At most one conversion per CPU; Typst's memo cache is evicted after every compile (age 8).
+- Server: `DOCGEN_FONT_DIR` registers it as `engine=typst`. `engine=auto` (the default) tries the backends in `DOCGEN_AUTO_ORDER` (default `typst,libreoffice`): Typst converts in strict mode, and a document outside the subset (`ConvertError::Unsupported`) or a Typst failure passes to LibreOffice. The reply names the backend in `X-Docgen-Engine` and, after a fallback, the reason in `X-Docgen-Fallback`. A backend named explicitly gets no fallback: a document outside Typst's subset with `engine=typst` is `422 UNSUPPORTED_BY_ENGINE`. At most one conversion per CPU; Typst's memo cache is evicted after every compile (age 8).
 - Measured in the same 4-CPU podman VM, different data on every request: small one-page document **~936 PDF/s, p50 16 ms** (LibreOffice: ~12 PDF/s, p50 0.6 s); 1,000-row table **~4.8 PDF/s** (LibreOffice ~1.7) — large tables are bound by Typst's table layout (~350 ms cold, ~200 MB while laid out). Four private sample templates convert in 9–28 ms each (cold, best-effort mode).
 - **Written in-house**, reading the code of [office2pdf](https://github.com/developer0hye/office2pdf) (Apache-2.0, already does DOCX → Typst) as a reference — see [ADR-0006](adr/0006-own-typst-backend-reference-office2pdf.md). Lessons are in `13-office2pdf-notes.md` (written during M0).
 - Shares the `ooxml` crate with core (no `docx-rs`) → the linter and the converter detect features identically, so W201 is accurate.

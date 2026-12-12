@@ -104,6 +104,10 @@ impl From<ConvertError> for ApiError {
             ConvertError::Unavailable(_) => (StatusCode::NOT_IMPLEMENTED, "PDF_UNAVAILABLE"),
             ConvertError::Timeout { .. } => (StatusCode::GATEWAY_TIMEOUT, "TIMEOUT"),
             ConvertError::Backend { .. } => (StatusCode::BAD_GATEWAY, "CONVERTER_FAILED"),
+            // The engine asked for by name cannot draw this document.
+            ConvertError::Unsupported { .. } => {
+                (StatusCode::UNPROCESSABLE_ENTITY, "UNSUPPORTED_BY_ENGINE")
+            }
         };
         Self::new(status, code, error.to_string())
     }

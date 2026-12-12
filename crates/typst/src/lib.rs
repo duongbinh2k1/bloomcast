@@ -238,9 +238,14 @@ impl Converter for TypstConverter {
             let result = tokio::task::spawn_blocking(move || convert(&input, &fonts, options))
                 .await
                 .map_err(|e| backend_error(e.to_string()))?;
-            result
-                .map(|rendered| rendered.pdf)
-                .map_err(|e| backend_error(e.to_string()))
+            result.map(|rendered| rendered.pdf).map_err(|e| match e {
+                // Outside the subset: another backend can take it.
+                Error::Unsupported(features) => ConvertError::Unsupported {
+                    backend: NAME,
+                    message: format!("uses {}", features.join(", ")),
+                },
+                other => backend_error(other.to_string()),
+            })
         })
     }
 }

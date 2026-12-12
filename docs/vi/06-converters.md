@@ -22,7 +22,7 @@ pub struct ConvertRequest {
 // Planned with the Typst backend: fn supports(&self, …, lint: &LintReport) -> Support, and a FontSet.
 ```
 
-`Router` chọn backend theo thứ tự ưu tiên cấu hình + `supports()`; người dùng có thể ép backend qua tham số `engine=`.
+`Router` thử các backend theo thứ tự auto đã cấu hình và chuyển sang backend kế tiếp khi một backend báo `Unsupported` hoặc lỗi; người dùng có thể ép backend qua tham số `engine=` (khi đó không chuyển).
 
 ## Backend
 
@@ -38,7 +38,7 @@ DOCX đã render → crate ooxml (docgen) → DocModel (safe subset) → mã Typ
 - Header và footer (mặc định/trang đầu/trang chẵn, `titlePg`, `evenAndOddHeaders`, khoảng cách header/footer), field `PAGE`/`NUMPAGES` (dạng phức và dạng đơn; field khác giữ kết quả đã lưu, như Word hiển thị khi chưa cập nhật), ảnh trong dòng và ảnh neo theo đoạn, lề hoặc trang (PNG/JPEG/GIF/SVG/WebP, World giữ trong bộ nhớ), shape đường thẳng được vẽ thành đường (bỏ qua ảnh dự phòng trống của shape), các shape khác vẽ bằng ảnh `mc:Fallback`.
 - Xấp xỉ: ảnh neo không đẩy chữ sang bên (kiểu bao chữ khác "none" được báo là `text-wrap`); header cao hơn lề trên sẽ đè lên thân văn bản thay vì đẩy xuống.
 - Chưa có (→ `Error::Unsupported` ở chế độ strict để router chuyển sang LibreOffice): endnote, nhiều section, chia cột, frame, shape không có ảnh dự phòng, ảnh EMF/WMF, viền đoạn văn.
-- Server: `DOCGEN_FONT_DIR` bật backend dưới tên `engine=typst`; `auto` vẫn dùng LibreOffice cho tới khi router đọc báo cáo subset (T6). Tối đa một lượt chuyển mỗi CPU; cache memo của Typst được dọn sau mỗi lần compile (tuổi 8).
+- Server: `DOCGEN_FONT_DIR` bật backend dưới tên `engine=typst`. `engine=auto` (mặc định) thử lần lượt các backend trong `DOCGEN_AUTO_ORDER` (mặc định `typst,libreoffice`): Typst chuyển ở chế độ strict, văn bản nằm ngoài subset (`ConvertError::Unsupported`) hoặc lỗi của Typst được chuyển sang LibreOffice. Phản hồi ghi backend đã dùng trong `X-Docgen-Engine` và, khi phải chuyển, lý do trong `X-Docgen-Fallback`. Backend được gọi đích danh thì không chuyển: văn bản ngoài subset với `engine=typst` trả `422 UNSUPPORTED_BY_ENGINE`. Tối đa một lượt chuyển mỗi CPU; cache memo của Typst được dọn sau mỗi lần compile (tuổi 8).
 - Đo trong cùng máy ảo podman 4 CPU, mỗi request dữ liệu khác nhau: tài liệu nhỏ một trang **khoảng 936 PDF/giây, p50 16 ms** (LibreOffice: khoảng 12 PDF/giây, p50 0,6 s); bảng 1.000 dòng **khoảng 4,8 PDF/giây** (LibreOffice khoảng 1,7) — bảng lớn bị giới hạn bởi bước dựng bảng của Typst (khoảng 350 ms lần đầu, khoảng 200 MB trong lúc dựng). Bốn mẫu riêng chuyển trong 9–28 ms mỗi file (lần đầu, chế độ best-effort).
 - **Tự viết**, đọc code [office2pdf](https://github.com/developer0hye/office2pdf) (Apache-2.0, đã làm DOCX → Typst) làm tài liệu tham khảo — xem [ADR-0006](adr/0006-own-typst-backend-reference-office2pdf.md). Ghi chú học được ở `13-office2pdf-notes.md` (viết trong M0).
 - Dùng chung crate `ooxml` với core (không dùng `docx-rs`) → linter và converter nhận diện tính năng giống hệt nhau, W201 chính xác.

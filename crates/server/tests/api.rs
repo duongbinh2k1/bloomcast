@@ -495,11 +495,54 @@ async fn typst_engine_renders_pdf_in_process() {
         "options": {"engine": "typst"},
     });
     let reply = call(router, post_json("/v1/render", &request)).await;
-    assert_eq!(reply.status, StatusCode::BAD_GATEWAY);
+    assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(reply.json()["code"], "UNSUPPORTED_BY_ENGINE");
     assert!(
         reply.json()["message"]
             .as_str()
             .unwrap()
             .contains("equations")
     );
+}
+
+#[tokio::test]
+async fn auto_engine_prefers_typst_and_falls_back_to_libreoffice() {
+    let (url, seen) = fake_gotenberg((200, b"%PDF-fake"), Duration::ZERO).await;
+    let fonts = docgen_typst::FontSet::from_data(typst_assets::fonts().map(|f| f.to_vec()));
+    let converters = Router::default()
+        .with(Arc::new(
+            Gotenberg::new(&url, Duration::from_secs(10)).unwrap(),
+        ))
+        .with(Arc::new(docgen_typst::TypstConverter::new(fonts)))
+        .auto_order(["typst", "libreoffice"]);
+    let router = app(converters, config());
+
+    // Inside Typst's subset: drawn in process, LibreOffice never called.
+    let simple = json!({
+        "template": {"inline": hello()},
+        "data": {"name": "An"},
+        "output": "pdf",
+    });
+    let reply = call(router.clone(), post_json("/v1/render", &simple)).await;
+    assert_eq!(reply.status, StatusCode::OK);
+    assert_eq!(reply.header("x-docgen-engine"), "typst");
+    assert_eq!(reply.header("x-docgen-fallback"), "");
+    assert!(seen.lock().unwrap().is_empty());
+
+    // Outside it (an equation): LibreOffice takes over, and says why.
+    let equation = b64(&docx(
+        "<w:p><w:r><w:t>{{name}}</w:t></w:r><m:oMath xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\"/></w:p>",
+    ));
+    let request = json!({
+        "template": {"inline": equation},
+        "data": {"name": "An"},
+        "output": "pdf",
+        "options": {"engine": "auto"},
+    });
+    let reply = call(router, post_json("/v1/render", &request)).await;
+    assert_eq!(reply.status, StatusCode::OK);
+    assert_eq!(reply.header("x-docgen-engine"), "libreoffice");
+    assert!(reply.header("x-docgen-fallback").contains("equations"));
+    assert_eq!(reply.body, b"%PDF-fake");
+    assert_eq!(seen.lock().unwrap().len(), 1);
 }

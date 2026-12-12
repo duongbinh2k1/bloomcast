@@ -1,6 +1,7 @@
 //! Converters (`docs/06-converters.md`): rendered Office files → PDF through
-//! replaceable backends. docgen never lays out pages itself (ADR-0004).
-//! v0.1 has one backend, LibreOffice through Gotenberg.
+//! replaceable backends: LibreOffice through Gotenberg, and the in-process
+//! Typst backend (crate `docgen-typst`). `engine=auto` tries them in order
+//! and falls back when one cannot convert a document.
 
 mod gotenberg;
 
@@ -50,6 +51,22 @@ pub enum ConvertError {
         backend: &'static str,
         message: String,
     },
+    /// The document uses features this backend does not draw (another
+    /// backend may).
+    #[error("{backend} cannot convert this document: {message}")]
+    Unsupported {
+        backend: &'static str,
+        message: String,
+    },
+}
+
+/// A PDF and the backend that made it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Converted {
+    pub pdf: Vec<u8>,
+    pub backend: &'static str,
+    /// With `engine=auto`: why earlier backends were passed over.
+    pub fallback: Option<String>,
 }
 
 pub type ConvertFuture<'a> =
@@ -62,11 +79,13 @@ pub trait Converter: Send + Sync {
     fn convert(&self, input: Vec<u8>, request: ConvertRequest) -> ConvertFuture<'_>;
 }
 
-/// Picks a backend: the one asked for by name, or the first configured
-/// (`"auto"`). Later versions also weigh the lint report (safe subset → Typst).
+/// Picks a backend: the one asked for by name, or for `"auto"` each in the
+/// auto order until one converts the document.
 #[derive(Clone, Default)]
 pub struct Router {
     backends: Vec<Arc<dyn Converter>>,
+    /// Backend names `auto` tries, in order; empty = registration order.
+    auto_order: Vec<String>,
 }
 
 impl Router {
@@ -80,17 +99,40 @@ impl Router {
         self.backends.is_empty()
     }
 
+    /// Order in which `auto` tries the backends; names not configured are
+    /// ignored, and configured backends left out are never tried by `auto`.
+    #[must_use]
+    pub fn auto_order<S: Into<String>>(mut self, names: impl IntoIterator<Item = S>) -> Self {
+        self.auto_order = names.into_iter().map(Into::into).collect();
+        self
+    }
+
     pub fn names(&self) -> Vec<&'static str> {
         self.backends.iter().map(|b| b.name()).collect()
     }
 
+    /// The backends `auto` tries, in order.
+    pub fn auto_backends(&self) -> Vec<Arc<dyn Converter>> {
+        let ordered: Vec<Arc<dyn Converter>> = self
+            .auto_order
+            .iter()
+            .filter_map(|name| self.backends.iter().find(|b| b.name() == name).cloned())
+            .collect();
+        if ordered.is_empty() {
+            self.backends.clone()
+        } else {
+            ordered
+        }
+    }
+
+    /// The backend for `engine`; for `"auto"`, the first one `auto` tries.
     pub fn pick(&self, engine: &str) -> Result<Arc<dyn Converter>, ConvertError> {
         let found = if engine == "auto" {
-            self.backends.first()
+            self.auto_backends().first().cloned()
         } else {
-            self.backends.iter().find(|b| b.name() == engine)
+            self.backends.iter().find(|b| b.name() == engine).cloned()
         };
-        found.cloned().ok_or_else(|| {
+        found.ok_or_else(|| {
             ConvertError::Unavailable(if self.backends.is_empty() {
                 "PDF conversion is not configured on this server".to_string()
             } else {
@@ -100,6 +142,51 @@ impl Router {
                 )
             })
         })
+    }
+}
+
+impl Router {
+    /// Converts with the backend `engine` names, or for `"auto"` with each
+    /// backend in the auto order until one succeeds (the last one's error is
+    /// returned if none does).
+    pub async fn convert(
+        &self,
+        engine: &str,
+        input: Vec<u8>,
+        request: ConvertRequest,
+    ) -> Result<Converted, ConvertError> {
+        if engine != "auto" {
+            let backend = self.pick(engine)?;
+            let pdf = backend.convert(input, request).await?;
+            return Ok(Converted {
+                pdf,
+                backend: backend.name(),
+                fallback: None,
+            });
+        }
+        let candidates = self.auto_backends();
+        let Some((last, earlier)) = candidates.split_last() else {
+            return Err(self.pick(engine).err().unwrap_or_else(|| {
+                ConvertError::Unavailable("PDF conversion is not configured".to_string())
+            }));
+        };
+        let mut skipped = Vec::new();
+        for backend in earlier {
+            match backend.convert(input.clone(), request).await {
+                Ok(pdf) => return Ok(converted(pdf, backend.name(), &skipped)),
+                Err(error) => skipped.push(error.to_string()),
+            }
+        }
+        let pdf = last.convert(input, request).await?;
+        Ok(converted(pdf, last.name(), &skipped))
+    }
+}
+
+fn converted(pdf: Vec<u8>, backend: &'static str, skipped: &[String]) -> Converted {
+    Converted {
+        pdf,
+        backend,
+        fallback: (!skipped.is_empty()).then(|| skipped.join("; ")),
     }
 }
 

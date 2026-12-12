@@ -153,3 +153,108 @@ async fn router_picks_by_name_or_first() {
         "{err}"
     );
 }
+
+/// A backend that answers with a fixed result.
+struct Fake {
+    name: &'static str,
+    answer: Result<&'static [u8], ConvertError>,
+    calls: std::sync::atomic::AtomicUsize,
+}
+
+impl Fake {
+    fn new(name: &'static str, answer: Result<&'static [u8], ConvertError>) -> Arc<Self> {
+        Arc::new(Self {
+            name,
+            answer,
+            calls: Default::default(),
+        })
+    }
+
+    fn calls(&self) -> usize {
+        self.calls.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+impl docgen_convert::Converter for Fake {
+    fn name(&self) -> &'static str {
+        self.name
+    }
+
+    fn convert(
+        &self,
+        _input: Vec<u8>,
+        _request: ConvertRequest,
+    ) -> docgen_convert::ConvertFuture<'_> {
+        self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let answer = self.answer.clone().map(<[u8]>::to_vec);
+        Box::pin(async move { answer })
+    }
+}
+
+fn pdf_request() -> ConvertRequest {
+    ConvertRequest {
+        input: docgen_convert::InputFormat::Docx,
+        output: docgen_convert::OutputFormat::Pdf,
+    }
+}
+
+#[tokio::test]
+async fn auto_falls_back_in_order_and_names_engines_explicitly() {
+    let unsupported = ConvertError::Unsupported {
+        backend: "fast",
+        message: "uses images".to_string(),
+    };
+    let fast = Fake::new("fast", Err(unsupported.clone()));
+    let slow = Fake::new("slow", Ok(b"%PDF-slow"));
+    let router = Router::default()
+        .with(slow.clone())
+        .with(fast.clone())
+        .auto_order(["fast", "missing", "slow"]);
+    assert_eq!(
+        router
+            .auto_backends()
+            .iter()
+            .map(|b| b.name())
+            .collect::<Vec<_>>(),
+        ["fast", "slow"]
+    );
+
+    let converted = router
+        .convert("auto", b"docx".to_vec(), pdf_request())
+        .await
+        .unwrap();
+    assert_eq!(converted.backend, "slow");
+    assert_eq!(converted.pdf, b"%PDF-slow");
+    assert!(converted.fallback.unwrap().contains("uses images"));
+
+    // Named: no fallback, the backend's own error.
+    let err = router
+        .convert("fast", b"docx".to_vec(), pdf_request())
+        .await
+        .unwrap_err();
+    assert_eq!(err, unsupported);
+    assert_eq!((fast.calls(), slow.calls()), (2, 1));
+
+    // Every backend failing: the last error.
+    let failing = Router::default()
+        .with(Fake::new("a", Err(unsupported)))
+        .with(Fake::new("b", Err(ConvertError::Timeout { backend: "b" })));
+    let err = failing
+        .convert("auto", b"docx".to_vec(), pdf_request())
+        .await
+        .unwrap_err();
+    assert_eq!(err, ConvertError::Timeout { backend: "b" });
+}
+
+#[tokio::test]
+async fn auto_order_left_empty_keeps_registration_order() {
+    let router = Router::default()
+        .with(Fake::new("first", Ok(b"%PDF-1")))
+        .with(Fake::new("second", Ok(b"%PDF-2")));
+    let converted = router
+        .convert("auto", Vec::new(), pdf_request())
+        .await
+        .unwrap();
+    assert_eq!(converted.backend, "first");
+    assert_eq!(converted.fallback, None);
+}

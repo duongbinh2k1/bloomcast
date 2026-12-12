@@ -10,17 +10,15 @@ use unicode_normalization::UnicodeNormalization;
 use crate::Error;
 use crate::drawing::{self, Drawing};
 use crate::model::{
-    Align, Anchor, Block, Cell, CellAlign, Document, FieldKind, Floating, HeaderFooters, Image,
-    Inline, PageSetup, Paragraph, ParagraphProps, Row, RunProps, Table,
+    Block, Document, FieldKind, HeaderFooters, Inline, PageSetup, Paragraph, ParagraphProps,
+    RunProps,
 };
 use crate::numbering::{NumberRef, Numbering};
-use crate::styles::{
-    StyleSheet, ThemeFonts, cell_borders, paragraph_props, table_borders, toggle, twips,
-};
+use crate::styles::{StyleSheet, ThemeFonts, paragraph_props, toggle, twips};
 use crate::xml::{self, Element};
 
-/// Word's default left/right cell margin (0.08").
-const DEFAULT_CELL_PADDING: f64 = 5.4;
+mod media;
+mod table;
 
 pub fn read(docx: &[u8]) -> Result<Document, Error> {
     let package =
@@ -55,9 +53,6 @@ pub fn read(docx: &[u8]) -> Result<Document, Error> {
     document.page.even_and_odd = even_and_odd;
     Ok(document)
 }
-
-/// Image formats Typst can draw, by file extension.
-const IMAGE_FORMATS: [&str; 6] = ["png", "jpg", "jpeg", "gif", "svg", "webp"];
 
 /// A field being read: `w:fldChar` begin … separate … end.
 #[derive(Debug, Default)]
@@ -474,64 +469,6 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// A picture in the line or anchored to the paragraph; shapes and
-    /// formats Typst cannot draw are reported.
-    fn drawing(&mut self, element: &Element, current: &mut Paragraph) {
-        let picture = match drawing::read(element) {
-            Drawing::Picture(picture) => picture,
-            Drawing::Line(line, (horizontal, vertical)) => {
-                current.anchors.push(Anchor {
-                    content: Floating::Line(line),
-                    horizontal,
-                    vertical,
-                });
-                return;
-            }
-            Drawing::Other => {
-                self.unsupported.insert("shapes");
-                return;
-            }
-        };
-        let Some(path) = self.image_file(&picture.embed) else {
-            self.unsupported.insert("images");
-            return;
-        };
-        if picture.wraps_text {
-            self.unsupported.insert("text-wrap");
-        }
-        let image = Image {
-            path,
-            width: picture.width,
-            height: picture.height,
-        };
-        match picture.anchor {
-            None => current.inlines.push(Inline::Image(image)),
-            Some((horizontal, vertical)) => current.anchors.push(Anchor {
-                content: Floating::Image(image),
-                horizontal,
-                vertical,
-            }),
-        }
-    }
-
-    /// The virtual path of the image a relationship points at, registering
-    /// its bytes on first use; `None` for a missing part or other format.
-    fn image_file(&mut self, id: &str) -> Option<String> {
-        let part = self.relationships.get(id)?;
-        if let Some(path) = self.media.get(part) {
-            return Some(path.clone());
-        }
-        let extension = part.rsplit_once('.')?.1.to_ascii_lowercase();
-        if !IMAGE_FORMATS.contains(&extension.as_str()) {
-            return None;
-        }
-        let bytes = self.package.part(part)?.to_vec();
-        let path = format!("media/{}.{extension}", self.files.len() + 1);
-        self.files.insert(path.clone(), bytes);
-        self.media.insert(part.clone(), path.clone());
-        Some(path)
-    }
-
     /// The note a `w:footnoteReference` points at, read like body content.
     fn footnote(&mut self, reference: &Element) -> Option<Inline> {
         if self.in_footnote
@@ -558,150 +495,6 @@ impl<'a> Reader<'a> {
         self.in_footnote = false;
         Some(Inline::Footnote(blocks))
     }
-
-    fn table(&mut self, tbl: &Element) -> Table {
-        let tblpr = tbl.child("tblPr");
-        let columns: Vec<f64> = tbl
-            .child("tblGrid")
-            .map(|grid| {
-                grid.elements()
-                    .filter(|c| c.name == "gridCol")
-                    .map(|c| c.attr("w").and_then(twips).unwrap_or(0.0))
-                    .collect()
-            })
-            .unwrap_or_default();
-        let direct_borders = tblpr.and_then(|p| p.child("tblBorders"));
-        let borders = match direct_borders {
-            Some(b) => table_borders(b),
-            None => self
-                .sheet
-                .table_borders(tblpr.and_then(|p| p.child_val("tblStyle"))),
-        };
-        let cell_padding = tblpr
-            .and_then(|p| p.child("tblCellMar"))
-            .and_then(|m| m.child("left").or_else(|| m.child("start")))
-            .and_then(|l| l.attr("w"))
-            .and_then(twips)
-            .unwrap_or(DEFAULT_CELL_PADDING);
-        let align = match tblpr.and_then(|p| p.child_val("jc")) {
-            Some("center") => Align::Center,
-            Some("right" | "end") => Align::Right,
-            _ => Align::Left,
-        };
-        // Word 2013+ measures the indent to the table's edge; only fixed
-        // widths are understood (a percentage indent is rare).
-        let indent = tblpr
-            .and_then(|p| p.child("tblInd"))
-            .filter(|i| i.attr("type").is_none_or(|t| t == "dxa"))
-            .and_then(|i| i.attr("w"))
-            .and_then(twips)
-            .unwrap_or(0.0);
-        if tblpr.and_then(|p| p.child("tblpPr")).is_some() {
-            self.unsupported.insert("floating-tables");
-        }
-
-        // (row, grid column) of each cell that starts a vertical merge.
-        let mut rows: Vec<Row> = Vec::new();
-        let mut header_rows = 0;
-        let mut counting_headers = true;
-        let mut merge_origin: Vec<Option<(usize, usize)>> = vec![None; columns.len().max(1)];
-        for tr in tbl.elements().filter(|e| e.name == "tr") {
-            let trpr = tr.child("trPr");
-            if counting_headers && trpr.and_then(|p| p.child("tblHeader")).is_some_and(toggle) {
-                header_rows += 1;
-            } else {
-                counting_headers = false;
-            }
-            if trpr.and_then(|p| p.child("gridBefore")).is_some() {
-                self.unsupported.insert("uneven-rows");
-            }
-            let min_height = trpr
-                .and_then(|p| p.child("trHeight"))
-                .and_then(|h| h.attr("val"))
-                .and_then(twips);
-            let row_index = rows.len();
-            let mut cells = Vec::new();
-            let mut grid = 0;
-            for tc in cells_of(tr) {
-                let tcpr = tc.child("tcPr");
-                let span = tcpr
-                    .and_then(|p| p.child_val("gridSpan"))
-                    .and_then(|v| v.parse::<usize>().ok())
-                    .unwrap_or(1)
-                    .max(1);
-                if grid >= merge_origin.len() {
-                    merge_origin.resize(grid + span, None);
-                }
-                match tcpr.and_then(|p| p.child("vMerge")) {
-                    Some(v) if v.attr("val") != Some("restart") => {
-                        // Continuation: extend the origin's row span, emit nothing.
-                        if let Some((r, c)) = merge_origin[grid]
-                            && let Some(origin) =
-                                rows.get_mut(r).and_then(|row| row.cells.get_mut(c))
-                        {
-                            origin.row_span += 1;
-                        }
-                        grid += span;
-                        continue;
-                    }
-                    Some(_) => merge_origin[grid] = Some((row_index, cells.len())),
-                    None => merge_origin[grid] = None,
-                }
-                let mut blocks = Vec::new();
-                for child in tc.elements() {
-                    self.block(child, &mut blocks);
-                }
-                cells.push(Cell {
-                    column: grid,
-                    col_span: span,
-                    row_span: 1,
-                    fill: tcpr
-                        .and_then(|p| p.child("shd"))
-                        .and_then(|s| s.attr("fill"))
-                        .filter(|f| f.len() == 6 && f.chars().all(|c| c.is_ascii_hexdigit()))
-                        .map(str::to_ascii_uppercase),
-                    valign: match tcpr.and_then(|p| p.child_val("vAlign")) {
-                        Some("center") => CellAlign::Center,
-                        Some("bottom") => CellAlign::Bottom,
-                        _ => CellAlign::Top,
-                    },
-                    borders: tcpr
-                        .and_then(|p| p.child("tcBorders"))
-                        .map(cell_borders)
-                        .unwrap_or_default(),
-                    blocks,
-                });
-                grid += span;
-            }
-            rows.push(Row { cells, min_height });
-        }
-        Table {
-            columns,
-            rows,
-            header_rows,
-            indent,
-            borders,
-            cell_padding,
-            align,
-        }
-    }
-}
-
-/// `w:tc` of a row, looking through content controls around cells.
-fn cells_of(tr: &Element) -> Vec<&Element> {
-    let mut cells = Vec::new();
-    for child in tr.elements() {
-        match child.name.as_str() {
-            "tc" => cells.push(child),
-            "sdt" => {
-                if let Some(content) = child.child("sdtContent") {
-                    cells.extend(content.elements().filter(|e| e.name == "tc"));
-                }
-            }
-            _ => {}
-        }
-    }
-    cells
 }
 
 fn push_text(paragraph: &mut Paragraph, text: &str, props: &RunProps) {

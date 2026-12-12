@@ -4,7 +4,8 @@
 //! |---|---|---|
 //! | `DOCGEN_ADDR` | `0.0.0.0:8080` | listen address |
 //! | `DOCGEN_GOTENBERG_URL` | (none) | LibreOffice backend, e.g. `http://gotenberg:3000` |
-//! | `DOCGEN_FONT_DIR` | (none) | enables the experimental Typst backend (`engine=typst`) with the fonts in this folder |
+//! | `DOCGEN_FONT_DIR` | (none) | enables the in-process Typst backend (`engine=typst`) with the fonts in this folder |
+//! | `DOCGEN_AUTO_ORDER` | `typst,libreoffice` | backends `engine=auto` tries, in order; the next one takes over when one cannot convert a document |
 //! | `DOCGEN_MAX_BODY_MB` | `50` | request body limit |
 //! | `DOCGEN_TIMEOUT_SECS` | `60` | time limit per request |
 //! | `DOCGEN_API_KEY` | (none: open) | `Authorization: Bearer <key>` on `/v1/*` |
@@ -17,6 +18,9 @@ use docgen_convert::{Gotenberg, Router};
 use docgen_server::{Config, app};
 
 const MIB: usize = 1024 * 1024;
+
+/// The fast in-process backend first; LibreOffice for what it cannot draw.
+const DEFAULT_AUTO_ORDER: &str = "typst,libreoffice";
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -56,8 +60,24 @@ async fn run() -> Result<(), String> {
                 "DOCGEN_FONT_DIR {dir}: no .ttf/.otf/.ttc fonts found"
             ));
         }
-        tracing::info!("experimental Typst backend with fonts from {dir} ({fonts:?})");
+        tracing::info!("Typst backend with fonts from {dir} ({fonts:?})");
         converters = converters.with(Arc::new(docgen_typst::TypstConverter::new(fonts)));
+    }
+    let order = env("DOCGEN_AUTO_ORDER").unwrap_or_else(|| DEFAULT_AUTO_ORDER.to_string());
+    converters = converters.auto_order(
+        order
+            .split(',')
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            .map(str::to_string),
+    );
+    if !converters.is_empty() {
+        let auto: Vec<&str> = converters
+            .auto_backends()
+            .iter()
+            .map(|b| b.name())
+            .collect();
+        tracing::info!("engine=auto tries {}", auto.join(" → "));
     }
     if converters.is_empty() {
         tracing::warn!(
