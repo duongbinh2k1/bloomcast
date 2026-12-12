@@ -19,6 +19,7 @@ impl Reader<'_> {
                     content: Floating::Line(line),
                     horizontal,
                     vertical,
+                    wrap: None,
                 });
                 return;
             }
@@ -31,9 +32,6 @@ impl Reader<'_> {
             self.unsupported.insert("images");
             return;
         };
-        if picture.wraps_text {
-            self.unsupported.insert("text-wrap");
-        }
         let image = Image {
             path,
             width: picture.width,
@@ -45,6 +43,7 @@ impl Reader<'_> {
                 content: Floating::Image(image),
                 horizontal,
                 vertical,
+                wrap: picture.wrap,
             }),
         }
     }

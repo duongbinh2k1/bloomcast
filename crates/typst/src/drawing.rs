@@ -1,7 +1,7 @@
 //! `w:drawing` → a picture reference, its size and (for `wp:anchor`) its
 //! position. Only pictures (`a:blip`) are read; shapes are not.
 
-use crate::model::{Line, Placement, Position, PositionFrom};
+use crate::model::{Line, Placement, Position, PositionFrom, Wrap, WrapKind};
 use crate::xml::Element;
 
 /// English Metric Units per point.
@@ -16,9 +16,8 @@ pub struct Picture {
     pub height: f64,
     /// Position of a floating picture; `None` for one in the line of text.
     pub anchor: Option<(Position, Position)>,
-    /// A floating picture that text wraps around (not supported: drawn
-    /// over the text instead).
-    pub wraps_text: bool,
+    /// How text wraps around a floating picture.
+    pub wrap: Option<Wrap>,
 }
 
 /// What a `w:drawing` holds.
@@ -57,19 +56,39 @@ pub fn read(drawing: &Element) -> Drawing {
             _ => Drawing::Other,
         };
     };
-    let wraps_text = frame.name == "anchor"
-        && frame.elements().any(|e| {
-            matches!(
-                e.name.as_str(),
-                "wrapSquare" | "wrapTight" | "wrapThrough" | "wrapTopAndBottom"
-            )
-        });
+    let wrap = if frame.name == "anchor" {
+        wrap(frame)
+    } else {
+        None
+    };
     Drawing::Picture(Picture {
         embed: embed.to_string(),
         width: size("cx"),
         height: size("cy"),
         anchor,
-        wraps_text,
+        wrap,
+    })
+}
+
+/// The wrapping element of a `wp:anchor` and its distances from the text.
+fn wrap(frame: &Element) -> Option<Wrap> {
+    let kind = frame.elements().find_map(|e| match e.name.as_str() {
+        "wrapSquare" | "wrapTight" | "wrapThrough" => Some(WrapKind::Square),
+        "wrapTopAndBottom" => Some(WrapKind::TopAndBottom),
+        _ => None,
+    })?;
+    let distance = |key: &str| {
+        frame
+            .attr(key)
+            .and_then(|v| v.parse::<f64>().ok())
+            .map_or(0.0, |emu| emu.max(0.0) / EMU_PER_POINT)
+    };
+    Some(Wrap {
+        kind,
+        top: distance("distT"),
+        bottom: distance("distB"),
+        left: distance("distL"),
+        right: distance("distR"),
     })
 }
 
@@ -183,7 +202,7 @@ mod tests {
         assert_eq!(h.place, Placement::Offset(2.0));
         assert_eq!(v.from, PositionFrom::Page);
         assert_eq!(v.place, Placement::End);
-        assert!(!picture.wraps_text);
+        assert!(picture.wrap.is_none());
     }
 
     #[test]

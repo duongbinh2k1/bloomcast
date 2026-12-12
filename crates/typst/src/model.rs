@@ -211,6 +211,29 @@ pub struct Anchor {
     pub content: Floating,
     pub horizontal: Position,
     pub vertical: Position,
+    /// How text makes way for it; `None` when text runs over or under it.
+    pub wrap: Option<Wrap>,
+}
+
+/// Text wrapping around a floating picture.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Wrap {
+    pub kind: WrapKind,
+    /// Space kept free around the picture (`distT`, `distB`, `distL`,
+    /// `distR`), in points.
+    pub top: f64,
+    pub bottom: f64,
+    pub left: f64,
+    pub right: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WrapKind {
+    /// Lines run beside the picture (square, tight and through wrapping,
+    /// all drawn around the picture's rectangle).
+    Square,
+    /// Text stops above the picture and goes on below it.
+    TopAndBottom,
 }
 
 #[derive(Debug, Clone, PartialEq)]

@@ -21,11 +21,15 @@ fn fixture(case: &str) -> Vec<u8> {
 
 /// A fixture package whose body is replaced by `body` (WordprocessingML).
 fn docx_with_body(body: &str) -> Vec<u8> {
-    let mut package =
-        docgen_ooxml::Package::read(&fixture("invoice-basic"), &Default::default()).unwrap();
+    docx_from("invoice-basic", body)
+}
+
+/// A fixture's package with its document body replaced.
+fn docx_from(case: &str, body: &str) -> Vec<u8> {
+    let mut package = docgen_ooxml::Package::read(&fixture(case), &Default::default()).unwrap();
     let main = package.main_document().unwrap();
     let xml = format!(
-        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>{body}</w:body></w:document>"#
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>{body}</w:body></w:document>"#
     );
     package.set_part(&main, xml.into_bytes()).unwrap();
     package.write().unwrap()
@@ -539,4 +543,66 @@ fn paragraph_stops_merge_with_style_stops() {
             (200.0, TabKind::Right)
         ]
     );
+}
+
+#[test]
+fn text_wraps_beside_a_floating_picture() {
+    let picture = |wrap: &str, horizontal: &str| {
+        format!(
+            r#"<w:r><w:drawing><wp:anchor distB="76200" distL="114300" distR="114300"><wp:positionH relativeFrom="column">{horizontal}</wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV><wp:extent cx="1270000" cy="1016000"/>{wrap}<a:graphic><a:graphicData><a:blip r:embed="rIdMedia1"/></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>"#
+        )
+    };
+    let text = "Words beside the picture go on below it. ".repeat(12);
+    let body = format!(
+        r#"<w:p><w:pPr><w:jc w:val="both"/></w:pPr>{}<w:r><w:t>{text}</w:t></w:r></w:p>
+<w:p><w:r><w:t>Second paragraph.</w:t></w:r></w:p>
+<w:p>{}<w:r><w:t>Below a picture.</w:t></w:r></w:p>
+<w:tbl><w:tr><w:tc><w:p>{}<w:r><w:t>In a cell.</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"#,
+        picture(
+            r#"<wp:wrapSquare wrapText="bothSides"/>"#,
+            "<wp:align>right</wp:align>"
+        ),
+        picture("<wp:wrapTopAndBottom/>", "<wp:align>center</wp:align>"),
+        picture(
+            r#"<wp:wrapSquare wrapText="bothSides"/>"#,
+            "<wp:posOffset>0</wp:posOffset>"
+        ),
+    );
+    let docx = docx_from("images", &body);
+    let model = read_model(&docx).unwrap();
+    assert!(model.unsupported.is_empty(), "{:?}", model.unsupported);
+
+    let rendered = convert(&docx, &fonts(), BEST_EFFORT).unwrap();
+    let source = &rendered.source;
+    // 100pt picture at the right edge with a 9pt gap on its left.
+    assert_eq!(
+        source.matches("#docgen-wrap(\"right\", 109pt,").count(),
+        1,
+        "{source}"
+    );
+    // The second paragraph may run beside it too; the third has a picture
+    // of its own, placed in a block above its text.
+    assert!(source.contains("Second paragraph."), "{source}");
+    assert!(source.contains("#linebreak(justify: true)"), "{source}");
+    assert!(
+        source
+            .contains("#block(width: 100%, height: 86pt)[#place(top + left, dx: 157.65pt, dy: 0pt"),
+        "{source}"
+    );
+    // In a cell the picture is drawn over the text, so strict mode refuses.
+    assert!(
+        rendered.approximations.is_empty(),
+        "{:?}",
+        rendered.approximations
+    );
+    assert!(rendered.unsupported.contains("text-wrap"));
+    let strict = Options {
+        mode: Mode::Strict,
+        ..BEST_EFFORT
+    };
+    assert!(matches!(
+        convert(&docx, &fonts(), strict),
+        Err(Error::Unsupported(_))
+    ));
+    assert_eq!(rendered.pages, 1);
 }

@@ -115,6 +115,13 @@ pub fn convert(docx: &[u8], fonts: &Arc<FontSet>, options: Options) -> Result<Re
     let started = Instant::now();
     let generated = typst_gen::generate(&document, fonts);
     timings.generate = started.elapsed();
+    if options.mode == Mode::Strict && !generated.unsupported.is_empty() {
+        return Err(Error::Unsupported(
+            generated.unsupported.iter().copied().collect(),
+        ));
+    }
+    let mut unsupported = document.unsupported.clone();
+    unsupported.extend(generated.unsupported.iter().copied());
 
     let started = Instant::now();
     let world = world::DocWorld::new(generated.source.clone(), Arc::clone(fonts), &document.files);
@@ -158,7 +165,7 @@ pub fn convert(docx: &[u8], fonts: &Arc<FontSet>, options: Options) -> Result<Re
         pdf,
         pages: paged.pages().len(),
         timings,
-        unsupported: document.unsupported,
+        unsupported,
         approximations: generated.approximations,
         substitutions: generated.substitutions,
         source: generated.source,

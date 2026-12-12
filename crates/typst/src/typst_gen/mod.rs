@@ -12,6 +12,7 @@ mod decoration;
 mod page;
 mod table;
 mod tabs;
+mod wrap;
 
 use crate::model::{
     Align, Block, Document, FieldKind, Inline, Label, LabelSuffix, LineSpacing, PageSetup,
@@ -27,6 +28,9 @@ pub struct Generated {
     pub substitutions: BTreeSet<String>,
     /// Things rendered only approximately (e.g. tab stops).
     pub approximations: BTreeSet<&'static str>,
+    /// Features found while writing that this backend draws wrongly (such
+    /// as text wrapping it cannot lay out); strict mode refuses them.
+    pub unsupported: BTreeSet<&'static str>,
 }
 
 pub fn generate(document: &Document, fonts: &FontSet) -> Generated {
@@ -42,8 +46,11 @@ pub fn generate(document: &Document, fonts: &FontSet) -> Generated {
         ),
         substitutions: BTreeSet::new(),
         approximations: BTreeSet::new(),
+        unsupported: BTreeSet::new(),
         cell_width: None,
         page: document.sections[0].page,
+        column_width: 0.0,
+        body: None,
         page_columns: 1,
         in_columns: false,
     };
@@ -61,6 +68,11 @@ pub fn generate(document: &Document, fonts: &FontSet) -> Generated {
             }
         }
         let wrap = generator.section(index, section, document.sections[..index].last());
+        let page = &section.page;
+        let count = columns.count.max(1) as f64;
+        generator.column_width =
+            (page.width - page.margin_left - page.margin_right - columns.gap * (count - 1.0))
+                / count;
         if wrap {
             let _ = writeln!(
                 generator.out,
@@ -87,6 +99,7 @@ pub fn generate(document: &Document, fonts: &FontSet) -> Generated {
         source: generator.out,
         substitutions: generator.substitutions,
         approximations: generator.approximations,
+        unsupported: generator.unsupported,
     }
 }
 
@@ -95,9 +108,14 @@ struct Generator<'a> {
     out: String,
     substitutions: BTreeSet<String>,
     approximations: BTreeSet<&'static str>,
+    unsupported: BTreeSet<&'static str>,
     /// Text width of the table cell being written, in points.
     cell_width: Option<f64>,
     page: PageSetup,
+    /// Width of the section's text column, in points.
+    column_width: f64,
+    /// Replaces a paragraph's text (labels stay): set for one `paragraph`.
+    body: Option<String>,
     /// Columns set on the page (`set page(columns:)`).
     page_columns: usize,
     /// Inside a `columns` block (a continuous section with its own columns).
@@ -144,13 +162,19 @@ impl Generator<'_> {
              #set footnote.entry(separator: line(length: 144pt, stroke: 0.5pt), clearance: 12pt, gap: 2pt, indent: 0pt)\n",
         );
         self.out.push_str(tabs::HELPERS);
+        self.out.push_str(wrap::HELPERS);
     }
 
     fn blocks(&mut self, blocks: &[Block], top_level: bool) {
         let mut pending_after = 0.0;
         // The gap above was painted inside the previous paragraph.
         let mut gap_painted = false;
+        // Blocks already written beside a wrapped picture.
+        let mut skip_to = 0;
         for (index, block) in blocks.iter().enumerate() {
+            if index < skip_to {
+                continue;
+            }
             match block {
                 Block::Paragraph(paragraph) => {
                     // Word keeps the larger of the gap above and below a
@@ -182,6 +206,13 @@ impl Generator<'_> {
                     gap_painted = frame.joins_next && decoration::paints_gap(&paragraph.props);
                     if let (true, Some(next)) = (gap_painted, next) {
                         frame.gap_below = after.max(next.props.space_before.unwrap_or(0.0));
+                    }
+                    if let Some(which) = self.wrap_anchor(paragraph).filter(|_| top_level) {
+                        let (count, after) = self.wrapped(blocks, index, which);
+                        skip_to = index + count;
+                        gap_painted = false;
+                        pending_after = after;
+                        continue;
                     }
                     self.paragraph(paragraph, frame);
                     pending_after = if gap_painted { 0.0 } else { after };
@@ -283,6 +314,10 @@ impl Generator<'_> {
         };
         let (above, below) = self.line_box(paragraph);
         let align = props.align.unwrap_or_default();
+        if paragraph.anchors.iter().any(|a| a.wrap.is_some()) {
+            // Drawn over the text, which does not make way for it.
+            self.unsupported.insert("text-wrap");
+        }
         let anchors: String = paragraph
             .anchors
             .iter()
@@ -326,16 +361,20 @@ impl Generator<'_> {
         if let Some(label) = &paragraph.label {
             self.label(label, hanging);
         }
-        if paragraph
-            .inlines
-            .iter()
-            .all(|i| !matches!(i, Inline::Text { .. }))
-        {
-            // An empty paragraph still takes a line of its mark's size.
-            let mark = paragraph.mark.clone();
-            self.text_run("\u{200B}", &mark);
+        if let Some(body) = self.body.take() {
+            self.out.push_str(&body);
+        } else {
+            if paragraph
+                .inlines
+                .iter()
+                .all(|i| !matches!(i, Inline::Text { .. }))
+            {
+                // An empty paragraph still takes a line of its mark's size.
+                let mark = paragraph.mark.clone();
+                self.text_run("\u{200B}", &mark);
+            }
+            self.inlines(paragraph);
         }
-        self.inlines(paragraph);
         // An explicit `par`: since Typst 0.13 lone inline content in a block is
         // not a paragraph, so indents set on `par` would not apply.
         self.out.push_str(if decoration.is_empty() {
