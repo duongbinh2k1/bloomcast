@@ -1,6 +1,7 @@
 //! Rendering (S5): data into IR, XML escaping, loops, conditions, ID fixups,
 //! empty cells/tables. Each test renders a `<w:body>` and compares the body XML.
 
+use docgen_core::Options;
 use docgen_core::ir::build_part;
 use docgen_core::normalize::{Delimiters, normalize_part};
 use docgen_core::render::render_part;
@@ -49,8 +50,16 @@ fn try_render(body: &str, data: &Value, strict: bool) -> Result<Output, Vec<Stri
     assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
     let nodes = build_part(&normalized, &parsed).unwrap();
     let to_strings = |d: &[docgen_core::Diagnostic]| d.iter().map(ToString::to_string).collect();
-    let (bytes, warnings) =
-        render_part("word/document.xml", &nodes, data, strict).map_err(|e| to_strings(&e))?;
+    let (bytes, warnings) = render_part(
+        "word/document.xml",
+        &nodes,
+        data,
+        &Options {
+            strict,
+            ..Options::default()
+        },
+    )
+    .map_err(|e| to_strings(&e))?;
     let text = String::from_utf8(bytes).unwrap();
     let inner = text
         .strip_prefix(HEAD)
@@ -358,5 +367,40 @@ fn condition_with_paragraph_scope_inside_a_cell_keeps_the_row() {
     assert_eq!(
         render(&body, json!({"a": false})),
         tbl(&[tr(&[tc(&[p("Always"), p("Sometimes")])])])
+    );
+}
+
+// ---------- formatters ----------
+
+#[test]
+fn locale_formatters_render() {
+    let body = p(
+        r#"{{total | money}} ({{total | words:"vi":"đồng"}}) {{day | date:"[ngày] D [tháng] M [năm] YYYY"}}"#,
+    );
+    let data = json!({"total": 51500000, "day": "2026-12-12"});
+    assert_eq!(
+        render(&body, data),
+        rp("51.500.000 ₫ (Năm mươi mốt triệu năm trăm nghìn đồng) ngày 12 tháng 12 năm 2026")
+    );
+}
+
+#[test]
+fn wrong_formatter_input_prints_the_value_with_a_warning() {
+    let out = try_render(&p("{{x | money}}"), &json!({"x": "n/a"}), false).unwrap();
+    assert_eq!(out.body, rp("n/a"));
+    assert!(out.warnings[0].starts_with("W102 "), "{:?}", out.warnings);
+    assert!(out.warnings[0].contains("money"), "{:?}", out.warnings);
+    let errors = try_render(&p("{{x | money}}"), &json!({"x": "n/a"}), true)
+        .err()
+        .unwrap();
+    assert!(errors[0].starts_with("E011 "), "{errors:?}");
+}
+
+#[test]
+fn whole_number_literals_work_as_formatter_counts() {
+    let body = p(r#"{{n | number:2}}|{{s | truncate:3}}|{{#if n == 1234.5}}eq{{/if}}"#);
+    assert_eq!(
+        render(&body, json!({"n": 1234.5, "s": "abcdef"})),
+        rp("1.234,50|abc…|eq")
     );
 }

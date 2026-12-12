@@ -1,0 +1,3 @@
+description = "vi-VN formatters: date with literals, money (symbol, USD, code), words with unit, number with places and exact rounding, title, trim | truncate chain, checkbox, default"
+features = ["formatters", "locale-vi"]
+strict = true

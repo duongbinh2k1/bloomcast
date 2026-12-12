@@ -18,11 +18,7 @@ pub use parser::parse_tag;
 use crate::normalize::{Delimiters, NormalizedPart, SpanKind};
 use crate::{Diagnostic, Location};
 
-/// Formatters shipped with docgen (`docs/04-template-syntax.md` §5).
-pub const BUILTIN_FORMATTERS: &[&str] = &[
-    "money", "words", "date", "number", "upper", "lower", "title", "trim", "truncate", "default",
-    "checkbox",
-];
+pub use crate::format::BUILTIN_FORMATTERS;
 
 /// A syntax error inside one tag. `column` is 1-based, counted in chars of the tag content.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -1,0 +1,14 @@
+{
+  "city": "Hà Nội",
+  "signed_on": "2026-12-05",
+  "payer": "trần thị THU hương",
+  "amount": 51500000,
+  "amount_usd": 2025.5,
+  "rate": 25426.005,
+  "area": 105.25,
+  "reason": "   Thanh toán tiền thuê văn phòng quý IV năm 2026 theo hợp đồng số 12   ",
+  "attached": true,
+  "not_attached": false,
+  "note": "",
+  "created_at": "2026-12-05T14:03:00+07:00"
+}

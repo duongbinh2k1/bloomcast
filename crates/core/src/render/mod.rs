@@ -12,10 +12,13 @@ use std::collections::HashSet;
 
 use serde_json::Value;
 
+use crate::Options;
+use crate::format::{self, Formatters, Locale};
 use crate::ir::Node;
 use crate::syntax::{Expr, Filter};
 use crate::{Diagnostic, Location};
 use eval::{Frame, Scope};
+use filters::FilterError;
 
 /// Renders one part. `Ok` holds the XML and warnings; `Err` the errors
 /// (unsupported features, and data problems in strict mode).
@@ -23,11 +26,17 @@ pub fn render_part(
     part: &str,
     nodes: &[Node],
     data: &Value,
-    strict: bool,
+    options: &Options,
 ) -> Result<(Vec<u8>, Vec<Diagnostic>), Vec<Diagnostic>> {
+    let locale = Locale::from_tag(&options.locale).ok_or_else(|| {
+        let message = format!("unknown locale \"{}\"", options.locale);
+        vec![data_diagnostic(part, "E010", message)]
+    })?;
     let mut renderer = Renderer {
         part,
-        strict,
+        strict: options.strict,
+        formatters: &options.formatters,
+        locale,
         scope: Scope {
             root: data,
             frames: Vec::new(),
@@ -70,6 +79,8 @@ pub(crate) fn data_diagnostic(part: &str, code: &'static str, message: String) -
 struct Renderer<'a, 'd> {
     part: &'a str,
     strict: bool,
+    formatters: &'a Formatters,
+    locale: Locale,
     scope: Scope<'d>,
     out: Vec<u8>,
     diagnostics: Vec<Diagnostic>,
@@ -134,9 +145,22 @@ impl<'d> Renderer<'_, 'd> {
             self.missing(expr);
         }
         for filter in filters {
-            match filters::apply(&self.scope, filter, value) {
+            match filters::apply(
+                &self.scope,
+                filter,
+                value.clone(),
+                self.formatters,
+                &self.locale,
+            ) {
                 Ok(next) => value = next,
-                Err(message) => return self.unsupported(&message),
+                Err(FilterError::Input(message)) => {
+                    // Print the value as it is, so the problem shows in the document too.
+                    self.data_problem("W102", format!("{{{{{expr} | {filter}}}}}: {message}"));
+                    break;
+                }
+                Err(FilterError::Unknown(name)) => {
+                    return self.unsupported(&format!("unknown formatter \"{name}\""));
+                }
             }
         }
         let text = match value {
@@ -147,7 +171,7 @@ impl<'d> Renderer<'_, 'd> {
                 );
                 String::new()
             }
-            Some(value) => filters::plain(&value),
+            Some(value) => format::plain(&value),
             None => String::new(),
         };
         text::write_text(&mut self.out, &text);

@@ -77,7 +77,7 @@ Show/hide scope follows the same rules as loops (inline / paragraph / row / tabl
 ```
 {{total | money}}                        → 51.500.000 ₫
 {{total | money:"VND":"code"}}           → 51.500.000 VND
-{{total | words:"vi"}}                   → Năm mươi mốt triệu năm trăm nghìn đồng
+{{total | words:"vi":"đồng"}}            → Năm mươi mốt triệu năm trăm nghìn đồng
 {{date | date:"DD/MM/YYYY"}}
 {{date | date:"[ngày] D [tháng] M [năm] YYYY"}}   → ngày 12 tháng 12 năm 2026
 {{n | number:2}}                         → 1.234,57
@@ -88,6 +88,17 @@ Show/hide scope follows the same rules as loops (inline / paragraph / row / tabl
 ```
 Formatters can be chained: `{{name | trim | upper}}`.
 Default locale is `vi-VN` (configurable); the outputs above use it. Custom formatters are registered through the host API.
+
+Details:
+- **Locales**: `vi-VN` (`1.234,5`, `51.500.000 ₫`, `DD/MM/YYYY`) and `en-US` (`1,234.5`, `$1,234.50`, `MM/DD/YYYY`); any other locale is E010.
+- **Numbers** are taken from the JSON text, not binary floating point, and rounded half away from zero: `1.005 | number:2` → `1,01`. A number in a string (`"51500000"`) works too.
+- `number` without places keeps the value's own decimals; `number:N` rounds to N places (0–20).
+- `money:"CODE":"display"`: currency (default: the locale's, VND for vi-VN) and display `symbol` (default), `code` or `none`. VND, JPY and KRW have no decimals; other currencies two. Unknown codes print the code as the symbol.
+- `date` reads ISO text: `2026-12-12`, `2026-12-12T08:30:00`, with an optional zone (`Z`, `+07:00`) that is ignored (the time prints as written). Tokens: `YYYY YY MM M DD D HH H mm m ss s`; text in `[…]` is printed as is. Without a format: the locale's.
+- `words:"vi":"unit"` spells the number in Vietnamese, first letter capitalized (`| lower` for lower case), then the unit if given. Conventions: "linh" for a zero tens digit (`101` → "một trăm linh một"), "mốt"/"lăm" after a tens digit, "bốn" (not "tư"), "nghìn", zero groups skipped (`1000005` → "một triệu không trăm linh năm"), "tỷ" repeating for larger numbers (`10^12` → "một nghìn tỷ"), "âm" for negatives, "phẩy" before decimals (`2,05` → "hai phẩy không năm"). Only `"vi"` is supported for now.
+- `default:"x"` replaces a missing, `null` or empty value. `money`, `number`, `date` and `words` of a missing or `null` value print nothing (W101 already reports a missing field).
+- A value the formatter cannot use (`"n/a" | money`, a bad date, a host formatter returning an error) → W102 and the value is printed unformatted; E011 in strict mode.
+- **Host formatters** (`Options::with_formatter(name, |value, args| …)`) receive the value and the evaluated arguments and return a JSON value; one with a built-in name replaces the built-in.
 
 ## 6. Images
 ```
@@ -133,7 +144,7 @@ Example: `E002 Tag {{#each items}} is not closed — document.xml, table 1, row 
 | E011 | Data error in `strict` mode: a field is missing (W101) or has the wrong type (W102) |
 | E999 | Internal error (a docgen bug), or a feature not implemented yet |
 | W101 | Field missing from data (lenient) |
-| W102 | Value has the wrong type: printing a list/object, looping over a non-list (lenient) |
+| W102 | Value has the wrong type: printing a list/object, looping over a non-list, a value a formatter cannot use (lenient) |
 | W103 | Tag spans runs with different formatting → output takes the first run's formatting; reports both `rPr` so the author can fix it |
 | W104 | Template contains comments and `strip_comments` is off → internal notes stay in every generated document. `strip_comments` (on by default) removes the comment parts, their relationships and content types, and the comment markers |
 | W201 | Uses a feature outside the safe subset → PDF goes through LibreOffice |

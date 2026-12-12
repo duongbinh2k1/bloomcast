@@ -4,6 +4,7 @@ use docgen_ooxml::{Limits, Package};
 use serde::{Deserialize, Serialize};
 
 use crate::comments;
+use crate::format::{Formatters, Locale};
 use crate::ir::{Node, build_part};
 use crate::normalize::{Delimiters, normalize_package, template_parts};
 use crate::render::render_part;
@@ -14,8 +15,10 @@ use crate::{CoreError, Diagnostic, ENGINE_VERSION};
 pub struct Options {
     pub delimiters: Delimiters,
     pub limits: Limits,
-    /// Formatter names registered by the host, on top of the built-in ones.
-    pub formatters: Vec<String>,
+    /// Formatters supplied by the host, on top of (or replacing) the built-in ones.
+    pub formatters: Formatters,
+    /// Number, money and date conventions: `vi-VN` (default) or `en-US` (E010 otherwise).
+    pub locale: String,
     /// Missing data or a wrong type fails rendering (E011) instead of a warning.
     pub strict: bool,
     /// Remove comments (internal review notes) from the output (default). When
@@ -28,10 +31,30 @@ impl Default for Options {
         Self {
             delimiters: Delimiters::default(),
             limits: Limits::default(),
-            formatters: Vec::new(),
+            formatters: Formatters::default(),
+            locale: Locale::default().tag().to_string(),
             strict: false,
             strip_comments: true,
         }
+    }
+}
+
+impl Options {
+    /// Registers a host formatter (see [`Formatters::insert`]).
+    #[must_use]
+    pub fn with_formatter(
+        mut self,
+        name: impl Into<String>,
+        formatter: impl Fn(
+            Option<&serde_json::Value>,
+            &[serde_json::Value],
+        ) -> Result<serde_json::Value, String>
+        + Send
+        + Sync
+        + 'static,
+    ) -> Self {
+        self.formatters.insert(name, formatter);
+        self
     }
 }
 
@@ -81,10 +104,16 @@ impl Engine {
     pub fn compile(&self, template: &[u8]) -> Result<CompiledTemplate, CoreError> {
         let package = Package::read(template, &self.options.limits)?;
         let delimiters = &self.options.delimiters;
+        if Locale::from_tag(&self.options.locale).is_none() {
+            return Err(CoreError::InvalidOption(format!(
+                "unknown locale \"{}\" (supported: vi-VN, en-US)",
+                self.options.locale
+            )));
+        }
         let formatters: Vec<&str> = BUILTIN_FORMATTERS
             .iter()
             .copied()
-            .chain(self.options.formatters.iter().map(String::as_str))
+            .chain(self.options.formatters.names())
             .collect();
         let mut diagnostics: Vec<Diagnostic> = Vec::new();
         let mut parts = Vec::new();
@@ -142,7 +171,7 @@ impl Engine {
         let mut errors = Vec::new();
         let mut warnings = Vec::new();
         for part in &compiled.parts {
-            match render_part(&part.name, &part.nodes, data, self.options.strict) {
+            match render_part(&part.name, &part.nodes, data, &self.options) {
                 Ok((xml, part_warnings)) => {
                     package.set_part(&part.name, xml)?;
                     warnings.extend(part_warnings);

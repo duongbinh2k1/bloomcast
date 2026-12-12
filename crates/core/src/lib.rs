@@ -7,6 +7,7 @@ mod comments;
 mod compile;
 mod diagnostic;
 mod error;
+pub mod format;
 pub mod ir;
 pub mod normalize;
 pub mod render;

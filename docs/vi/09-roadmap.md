@@ -18,7 +18,7 @@
 ## v0.1 — Dùng được
 - [ ] Workspace Rust: `ooxml`, `core`, `cli`.
 - [ ] Biến, `??`, each (inline/đoạn/hàng), if/else/unless, comment.
-- [ ] Formatter: money, number, date, words (vi), upper/lower/title, default, checkbox.
+- [x] Formatter: money, number, date, words (vi), upper/lower/title, default, checkbox.
 - [ ] Ảnh (đoạn riêng + thay ảnh mẫu qua alt text).
 - [ ] Header/footer.
 - [x] Cảnh báo W103 (tag tách run khác định dạng), W104 + `strip_comments`.

@@ -7,7 +7,7 @@ Project: **docgen** (working name) — an open-source (Apache-2.0) engine that f
 The user communicates in Vietnamese; reply in Vietnamese. Repo files (code, docs source, this file) are in English.
 
 ## Current status
-Git repo on `main`, Rust workspace, edition 2024 (toolchain 1.100, MSRV 1.89). Done: **S0** workspace/CI/LICENSE; **S1** `docgen-ooxml` (package read/write with safety limits); **S2** `docgen-core::normalize` (split tags merged into the first run, byte range per tag, E001/E009/W103); **S3** `docgen-core::syntax` (tag parser, AST with canonical `Display`, block checks E001–E004/E007); **S4** `docgen-core::ir` (scope resolution, IR nodes, `Engine::compile` → serializable `CompiledTemplate`, E005). **S5** `docgen-core::render` (data context, loops/conditions, escaping/NFC, unique IDs, empty cell/table repair, lenient/strict W101/W102/E011, `scope=` on `#if`/`#unless`, `strip_comments` on by default + W104, `Engine::render`), `docgen-cli` (`render`, `check`) and golden fixtures in `fixtures/`. Next: **S6 formatters** — `money`, `words`, `date`, `number` fail with E999 until then. M0 gates G1/G2 are not passed yet. The name `docgen` is temporary — it is taken on crates.io, so every crate has `publish = false`.
+Git repo on `main`, Rust workspace, edition 2024 (toolchain 1.100, MSRV 1.89). Done: **S0** workspace/CI/LICENSE; **S1** `docgen-ooxml` (package read/write with safety limits); **S2** `docgen-core::normalize` (split tags merged into the first run, byte range per tag, E001/E009/W103); **S3** `docgen-core::syntax` (tag parser, AST with canonical `Display`, block checks E001–E004/E007); **S4** `docgen-core::ir` (scope resolution, IR nodes, `Engine::compile` → serializable `CompiledTemplate`, E005). **S5** `docgen-core::render` (data context, loops/conditions, escaping/NFC, unique IDs, empty cell/table repair, lenient/strict W101/W102/E011, `scope=` on `#if`/`#unless`, `strip_comments` on by default + W104, `Engine::render`), `docgen-cli` (`render`, `check`) and golden fixtures in `fixtures/`; **S6** `docgen-core::format` (locales vi-VN/en-US, exact-decimal `number`/`money`, `date`, Vietnamese `words`, host formatter registry `Options::with_formatter`). Next: **S7 images + headers/footers** (image/rich-text tags fail with E999 until then). M0 gates G1/G2 are not passed yet. The name `docgen` is temporary — it is taken on crates.io, so every crate has `publish = false`.
 
 ## Read before doing anything
 1. `docs/README.md` (English source; Vietnamese translation in `docs/vi/`) — index, reading order, glossary (template, tag, compile, render, convert, safe subset, run)
@@ -39,7 +39,7 @@ Git repo on `main`, Rust workspace, edition 2024 (toolchain 1.100, MSRV 1.89). D
 ## Testing
 - Fixtures: `fixtures/<case>/` with `template.docx`, `data.json`, `expected.docx` (golden, hand-reviewed), `reference-word.pdf`, `meta.toml` (description, features, diff thresholds).
 - Golden XML compares normalized `document.xml` (rsids stripped, attributes sorted). Visual: PDF → PNG, pixel/SSIM compare against `reference-word.pdf`.
-- The Vietnamese number-to-words formatter has its own test table. Benchmarks use `criterion`.
+- The Vietnamese number-to-words formatter has its own test table (`crates/core/tests/format.rs`). Benchmarks use `criterion`.
 
 ## Commands
 - `cargo test --workspace` — all tests
@@ -53,4 +53,4 @@ Git repo on `main`, Rust workspace, edition 2024 (toolchain 1.100, MSRV 1.89). D
 - `cargo run -p docgen-cli -- render -t t.docx -d d.json -o out.docx [--strict] [--keep-comments]`; `cargo run -p docgen-cli -- check t.docx`
 - `cargo test -p docgen-core --test fixtures` — golden fixtures; `UPDATE_GOLDEN=1` rewrites `expected.docx` (review before committing); `cargo run -p docgen-core --example build_fixture -- fixtures/<case>` packs `src/*.xml` into `template.docx`
 - Planned: `docker compose up` (server + Gotenberg)
-- Error codes added so far: E006 unsupported/encrypted format, E007 safety limit exceeded, E008 malformed/unsafe package, E009 non-text element inside a tag, E010 invalid option, E011 data error in strict mode, W101 missing field, W102 wrong value type (`docs/04-template-syntax.md` §9)
+- Error codes added so far: E006 unsupported/encrypted format, E007 safety limit exceeded, E008 malformed/unsafe package, E009 non-text element inside a tag, E010 invalid option, E011 data error in strict mode, W101 missing field, W102 wrong value type (incl. formatter input) (`docs/04-template-syntax.md` §9)

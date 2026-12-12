@@ -92,11 +92,51 @@ fn custom_formatters_are_accepted() {
             .compile(&docx(body, "<w:p/>"))
             .is_err()
     );
-    let options = Options {
-        formatters: vec!["shout".into()],
+    let engine = Engine::new(Options::default().with_formatter("shout", |value, args| {
+        let text = value
+            .and_then(|v| v.as_str())
+            .unwrap_or_default()
+            .to_uppercase();
+        let marks = args.first().and_then(|a| a.as_str()).unwrap_or("!");
+        Ok(serde_json::Value::String(format!("{text}{marks}")))
+    }));
+    let compiled = engine.compile(&docx(body, "<w:p/>")).unwrap();
+    let rendered = engine
+        .render(&compiled, &serde_json::json!({"x": "hi"}))
+        .unwrap();
+    let limits = docgen_core::ooxml::Limits::default();
+    let out = docgen_core::ooxml::Package::read(&rendered.docx, &limits).unwrap();
+    let document = String::from_utf8(out.part("word/document.xml").unwrap().to_vec()).unwrap();
+    assert!(document.contains(">HI!</w:t>"), "{document}");
+}
+
+#[test]
+fn custom_formatter_errors_are_data_warnings() {
+    let body = "<w:p><w:r><w:t>{{x | picky}}</w:t></w:r></w:p>";
+    let engine = Engine::new(
+        Options::default().with_formatter("picky", |_, _| Err("picky wants a list".into())),
+    );
+    let compiled = engine.compile(&docx(body, "<w:p/>")).unwrap();
+    let rendered = engine
+        .render(&compiled, &serde_json::json!({"x": "a"}))
+        .unwrap();
+    let codes: Vec<&str> = rendered.diagnostics.iter().map(|d| d.code).collect();
+    assert_eq!(codes, ["W102"]);
+    assert!(
+        rendered.diagnostics[0]
+            .message
+            .contains("picky wants a list")
+    );
+}
+
+#[test]
+fn unknown_locale_is_an_invalid_option() {
+    let engine = Engine::new(Options {
+        locale: "xx-YY".into(),
         ..Options::default()
-    };
-    assert!(Engine::new(options).compile(&docx(body, "<w:p/>")).is_ok());
+    });
+    let err = engine.compile(&docx("<w:p/>", "<w:p/>")).unwrap_err();
+    assert_eq!(err.code(), "E010");
 }
 
 #[test]

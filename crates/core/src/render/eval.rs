@@ -5,6 +5,7 @@ use std::cmp::Ordering;
 
 use serde_json::{Number, Value};
 
+use crate::format::is_truthy;
 use crate::syntax::{CompareOp, Expr, Literal, Path, PathRoot, Segment};
 
 /// One `#each` iteration.
@@ -22,7 +23,14 @@ pub(super) struct Scope<'d> {
     pub frames: Vec<Frame<'d>>,
 }
 
+/// A number literal: whole values become JSON integers (`2`, not `2.0`), so
+/// formatter arguments like `number:2` read as counts.
 pub(super) fn number(n: f64) -> Value {
+    const EXACT_INTEGER_LIMIT: f64 = 9_007_199_254_740_992.0; // 2^53
+    if n.fract() == 0.0 && n.abs() < EXACT_INTEGER_LIMIT {
+        #[allow(clippy::cast_possible_truncation)] // whole and below 2^53: exact
+        return Value::Number(Number::from(n as i64));
+    }
     Number::from_f64(n).map_or(Value::Null, Value::Number)
 }
 
@@ -115,18 +123,6 @@ impl<'d> Scope<'d> {
 
     pub fn truthy(&self, expr: &Expr) -> bool {
         self.eval(expr).is_some_and(|v| is_truthy(&v))
-    }
-}
-
-/// Falsy: missing, `null`, `false`, `0`, `""`, `[]`.
-pub(super) fn is_truthy(value: &Value) -> bool {
-    match value {
-        Value::Null => false,
-        Value::Bool(b) => *b,
-        Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0),
-        Value::String(s) => !s.is_empty(),
-        Value::Array(items) => !items.is_empty(),
-        Value::Object(_) => true,
     }
 }
 

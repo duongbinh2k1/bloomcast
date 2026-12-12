@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>
+<w:p><w:pPr><w:jc w:val="right"/></w:pPr><w:r><w:rPr><w:i/></w:rPr><w:t>{{city}}, {{signed_on | date:"[ngày] DD [tháng] MM [năm] YYYY"}}</w:t></w:r></w:p>
+<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/></w:rPr><w:t>PHIẾU THU</w:t></w:r></w:p>
+<w:p><w:r><w:t xml:space="preserve">Người nộp: {{payer | title}}</w:t></w:r></w:p>
+<w:p><w:r><w:t xml:space="preserve">Số tiền: </w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>{{amount | money}}</w:t></w:r></w:p>
+<w:p><w:r><w:t xml:space="preserve">Bằng chữ: </w:t></w:r><w:r><w:rPr><w:i/></w:rPr><w:t>{{amount | words:"vi":"đồng"}}</w:t></w:r></w:p>
+<w:p><w:r><w:t xml:space="preserve">Quy đổi: {{amount_usd | money:"USD"}} ({{amount_usd | money:"USD":"code"}}), tỷ giá {{rate | number:2}}</w:t></w:r></w:p>
+<w:p><w:r><w:t xml:space="preserve">Diện tích: {{area | number}} m² ({{area | words}} mét vuông)</w:t></w:r></w:p>
+<w:p><w:r><w:t xml:space="preserve">Lý do: {{reason | trim | truncate:40}}</w:t></w:r></w:p>
+<w:p><w:r><w:t xml:space="preserve">Đính kèm chứng từ: {{attached | checkbox}} Có  {{not_attached | checkbox}} Không</w:t></w:r></w:p>
+<w:p><w:r><w:t xml:space="preserve">Ghi chú: {{note | default:"—"}}</w:t></w:r></w:p>
+<w:p><w:r><w:t xml:space="preserve">Thời điểm lập: {{created_at | date:"HH:mm DD/MM/YYYY"}}</w:t></w:r></w:p>
+<w:sectPr><w:pgSz w:w="11906" w:h="16838"/></w:sectPr>
+</w:body></w:document>

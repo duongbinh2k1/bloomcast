@@ -77,7 +77,7 @@ Phạm vi ẩn/hiện theo cùng quy tắc như vòng lặp (inline / đoạn / 
 ```
 {{tong | money}}                         → 51.500.000 ₫
 {{tong | money:"VND":"code"}}            → 51.500.000 VND
-{{tong | words:"vi"}}                    → Năm mươi mốt triệu năm trăm nghìn đồng
+{{tong | words:"vi":"đồng"}}             → Năm mươi mốt triệu năm trăm nghìn đồng
 {{ngay | date:"DD/MM/YYYY"}}
 {{ngay | date:"[ngày] D [tháng] M [năm] YYYY"}}   → ngày 12 tháng 12 năm 2026
 {{so | number:2}}                        → 1.234,57
@@ -88,6 +88,17 @@ Phạm vi ẩn/hiện theo cùng quy tắc như vòng lặp (inline / đoạn / 
 ```
 Có thể nối: `{{ten | trim | upper}}`.
 Locale mặc định `vi-VN` (cấu hình được). Formatter tùy chỉnh đăng ký qua API của host.
+
+Chi tiết:
+- **Locale**: `vi-VN` (`1.234,5`, `51.500.000 ₫`, `DD/MM/YYYY`) và `en-US` (`1,234.5`, `$1,234.50`, `MM/DD/YYYY`); locale khác là E010.
+- **Số** lấy theo chuỗi trong JSON, không qua số thực nhị phân, làm tròn nửa xa số 0: `1.005 | number:2` → `1,01`. Số nằm trong chuỗi (`"51500000"`) cũng dùng được.
+- `number` không có số chữ số thì giữ nguyên phần thập phân của giá trị; `number:N` làm tròn N chữ số (0–20).
+- `money:"MÃ":"cách hiển thị"`: loại tiền (mặc định theo locale, VND với vi-VN) và cách hiển thị `symbol` (mặc định), `code` hoặc `none`. VND, JPY, KRW không có phần thập phân; tiền khác có hai chữ số. Mã lạ thì in chính mã làm ký hiệu.
+- `date` đọc chuỗi ISO: `2026-12-12`, `2026-12-12T08:30:00`, có thể kèm múi giờ (`Z`, `+07:00`) nhưng bị bỏ qua (giờ in đúng như chuỗi). Token: `YYYY YY MM M DD D HH H mm m ss s`; chữ trong `[…]` in nguyên văn. Không ghi định dạng thì dùng định dạng của locale.
+- `words:"vi":"đơn vị"` đọc số bằng tiếng Việt, viết hoa chữ cái đầu (dùng `| lower` để viết thường), rồi thêm đơn vị nếu có. Quy ước: "linh" khi hàng chục bằng 0 (`101` → "một trăm linh một"), "mốt"/"lăm" sau hàng chục, "bốn" (không dùng "tư"), "nghìn", bỏ qua nhóm toàn số 0 (`1000005` → "một triệu không trăm linh năm"), "tỷ" lặp lại cho số lớn hơn (`10^12` → "một nghìn tỷ"), "âm" cho số âm, "phẩy" trước phần thập phân (`2,05` → "hai phẩy không năm"). Hiện chỉ hỗ trợ `"vi"`.
+- `default:"x"` thay giá trị thiếu, `null` hoặc rỗng. `money`, `number`, `date`, `words` gặp giá trị thiếu hoặc `null` thì không in gì (W101 đã báo field thiếu).
+- Giá trị formatter không dùng được (`"n/a" | money`, ngày sai, formatter của host trả lỗi) → W102 và in giá trị chưa định dạng; E011 ở chế độ strict.
+- **Formatter của host** (`Options::with_formatter(name, |value, args| …)`) nhận giá trị và các đối số đã tính, trả về một giá trị JSON; trùng tên với formatter có sẵn thì thay thế formatter đó.
 
 ## 6. Ảnh
 ```
@@ -133,7 +144,7 @@ Ví dụ: `E002 Tag {{#each items}} chưa được đóng — document.xml, bả
 | E011 | Lỗi dữ liệu ở chế độ `strict`: thiếu field (W101) hoặc sai kiểu (W102) |
 | E999 | Lỗi nội bộ (bug của docgen), hoặc tính năng chưa cài đặt |
 | W101 | Field không có trong dữ liệu (lenient) |
-| W102 | Giá trị sai kiểu: in một mảng/object, lặp qua thứ không phải mảng (lenient) |
+| W102 | Giá trị sai kiểu: in một mảng/object, lặp qua thứ không phải mảng, giá trị formatter không dùng được (lenient) |
 | W103 | Tag trải qua nhiều run khác định dạng → output lấy định dạng của run đầu; báo hai `rPr` khác nhau để người soạn sửa |
 | W104 | Template có comment mà `strip_comments` bị tắt → ghi chú nội bộ nằm trong mọi văn bản sinh ra. `strip_comments` (bật mặc định) xóa part comment, relationship, content type và các dấu comment |
 | W201 | Dùng tính năng ngoài safe subset → PDF sẽ đi LibreOffice |
