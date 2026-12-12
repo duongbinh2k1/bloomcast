@@ -26,10 +26,10 @@ pub(super) fn check(tags: &[ParsedTag], open: &str, close: &str) -> Vec<Diagnost
     for parsed in tags {
         let location = &parsed.location;
         match &parsed.tag {
-            Tag::Each { .. } | Tag::If(_) | Tag::Unless(_) => {
+            Tag::Each { .. } | Tag::If { .. } | Tag::Unless { .. } => {
                 let kind = match parsed.tag {
                     Tag::Each { .. } => BlockKind::Each,
-                    Tag::If(_) => BlockKind::If,
+                    Tag::If { .. } => BlockKind::If,
                     _ => BlockKind::Unless,
                 };
                 if stack.len() >= MAX_BLOCK_DEPTH {

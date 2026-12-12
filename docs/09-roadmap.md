@@ -21,7 +21,7 @@
 - [ ] Formatters: money, number, date, words (vi), upper/lower/title, default, checkbox.
 - [ ] Images (own paragraph + replacing a sample image via alt text).
 - [ ] Headers/footers.
-- [ ] Warnings W103 (tag split across differently formatted runs), W104 + `strip_comments`.
+- [x] Warnings W103 (tag split across differently formatted runs), W104 + `strip_comments`.
 - [ ] Errors with locations.
 - [ ] Node binding (napi-rs).
 - [ ] Minimal server: `POST /v1/render` (inline template) + Gotenberg → PDF; docker compose.

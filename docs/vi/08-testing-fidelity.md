@@ -13,6 +13,11 @@ fixtures/<tên-case>/
 ├─ reference-word.pdf    (in từ Microsoft Word — chuẩn so sánh PDF)
 └─ meta.toml             (mô tả, tính năng dùng, ngưỡng sai khác)
 ```
+Cách bố trí và công cụ hiện tại:
+- Fixture viết từ đầu với dữ liệu bịa. `src/document.xml` (cùng `src/header1.xml`, `src/footer1.xml`, `src/comments.xml` nếu có) là nguồn dễ đọc; `cargo run -p docgen-core --example build_fixture -- fixtures/<case>` đóng gói thành `template.docx`.
+- `meta.toml` còn đặt tùy chọn engine: `strict = true|false`, `strip_comments = true|false`.
+- `cargo test -p docgen-core --test fixtures` render mọi case, kiểm tra output ổn định (render hai lần ra cùng bytes), XML hợp lệ, không còn tag, và so **từng part theo từng byte** với `expected.docx`. `UPDATE_GOLDEN=1` ghi lại golden: duyệt diff trước khi commit. Khi golden đến từ Word sẽ cần so sánh đã chuẩn hóa (bỏ rsid, sắp xếp thuộc tính).
+- Chưa có `reference-word.pdf` (CI không có Word); sẽ có cùng lớp kiểm tra hình ảnh.
 Nhóm case: biến, run bị tách, lặp inline/đoạn/hàng/bảng, lặp lồng, if/else, formatter VN, ảnh, header/footer, bảng gộp ô, danh sách đánh số, tiếng Việt có dấu, file lớn (1000+ hàng).
 
 ## Các tầng test

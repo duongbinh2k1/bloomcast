@@ -13,6 +13,11 @@ fixtures/<case-name>/
 ├─ reference-word.pdf    (printed from Microsoft Word — the PDF baseline)
 └─ meta.toml             (description, features used, difference thresholds)
 ```
+Current layout and tools:
+- Fixtures are written from scratch with made-up data. `src/document.xml` (plus optional `src/header1.xml`, `src/footer1.xml`, `src/comments.xml`) is the readable source; `cargo run -p docgen-core --example build_fixture -- fixtures/<case>` packs it into `template.docx`.
+- `meta.toml` also sets engine options: `strict = true|false`, `strip_comments = true|false`.
+- `cargo test -p docgen-core --test fixtures` renders every case, checks the output is deterministic, well-formed and free of tags, and compares **every part byte for byte** with `expected.docx`. `UPDATE_GOLDEN=1` rewrites the goldens: review the diff before committing. Normalized comparison (rsids stripped, attributes sorted) will be needed once goldens come from Word.
+- `reference-word.pdf` is not there yet (no Word in CI); it arrives with the visual layer.
 Case groups: variables, split runs, inline/paragraph/row/table loops, nested loops, if/else, Vietnamese formatters, images, headers/footers, merged table cells, numbered lists, Vietnamese diacritics, large files (1000+ rows).
 
 ## Test layers

@@ -127,6 +127,62 @@ impl Package {
         }
     }
 
+    /// Removes a part together with everything that points to it: its
+    /// `Override` in `[Content_Types].xml`, every relationship targeting it, and
+    /// its own relationships part. Other parts stay byte-identical. Returns
+    /// whether the part existed.
+    pub fn delete_part(&mut self, name: &str) -> Result<bool, PackageError> {
+        let name = name.trim_start_matches('/');
+        let Some(index) = self.position(name) else {
+            return Ok(false);
+        };
+        let name = self.entries[index].name.clone();
+        let key = part_name::key(&name);
+        self.entries.remove(index);
+        self.remove_part(&relationships::rels_part_for(&name));
+
+        let types = self.part(CONTENT_TYPES_PART).map(<[u8]>::to_vec);
+        if let Some(types) = types {
+            let edited = xml::remove_elements(CONTENT_TYPES_PART, &types, |e| {
+                e.name == "Override" && e.attr("PartName").is_some_and(|p| part_name::key(p) == key)
+            })?;
+            if let Some(edited) = edited {
+                self.set_part(CONTENT_TYPES_PART, edited)?;
+            }
+        }
+
+        let rels_parts: Vec<String> = self
+            .entries
+            .iter()
+            .map(|e| e.name.clone())
+            .filter(|n| relationships::source_of(n).is_some())
+            .collect();
+        for rels_part in rels_parts {
+            let source = relationships::source_of(&rels_part).unwrap_or_default();
+            let data = self
+                .part(&rels_part)
+                .map(<[u8]>::to_vec)
+                .unwrap_or_default();
+            let targeting: Vec<String> = relationships::parse(&source, &rels_part, &data)?
+                .into_iter()
+                .filter(|r| r.mode == TargetMode::Internal && part_name::key(&r.target) == key)
+                .map(|r| r.id)
+                .collect();
+            if targeting.is_empty() {
+                continue;
+            }
+            let edited = xml::remove_elements(&rels_part, &data, |e| {
+                e.name == "Relationship"
+                    && e.attr("Id")
+                        .is_some_and(|id| targeting.iter().any(|t| t == id))
+            })?;
+            if let Some(edited) = edited {
+                self.set_part(&rels_part, edited)?;
+            }
+        }
+        Ok(true)
+    }
+
     /// Parsed `[Content_Types].xml`.
     pub fn content_types(&self) -> Result<ContentTypes, PackageError> {
         let xml = self

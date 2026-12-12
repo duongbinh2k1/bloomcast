@@ -5,8 +5,9 @@ use super::ast::{BlockKind, Expr, Filter, Literal, Path, PathRoot, Segment, Tag,
 use super::lexer::{Spanned, Token, tokenize};
 
 const SPECIAL_VARIABLES: &[&str] = &["index", "number", "first", "last", "length"];
-const LOOP_SCOPES: &[&str] = &["inline", "paragraph", "row", "table", "section"];
+const BLOCK_SCOPES: &[&str] = &["inline", "paragraph", "row", "table", "section"];
 const EACH_OPTIONS: &[&str] = &["scope", "merge"];
+const CONDITION_OPTIONS: &[&str] = &["scope"];
 const IMAGE_OPTIONS: &[&str] = &["width", "height"];
 
 /// Parses the text between the delimiters (`{{` and `}}` excluded).
@@ -144,11 +145,13 @@ impl Parser {
             "each" => self.each(),
             "if" => {
                 let cond = self.expr()?;
-                self.finish(Tag::If(cond))
+                let options = self.block_options(CONDITION_OPTIONS)?;
+                self.finish(Tag::If { cond, options })
             }
             "unless" => {
                 let cond = self.expr()?;
-                self.finish(Tag::Unless(cond))
+                let options = self.block_options(CONDITION_OPTIONS)?;
+                self.finish(Tag::Unless { cond, options })
             }
             other => Err(SyntaxError::new(
                 format!("unknown block \"#{other}\" (use #each, #if or #unless)"),
@@ -170,16 +173,7 @@ impl Parser {
             }
             self.expect(&Token::Pipe, "\"|\"")?;
         }
-        let options = self.options(EACH_OPTIONS)?;
-        if let Some(scope) = options.iter().find(|o| o.name == "scope")
-            && !LOOP_SCOPES.contains(&scope.value.as_str())
-        {
-            return self.fail(format!(
-                "scope must be one of {}, found \"{}\"",
-                LOOP_SCOPES.join(", "),
-                scope.value
-            ));
-        }
+        let options = self.block_options(EACH_OPTIONS)?;
         self.finish(Tag::Each {
             list,
             item,
@@ -240,6 +234,21 @@ impl Parser {
             };
             self.bump();
             options.push(TagOption { name, value });
+        }
+        Ok(options)
+    }
+
+    /// Options of a block opening tag, with `scope` checked.
+    fn block_options(&mut self, allowed: &[&str]) -> Result<Vec<TagOption>, SyntaxError> {
+        let options = self.options(allowed)?;
+        if let Some(scope) = options.iter().find(|o| o.name == "scope")
+            && !BLOCK_SCOPES.contains(&scope.value.as_str())
+        {
+            return self.fail(format!(
+                "scope must be one of {}, found \"{}\"",
+                BLOCK_SCOPES.join(", "),
+                scope.value
+            ));
         }
         Ok(options)
     }

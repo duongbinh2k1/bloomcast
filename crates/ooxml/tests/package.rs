@@ -313,3 +313,76 @@ fn directory_entries_are_ignored() {
     let package = read(&build_zip(&entries)).unwrap();
     assert!(package.part_names().all(|n| !n.ends_with('/')));
 }
+
+#[test]
+fn delete_part_removes_its_override_relationships_and_own_rels() {
+    let mut entries = common::minimal_docx_entries();
+    entries[0].1 = common::CONTENT_TYPES
+        .replace(
+            "</Types>",
+            r#"<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/></Types>"#,
+        )
+        .into_bytes();
+    entries.push((
+        "word/_rels/footer1.xml.rels".into(),
+        br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>"#
+            .to_vec(),
+    ));
+    let mut package = read(&common::build_zip(&entries)).unwrap();
+    let image_rels_before = package.relationships_of("word/document.xml").unwrap().len();
+
+    assert!(package.delete_part("word/footer1.xml").unwrap());
+
+    assert!(package.part("word/footer1.xml").is_none());
+    assert!(package.part("word/_rels/footer1.xml.rels").is_none());
+    let rels = package.relationships_of("word/document.xml").unwrap();
+    assert_eq!(rels.len(), image_rels_before - 1);
+    assert!(rels.iter().all(|r| r.target != "word/footer1.xml"));
+    let types = package.content_types().unwrap();
+    assert_eq!(
+        types.of("word/footer1.xml"),
+        Some("application/xml"),
+        "override gone, default left"
+    );
+    assert_eq!(
+        types.of("word/document.xml"),
+        Some("application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml")
+    );
+    let written = read(&package.write().unwrap()).unwrap();
+    assert!(written.part("word/footer1.xml").is_none());
+    assert!(
+        !package.delete_part("word/footer1.xml").unwrap(),
+        "already gone"
+    );
+}
+
+#[test]
+fn delete_part_leaves_untouched_parts_byte_identical() {
+    let entries = common::minimal_docx_entries();
+    let mut package = read(&common::build_zip(&entries)).unwrap();
+    package.delete_part("word/media/image1.png").unwrap();
+    assert_eq!(
+        package.part("word/document.xml"),
+        Some(common::DOCUMENT.as_bytes())
+    );
+    assert_eq!(
+        package.part("[Content_Types].xml"),
+        Some(common::CONTENT_TYPES.as_bytes())
+    );
+    assert_eq!(
+        package.part("_rels/.rels"),
+        Some(common::ROOT_RELS.as_bytes())
+    );
+    let rels = String::from_utf8(
+        package
+            .part("word/_rels/document.xml.rels")
+            .unwrap()
+            .to_vec(),
+    )
+    .unwrap();
+    assert!(
+        !rels.contains("image1.png")
+            && rels.contains(r#"Id="rId2""#)
+            && rels.contains(r#"Id="rId3""#)
+    );
+}

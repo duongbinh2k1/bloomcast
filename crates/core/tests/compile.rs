@@ -144,3 +144,103 @@ fn strict_mode_fails_on_missing_data() {
         .unwrap_err();
     assert_eq!(err.code(), "E011");
 }
+
+const COMMENTED_BODY: &str = concat!(
+    r#"<w:p><w:commentRangeStart w:id="0"/><w:r><w:t>Dear {{name}}</w:t></w:r><w:commentRangeEnd w:id="0"/>"#,
+    r#"<w:r><w:rPr><w:rStyle w:val="CommentReference"/></w:rPr><w:commentReference w:id="0"/></w:r></w:p>"#
+);
+
+/// A DOCX whose document has one comment (internal note).
+fn docx_with_comment() -> Vec<u8> {
+    let entries = [
+        (
+            "[Content_Types].xml",
+            r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/comments.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml"/></Types>"#
+                .to_string(),
+        ),
+        (
+            "_rels/.rels",
+            format!(
+                r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{REL}/officeDocument" Target="word/document.xml"/></Relationships>"#
+            ),
+        ),
+        (
+            "word/document.xml",
+            format!("<w:document {NS}><w:body>{COMMENTED_BODY}</w:body></w:document>"),
+        ),
+        (
+            "word/_rels/document.xml.rels",
+            format!(
+                r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId5" Type="{REL}/comments" Target="comments.xml"/></Relationships>"#
+            ),
+        ),
+        (
+            "word/comments.xml",
+            format!(
+                r#"<w:comments {NS}><w:comment w:id="0" w:author="Reviewer"><w:p><w:r><w:t>Internal: check the fee</w:t></w:r></w:p></w:comment></w:comments>"#
+            ),
+        ),
+    ];
+    let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
+    for (name, data) in entries {
+        writer
+            .start_file(name, SimpleFileOptions::default())
+            .unwrap();
+        writer.write_all(data.as_bytes()).unwrap();
+    }
+    writer.finish().unwrap().into_inner()
+}
+
+fn engine_keeping_comments() -> Engine {
+    Engine::new(Options {
+        strip_comments: false,
+        ..Options::default()
+    })
+}
+
+#[test]
+fn comments_kept_in_the_output_give_w104() {
+    let compiled = engine_keeping_comments()
+        .compile(&docx_with_comment())
+        .unwrap();
+    let codes: Vec<&str> = compiled.diagnostics.iter().map(|d| d.code).collect();
+    assert_eq!(codes, ["W104"]);
+    let compiled = Engine::default().compile(&docx_with_comment()).unwrap();
+    assert!(compiled.diagnostics.is_empty(), "stripped by default");
+}
+
+#[test]
+fn comments_are_stripped_by_default() {
+    let engine = Engine::default();
+    let compiled = engine.compile(&docx_with_comment()).unwrap();
+    let rendered = engine
+        .render(&compiled, &serde_json::json!({"name": "An"}))
+        .unwrap();
+    let limits = docgen_core::ooxml::Limits::default();
+    let out = docgen_core::ooxml::Package::read(&rendered.docx, &limits).unwrap();
+    assert!(out.part("word/comments.xml").is_none());
+    assert!(
+        out.relationships_of("word/document.xml")
+            .unwrap()
+            .is_empty()
+    );
+    let types = String::from_utf8(out.part("[Content_Types].xml").unwrap().to_vec()).unwrap();
+    assert!(!types.contains("comments"), "{types}");
+    let document = String::from_utf8(out.part("word/document.xml").unwrap().to_vec()).unwrap();
+    assert!(!document.contains("comment"), "{document}");
+    assert!(document.contains(">Dear An</w:t>"), "{document}");
+}
+
+#[test]
+fn comments_can_be_kept() {
+    let engine = engine_keeping_comments();
+    let compiled = engine.compile(&docx_with_comment()).unwrap();
+    let rendered = engine
+        .render(&compiled, &serde_json::json!({"name": "An"}))
+        .unwrap();
+    let limits = docgen_core::ooxml::Limits::default();
+    let out = docgen_core::ooxml::Package::read(&rendered.docx, &limits).unwrap();
+    assert!(out.part("word/comments.xml").is_some());
+    let document = String::from_utf8(out.part("word/document.xml").unwrap().to_vec()).unwrap();
+    assert!(document.contains("commentReference"));
+}

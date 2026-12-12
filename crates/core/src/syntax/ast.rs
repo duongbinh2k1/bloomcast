@@ -16,10 +16,10 @@ pub enum Tag {
         index: Option<String>,
         options: Vec<TagOption>,
     },
-    /// `{{#if cond}}`
-    If(Expr),
+    /// `{{#if cond}}`, `{{#if cond scope="paragraph"}}`
+    If { cond: Expr, options: Vec<TagOption> },
     /// `{{#unless cond}}`
-    Unless(Expr),
+    Unless { cond: Expr, options: Vec<TagOption> },
     /// `{{else if cond}}`
     ElseIf(Expr),
     /// `{{else}}`
@@ -133,6 +133,19 @@ pub enum Segment {
     Index(usize),
 }
 
+impl Tag {
+    /// `name="value"` options of a block opening or image tag.
+    pub fn options(&self) -> &[TagOption] {
+        match self {
+            Self::Each { options, .. }
+            | Self::If { options, .. }
+            | Self::Unless { options, .. }
+            | Self::Image { options, .. } => options,
+            _ => &[],
+        }
+    }
+}
+
 impl fmt::Display for Tag {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -158,8 +171,14 @@ impl fmt::Display for Tag {
                 }
                 options.iter().try_for_each(|o| write!(f, " {o}"))
             }
-            Self::If(cond) => write!(f, "#if {cond}"),
-            Self::Unless(cond) => write!(f, "#unless {cond}"),
+            Self::If { cond, options } => {
+                write!(f, "#if {cond}")?;
+                options.iter().try_for_each(|o| write!(f, " {o}"))
+            }
+            Self::Unless { cond, options } => {
+                write!(f, "#unless {cond}")?;
+                options.iter().try_for_each(|o| write!(f, " {o}"))
+            }
             Self::ElseIf(cond) => write!(f, "else if {cond}"),
             Self::Else => write!(f, "else"),
             Self::Close(kind) => write!(f, "/{}", kind.name()),

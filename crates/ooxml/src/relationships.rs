@@ -29,6 +29,15 @@ pub(crate) fn rels_part_for(source_part: &str) -> String {
     }
 }
 
+/// Source part of a relationships part (`""` for `_rels/.rels`), or `None`
+/// if `rels_part` is not a relationships part name.
+pub(crate) fn source_of(rels_part: &str) -> Option<String> {
+    let (dir, file) = rels_part.rsplit_once('/')?;
+    let source_file = file.strip_suffix(".rels")?;
+    let parent = dir.strip_suffix("_rels")?;
+    Some(format!("{parent}{source_file}"))
+}
+
 pub(crate) fn parse(
     source_part: &str,
     rels_part: &str,

@@ -1,0 +1,11 @@
+{
+  "invoice_no": "HĐ-2026/0042",
+  "customer": {"name": "Công ty TNHH Ánh Dương & Cộng sự", "address": "12 Lê Lợi, P. Bến Nghé\nQuận 1, TP. Hồ Chí Minh"},
+  "seller": {"name": "Cửa hàng Văn phòng phẩm Mai Lan", "tax_code": "0101234567"},
+  "items": [
+    {"name": "Bút bi xanh", "qty": 120},
+    {"name": "Giấy A4 <80gsm>", "qty": 15},
+    {"name": "Kẹp giấy", "qty": 2.5}
+  ],
+  "gifts": []
+}

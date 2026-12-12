@@ -341,3 +341,22 @@ fn repeated_content_gets_unique_ids() {
     );
     assert!(out.contains(r#"w:name="Mark""#));
 }
+
+#[test]
+fn condition_with_paragraph_scope_inside_a_cell_keeps_the_row() {
+    let cell = tc(&[
+        p("Always"),
+        p(r#"{{#unless a scope="paragraph"}}"#),
+        p("Sometimes"),
+        p("{{/unless}}"),
+    ]);
+    let body = tbl(&[tr(&[cell])]);
+    assert_eq!(
+        render(&body, json!({"a": true})),
+        tbl(&[tr(&[tc(&[p("Always")])])])
+    );
+    assert_eq!(
+        render(&body, json!({"a": false})),
+        tbl(&[tr(&[tc(&[p("Always"), p("Sometimes")])])])
+    );
+}

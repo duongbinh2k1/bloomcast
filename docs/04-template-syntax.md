@@ -59,7 +59,7 @@ Details:
 - In a paragraph or row block, `{{else}}`/`{{else if}}` must be alone in its own paragraph or row (E005 otherwise); inline blocks may have `{{else}}` anywhere in the paragraph.
 - Inline blocks need all their tags under the same kind of element: not one inside a hyperlink and the other outside (E005).
 - Blocks that share a marker paragraph (`{{/if}}{{#if b}}`, or `{{#if a}}{{#each items}}`) work: nesting follows tag order.
-- `scope=` is an option of `#each` only.
+- `scope=` works on `#each`, `#if` and `#unless`. Example: inside one cell, `{{#if note scope="paragraph"}}` … `{{/if}}` hides only those paragraphs (without it, two paragraphs of the same cell mean the whole row).
 
 ## 4. Conditions
 ```
@@ -71,7 +71,7 @@ Precedence, lowest first: `or`, `and`, `not`, comparison (not chained: `a == b =
 Truthy: anything other than `null`, `false`, `0`, `""`, an empty array (a missing field is falsy).
 Comparisons: numbers by value (`3 == 3.0`), strings by code point order; values of different types are never equal (`3 == "3"` is false) and never ordered. A missing field compares as `null`.
 Looping over `null` or a missing field renders the `{{else}}` branch; over anything else that is not a list → W102 (E011 in strict mode), rendered as empty.
-Show/hide scope follows the same rules as loops (inline / paragraph / row / table).
+Show/hide scope follows the same rules as loops (inline / paragraph / row / table), including the `scope=` option.
 
 ## 5. Formatters (pipe)
 ```
@@ -135,7 +135,7 @@ Example: `E002 Tag {{#each items}} is not closed — document.xml, table 1, row 
 | W101 | Field missing from data (lenient) |
 | W102 | Value has the wrong type: printing a list/object, looping over a non-list (lenient) |
 | W103 | Tag spans runs with different formatting → output takes the first run's formatting; reports both `rPr` so the author can fix it |
-| W104 | Template contains comments → internal notes may leak into the output (remove with the `strip_comments` option) |
+| W104 | Template contains comments and `strip_comments` is off → internal notes stay in every generated document. `strip_comments` (on by default) removes the comment parts, their relationships and content types, and the comment markers |
 | W201 | Uses a feature outside the safe subset → PDF goes through LibreOffice |
 
 ## 10. JSON Schema inference

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml"><w:body>
+<w:p w14:paraId="10000001" w14:textId="20000001"><w:r><w:t>{{#each clauses}}</w:t></w:r></w:p>
+<w:p w14:paraId="10000002" w14:textId="20000002"><w:bookmarkStart w:id="1" w:name="Clause"/><w:r><w:rPr><w:b/></w:rPr><w:t>Điều {{@number}}. {{title}}</w:t></w:r><w:bookmarkEnd w:id="1"/></w:p>
+<w:p w14:paraId="10000003" w14:textId="20000003"><w:r><w:t>{{body}}</w:t></w:r></w:p>
+<w:p w14:paraId="10000004" w14:textId="20000004"><w:r><w:t>{{/each}}</w:t></w:r></w:p>
+<w:p><w:r><w:t>Phụ lục (danh sách trống nên bảng bị bỏ):</w:t></w:r></w:p>
+<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="8000"/></w:tblGrid>
+<w:tr><w:tc><w:p><w:r><w:t>{{#each annexes}}</w:t></w:r></w:p></w:tc></w:tr>
+<w:tr><w:tc><w:p><w:r><w:t>{{name}}</w:t></w:r></w:p></w:tc></w:tr>
+<w:tr><w:tc><w:p><w:r><w:t>{{/each}}</w:t></w:r></w:p></w:tc></w:tr>
+</w:tbl>
+<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/><w:gridCol w:w="4000"/></w:tblGrid>
+<w:tr><w:tc><w:p><w:r><w:t>Người ký</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>{{#each signers scope="paragraph"}}</w:t></w:r></w:p><w:p><w:r><w:t>{{name}}</w:t></w:r></w:p><w:p><w:r><w:t>{{/each}}</w:t></w:r></w:p></w:tc></w:tr>
+</w:tbl>
+<w:sectPr><w:pgSz w:w="11906" w:h="16838"/></w:sectPr>
+</w:body></w:document>

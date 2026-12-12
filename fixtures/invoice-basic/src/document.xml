@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml"><w:body>
+<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="32"/></w:rPr><w:t>HÓA ĐƠN BÁN HÀNG</w:t></w:r></w:p>
+<w:p><w:r><w:t xml:space="preserve">Số: </w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>{{</w:t></w:r><w:proofErr w:type="spellStart"/><w:r><w:rPr><w:b/></w:rPr><w:t>invoice_no</w:t></w:r><w:proofErr w:type="spellEnd"/><w:r><w:rPr><w:b/></w:rPr><w:t>}}</w:t></w:r></w:p>
+<w:p><w:r><w:t xml:space="preserve">Khách hàng: </w:t></w:r><w:r w:rsidR="00A1"><w:t>{{customer.</w:t></w:r><w:r w:rsidR="00B2"><w:t>name}}</w:t></w:r></w:p>
+<w:p><w:r><w:t xml:space="preserve">Địa chỉ: {{customer.address}}</w:t></w:r></w:p>
+<w:p><w:r><w:t xml:space="preserve">Ghi chú: {{note ?? "Không có"}}</w:t></w:r></w:p>
+<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="800"/><w:gridCol w:w="5000"/><w:gridCol w:w="1500"/></w:tblGrid>
+<w:tr><w:tc><w:p><w:r><w:rPr><w:b/></w:rPr><w:t>STT</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:rPr><w:b/></w:rPr><w:t>Mặt hàng</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:rPr><w:b/></w:rPr><w:t>Số lượng</w:t></w:r></w:p></w:tc></w:tr>
+<w:tr><w:tc><w:p><w:r><w:t>{{#each items}}{{@number}}</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>{{name | upper}}</w:t></w:r></w:p></w:tc><w:tc><w:p><w:pPr><w:jc w:val="right"/></w:pPr><w:r><w:t>{{qty}}{{/each}}</w:t></w:r></w:p></w:tc></w:tr>
+</w:tbl>
+<w:p><w:r><w:t>Quà tặng kèm:</w:t></w:r></w:p>
+<w:p><w:r><w:t>{{#each gifts as |g|}}</w:t></w:r></w:p>
+<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>{{g}}</w:t></w:r></w:p>
+<w:p><w:r><w:t>{{else}}</w:t></w:r></w:p>
+<w:p><w:r><w:rPr><w:i/></w:rPr><w:t>(không có)</w:t></w:r></w:p>
+<w:p><w:r><w:t>{{/each}}</w:t></w:r></w:p>
+<w:sectPr><w:headerReference w:type="default" r:id="rIdHeader1"/><w:footerReference w:type="default" r:id="rIdFooter1"/><w:pgSz w:w="11906" w:h="16838"/></w:sectPr>
+</w:body></w:document>

@@ -1,0 +1,11 @@
+{
+  "status": "partial",
+  "paid": 3000000,
+  "total": 5500000,
+  "departments": [
+    {"name": "Kinh doanh", "active": true, "members": [{"name": "Trần Thu Hà", "lead": true}, {"name": "Lê Minh"}, {"name": "Phạm Quốc Bảo"}]},
+    {"name": "Kho vận", "active": false, "members": []}
+  ],
+  "agreed": true,
+  "delivery": {"method": "Giao tận nơi", "express": false}
+}

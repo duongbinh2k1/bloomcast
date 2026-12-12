@@ -29,6 +29,9 @@ enum Command {
         /// Fail on missing data instead of warning.
         #[arg(long)]
         strict: bool,
+        /// Keep the template's comments (review notes) in the output.
+        #[arg(long)]
+        keep_comments: bool,
     },
     /// Compile a template and report errors and warnings.
     Check {
@@ -54,9 +57,11 @@ fn run(command: Command) -> Result<(), String> {
             data,
             out,
             strict,
+            keep_comments,
         } => {
             let engine = Engine::new(Options {
                 strict,
+                strip_comments: !keep_comments,
                 ..Options::default()
             });
             let bytes = read(&template)?;

@@ -1,0 +1,4 @@
+description = "Paragraph loop duplicating w14:paraId/textId and a bookmark (IDs made unique); a row loop over an empty list removes its table; an empty paragraph loop in a cell leaves an empty paragraph"
+features = ["unique-ids", "empty-loops", "table-repair", "scope-option"]
+strict = false
+strip_comments = false

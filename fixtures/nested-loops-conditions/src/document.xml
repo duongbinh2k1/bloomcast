@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml"><w:body>
+<w:p><w:r><w:t>{{#if status == "paid"}}</w:t></w:r></w:p>
+<w:p><w:r><w:rPr><w:color w:val="008000"/></w:rPr><w:t>Đã thanh toán đủ.</w:t></w:r></w:p>
+<w:p><w:r><w:t>{{else if status == "partial"}}</w:t></w:r></w:p>
+<w:p><w:r><w:t>Đã thanh toán một phần: {{paid}} / {{total}}.</w:t></w:r></w:p>
+<w:p><w:r><w:t>{{else}}</w:t></w:r></w:p>
+<w:p><w:r><w:rPr><w:color w:val="C00000"/></w:rPr><w:t>Chưa thanh toán.</w:t></w:r></w:p>
+<w:p><w:r><w:t>{{/if}}</w:t></w:r></w:p>
+<w:p><w:r><w:t>{{#each departments as |d|}}</w:t></w:r></w:p>
+<w:p><w:pPr><w:pStyle w:val="Heading2"/></w:pPr><w:r><w:t>{{@number}}. {{d.name}}{{#unless d.active}} (tạm ngưng){{/unless}}</w:t></w:r></w:p>
+<w:p><w:r><w:t xml:space="preserve">Thành viên: {{#each d.members as |m|}}{{m.name}}{{#if m.lead}} (trưởng nhóm){{/if}}{{#unless @last}}, {{/unless}}{{else}}chưa có{{/each}}.</w:t></w:r></w:p>
+<w:p><w:r><w:t>{{/each}}</w:t></w:r></w:p>
+<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/><w:gridCol w:w="4000"/></w:tblGrid>
+<w:tr><w:tc><w:p><w:r><w:t>Đồng ý điều khoản</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>{{agreed | checkbox}}</w:t></w:r></w:p></w:tc></w:tr>
+<w:tr><w:tc><w:p><w:r><w:t>Giao hàng</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>{{delivery.method}}</w:t></w:r></w:p><w:p><w:r><w:t>{{#if delivery.express scope="paragraph"}}</w:t></w:r></w:p><w:p><w:r><w:rPr><w:b/></w:rPr><w:t>Hỏa tốc trong ngày</w:t></w:r></w:p><w:p><w:r><w:t>{{/if}}</w:t></w:r></w:p></w:tc></w:tr>
+</w:tbl>
+<w:sectPr><w:pgSz w:w="11906" w:h="16838"/></w:sectPr>
+</w:body></w:document>

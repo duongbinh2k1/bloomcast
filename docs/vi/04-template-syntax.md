@@ -59,7 +59,7 @@ Chi tiết:
 - Trong khối theo đoạn hoặc theo hàng, `{{else}}`/`{{else if}}` phải nằm riêng một đoạn hoặc một hàng (nếu không: E005); khối inline thì `{{else}}` đặt ở đâu trong đoạn cũng được.
 - Khối inline cần mọi tag của nó nằm dưới cùng loại phần tử: không được một tag trong hyperlink, tag kia ở ngoài (E005).
 - Các khối dùng chung một đoạn đánh dấu (`{{/if}}{{#if b}}`, hoặc `{{#if a}}{{#each items}}`) vẫn chạy đúng: thứ tự lồng nhau theo thứ tự tag.
-- `scope=` chỉ là tùy chọn của `#each`.
+- `scope=` dùng được với `#each`, `#if` và `#unless`. Ví dụ: trong một ô, `{{#if note scope="paragraph"}}` … `{{/if}}` chỉ ẩn các đoạn đó (không có nó thì hai đoạn trong cùng một ô nghĩa là cả hàng).
 
 ## 4. Điều kiện
 ```
@@ -71,7 +71,7 @@ Biểu thức hỗ trợ: `==`, `!=`, `>`, `>=`, `<`, `<=`, `and`, `or`, `not`, 
 Truthy: khác `null`, `false`, `0`, `""`, mảng rỗng (field thiếu là falsy).
 So sánh: số theo giá trị (`3 == 3.0`), chuỗi theo thứ tự code point; giá trị khác kiểu không bao giờ bằng nhau (`3 == "3"` là sai) và không so lớn nhỏ được. Field thiếu được so như `null`.
 Lặp qua `null` hoặc field thiếu thì render nhánh `{{else}}`; qua thứ khác không phải mảng → W102 (E011 ở chế độ strict), render như rỗng.
-Phạm vi ẩn/hiện theo cùng quy tắc như vòng lặp (inline / đoạn / hàng / bảng).
+Phạm vi ẩn/hiện theo cùng quy tắc như vòng lặp (inline / đoạn / hàng / bảng), kể cả tùy chọn `scope=`.
 
 ## 5. Formatter (pipe)
 ```
@@ -135,7 +135,7 @@ Ví dụ: `E002 Tag {{#each items}} chưa được đóng — document.xml, bả
 | W101 | Field không có trong dữ liệu (lenient) |
 | W102 | Giá trị sai kiểu: in một mảng/object, lặp qua thứ không phải mảng (lenient) |
 | W103 | Tag trải qua nhiều run khác định dạng → output lấy định dạng của run đầu; báo hai `rPr` khác nhau để người soạn sửa |
-| W104 | Template có comment → có thể lộ ghi chú nội bộ trong output (xóa bằng tùy chọn `strip_comments`) |
+| W104 | Template có comment mà `strip_comments` bị tắt → ghi chú nội bộ nằm trong mọi văn bản sinh ra. `strip_comments` (bật mặc định) xóa part comment, relationship, content type và các dấu comment |
 | W201 | Dùng tính năng ngoài safe subset → PDF sẽ đi LibreOffice |
 
 ## 10. Suy ra JSON Schema

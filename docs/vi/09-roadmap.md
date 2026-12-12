@@ -21,7 +21,7 @@
 - [ ] Formatter: money, number, date, words (vi), upper/lower/title, default, checkbox.
 - [ ] Ảnh (đoạn riêng + thay ảnh mẫu qua alt text).
 - [ ] Header/footer.
-- [ ] Cảnh báo W103 (tag tách run khác định dạng), W104 + `strip_comments`.
+- [x] Cảnh báo W103 (tag tách run khác định dạng), W104 + `strip_comments`.
 - [ ] Lỗi có vị trí.
 - [ ] Binding Node (napi-rs).
 - [ ] Server tối thiểu: `POST /v1/render` (inline template) + Gotenberg → PDF; docker compose.

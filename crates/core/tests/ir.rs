@@ -703,3 +703,17 @@ fn every_scope_expands_to_well_formed_xml() {
         );
     }
 }
+
+#[test]
+fn explicit_paragraph_scope_on_a_condition_inside_a_cell() {
+    let cell = format!(
+        "<w:tc>{}{}{}{}</w:tc>",
+        p("Always"),
+        p(r#"{{#if a scope="paragraph"}}"#),
+        p("Sometimes"),
+        p("{{/if}}")
+    );
+    let out = ir(&tbl(&[format!("<w:tr>{cell}</w:tr>")]));
+    assert!(out.contains("#if a [paragraph]"), "{out}");
+    assert!(!out.contains("[row]"), "{out}");
+}

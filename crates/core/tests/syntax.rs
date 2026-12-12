@@ -52,6 +52,11 @@ fn valid_tags_and_their_canonical_form() {
         ("#each items as |item|", "#each items as |item|"),
         (r#"#each items scope="row""#, r#"#each items scope="row""#),
         (
+            r#"#if a > 1 scope="paragraph""#,
+            r#"#if (a > 1) scope="paragraph""#,
+        ),
+        (r#"#unless a scope="row""#, r#"#unless a scope="row""#),
+        (
             "#each order.lines scope=“table”",
             r#"#each order.lines scope="table""#,
         ),
@@ -131,6 +136,8 @@ fn invalid_tags_give_e001_messages() {
         ("/foo", "unknown block \"/foo\""),
         (r#"#each items scope="diagonal""#, "scope must be one of"),
         (r#"#each items color="red""#, "unknown option \"color\""),
+        (r#"#if a merge="x""#, "unknown option \"merge\""),
+        (r#"#if a scope="diagonal""#, "scope must be one of"),
         ("#if", "expected an expression"),
         ("#if (a", "expected \")\""),
         ("#if a ==", "expected an expression"),

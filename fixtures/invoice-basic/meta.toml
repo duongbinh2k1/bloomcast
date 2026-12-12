@@ -1,0 +1,4 @@
+description = "Variables (split runs, proofErr, formatting kept), escaping, line breaks, ??, upper, row loop with @number, paragraph loop with else, header and plain footer"
+features = ["variables", "split-runs", "row-loop", "paragraph-loop", "each-else", "header-footer"]
+strict = false
+strip_comments = false

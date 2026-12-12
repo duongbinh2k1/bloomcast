@@ -125,7 +125,9 @@ impl<'a> Resolver<'a> {
         let mut blocks = Vec::new();
         for tag in self.tags {
             match tag.tag {
-                Tag::Each { .. } | Tag::If(_) | Tag::Unless(_) => stack.push((tag, Vec::new())),
+                Tag::Each { .. } | Tag::If { .. } | Tag::Unless { .. } => {
+                    stack.push((tag, Vec::new()))
+                }
                 Tag::Else | Tag::ElseIf(_) => {
                     if let Some((_, elses)) = stack.last_mut() {
                         elses.push(tag);
@@ -222,13 +224,12 @@ impl<'a> Resolver<'a> {
 
     fn resolve(&self, block: &Block, skips: &mut Vec<Event>) -> Result<Planned, Box<Diagnostic>> {
         let (open, close) = (block.open, block.close);
-        let explicit = match &open.tag {
-            Tag::Each { options, .. } => options
-                .iter()
-                .find(|o| o.name == "scope")
-                .map(|o| o.value.as_str()),
-            _ => None,
-        };
+        let explicit = open
+            .tag
+            .options()
+            .iter()
+            .find(|o| o.name == "scope")
+            .map(|o| o.value.as_str());
         let (po, pc) = (self.paragraph_of(open), self.paragraph_of(close));
         let (lca, uo, uc) = self.tree.common(po, pc);
         let table_unit = |u: usize| matches!(self.tree.name(u), "tbl" | "tr" | "tc");
@@ -309,8 +310,8 @@ impl<'a> Resolver<'a> {
             },
             tag => {
                 let first = match tag {
-                    Tag::Unless(cond) => Expr::Not(Box::new(cond.clone())),
-                    Tag::If(cond) => cond.clone(),
+                    Tag::Unless { cond, .. } => Expr::Not(Box::new(cond.clone())),
+                    Tag::If { cond, .. } => cond.clone(),
                     _ => Expr::Literal(crate::syntax::Literal::Bool(false)),
                 };
                 let mut conditions = vec![first];

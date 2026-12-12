@@ -1,0 +1,4 @@
+description = "strip_comments removes comments.xml, its relationship and content type, and the comment markers in the body"
+features = ["strip-comments"]
+strict = false
+strip_comments = true

@@ -1,0 +1,4 @@
+description = "if / else if / else over paragraphs, nested paragraph + inline loops with aliases, @number/@last, inline unless, checkbox, scope=paragraph condition inside a cell"
+features = ["conditions", "nested-loops", "inline-loop", "loop-helpers", "scope-option"]
+strict = false
+strip_comments = false

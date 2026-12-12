@@ -61,22 +61,90 @@ pub(crate) fn elements(part: &str, xml: &[u8]) -> Result<Vec<Element>, PackageEr
     loop {
         match reader.read_event().map_err(|e| invalid(e.to_string()))? {
             Event::DocType(_) => return Err(PackageError::DoctypeNotAllowed(part.to_string())),
-            Event::Start(e) | Event::Empty(e) => {
-                let mut attributes = Vec::new();
-                for attr in e.attributes() {
-                    let attr = attr.map_err(|e| invalid(e.to_string()))?;
-                    let key = attr.key.local_name().into_inner().to_string();
-                    let value = attr
-                        .normalized_value(quick_xml::XmlVersion::Implicit1_0)
-                        .map_err(|e| invalid(e.to_string()))?
-                        .into_owned();
-                    attributes.push((key, value));
-                }
-                let name = e.local_name().into_inner().to_string();
-                out.push(Element { name, attributes });
-            }
+            Event::Start(e) | Event::Empty(e) => out.push(element_of(&e).map_err(invalid)?),
             Event::Eof => return Ok(out),
             _ => {}
         }
     }
+}
+
+/// Removes the elements for which `remove` returns true (with their content) from
+/// a small XML part. Returns `None` when nothing matched, so the part stays as is.
+pub(crate) fn remove_elements(
+    part: &str,
+    xml: &[u8],
+    remove: impl Fn(&Element) -> bool,
+) -> Result<Option<Vec<u8>>, PackageError> {
+    let invalid = |message: String| PackageError::InvalidXml {
+        part: part.to_string(),
+        message,
+    };
+    let bom = if xml.starts_with(UTF8_BOM) {
+        UTF8_BOM.len()
+    } else {
+        0
+    };
+    let mut reader = Reader::from_reader(&xml[bom..]);
+    let mut cuts: Vec<(usize, usize)> = Vec::new();
+    // Start offset and depth of an element being removed.
+    let mut removing: Option<(usize, usize)> = None;
+    let mut depth = 0usize;
+    loop {
+        let before = bom + usize::try_from(reader.buffer_position()).unwrap_or(usize::MAX - bom);
+        let event = reader.read_event().map_err(|e| invalid(e.to_string()))?;
+        let after = bom + usize::try_from(reader.buffer_position()).unwrap_or(usize::MAX - bom);
+        match event {
+            Event::DocType(_) => return Err(PackageError::DoctypeNotAllowed(part.to_string())),
+            Event::Start(e) => {
+                if removing.is_none() && remove(&element_of(&e).map_err(invalid)?) {
+                    removing = Some((before, depth));
+                }
+                depth += 1;
+            }
+            Event::Empty(e) => {
+                if removing.is_none() && remove(&element_of(&e).map_err(invalid)?) {
+                    cuts.push((before, after));
+                }
+            }
+            Event::End(_) => {
+                depth = depth.saturating_sub(1);
+                if let Some((start, at)) = removing
+                    && at == depth
+                {
+                    cuts.push((start, after));
+                    removing = None;
+                }
+            }
+            Event::Eof => break,
+            _ => {}
+        }
+    }
+    if cuts.is_empty() {
+        return Ok(None);
+    }
+    let mut out = Vec::with_capacity(xml.len());
+    let mut cursor = 0;
+    for (start, end) in cuts {
+        out.extend_from_slice(&xml[cursor..start]);
+        cursor = end;
+    }
+    out.extend_from_slice(&xml[cursor..]);
+    Ok(Some(out))
+}
+
+fn element_of(e: &quick_xml::events::BytesStart) -> Result<Element, String> {
+    let mut attributes = Vec::new();
+    for attr in e.attributes() {
+        let attr = attr.map_err(|e| e.to_string())?;
+        let key = attr.key.local_name().into_inner().to_string();
+        let value = attr
+            .normalized_value(quick_xml::XmlVersion::Implicit1_0)
+            .map_err(|e| e.to_string())?
+            .into_owned();
+        attributes.push((key, value));
+    }
+    Ok(Element {
+        name: e.local_name().into_inner().to_string(),
+        attributes,
+    })
 }

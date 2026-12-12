@@ -3,13 +3,14 @@
 use docgen_ooxml::{Limits, Package};
 use serde::{Deserialize, Serialize};
 
+use crate::comments;
 use crate::ir::{Node, build_part};
-use crate::normalize::{Delimiters, normalize_package};
+use crate::normalize::{Delimiters, normalize_package, template_parts};
 use crate::render::render_part;
 use crate::syntax::{BUILTIN_FORMATTERS, parse_part};
 use crate::{CoreError, Diagnostic, ENGINE_VERSION};
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct Options {
     pub delimiters: Delimiters,
     pub limits: Limits,
@@ -17,6 +18,21 @@ pub struct Options {
     pub formatters: Vec<String>,
     /// Missing data or a wrong type fails rendering (E011) instead of a warning.
     pub strict: bool,
+    /// Remove comments (internal review notes) from the output (default). When
+    /// false, a template with comments gets W104.
+    pub strip_comments: bool,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            delimiters: Delimiters::default(),
+            limits: Limits::default(),
+            formatters: Vec::new(),
+            strict: false,
+            strip_comments: true,
+        }
+    }
 }
 
 /// A rendered document.
@@ -93,6 +109,12 @@ impl Engine {
                 Err(errors) => diagnostics.extend(errors),
             }
         }
+        if !self.options.strip_comments {
+            diagnostics.extend(comments::comment_parts(&package)?.into_iter().take(1).map(|part| {
+                let message = "the template has comments; they stay in every document generated (use the strip_comments option to remove them)".to_string();
+                crate::render::data_diagnostic(&part, "W104", message)
+            }));
+        }
         let (errors, warnings): (Vec<Diagnostic>, Vec<Diagnostic>) =
             diagnostics.into_iter().partition(Diagnostic::is_error);
         if !errors.is_empty() {
@@ -132,6 +154,10 @@ impl Engine {
             return Err(CoreError::Template(
                 errors.into_iter().chain(warnings).collect(),
             ));
+        }
+        if self.options.strip_comments {
+            let story_parts = template_parts(&package)?;
+            comments::strip(&mut package, &story_parts)?;
         }
         Ok(Rendered {
             docx: package.write()?,
