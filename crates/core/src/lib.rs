@@ -1,0 +1,15 @@
+//! docgen core: compiles Office templates and renders them with JSON data.
+//!
+//! This crate must stay free of file and network I/O so it compiles to `wasm32`.
+//! Compilation and rendering land in later sprints (see `docs/12-development-plan.md`).
+
+mod diagnostic;
+mod error;
+pub mod normalize;
+
+pub use diagnostic::{Diagnostic, Location, TableCell};
+pub use docgen_ooxml as ooxml;
+pub use error::CoreError;
+
+/// Version of the engine, part of the template cache key.
+pub const ENGINE_VERSION: &str = env!("CARGO_PKG_VERSION");
