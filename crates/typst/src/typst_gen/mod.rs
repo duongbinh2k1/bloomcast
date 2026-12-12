@@ -14,7 +14,7 @@ mod table;
 
 use crate::model::{
     Align, Block, Document, FieldKind, Inline, Label, LabelSuffix, LineSpacing, PageSetup,
-    Paragraph, RunProps, TabKind, VerticalAlign,
+    Paragraph, RunProps, SectionStart, TabKind, VerticalAlign,
 };
 use decoration::Frame;
 use page::{anchor_code, image_call};
@@ -43,11 +43,44 @@ pub fn generate(document: &Document, fonts: &FontSet) -> Generated {
         approximations: BTreeSet::new(),
         cell_width: None,
         page: document.sections[0].page,
+        page_columns: 1,
+        in_columns: false,
     };
     generator.preamble();
     for (index, section) in document.sections.iter().enumerate() {
-        generator.section(index, section, document.sections[..index].last());
+        let columns = section.columns;
+        if columns.count > 1 {
+            if columns.separator {
+                generator.approximations.insert("column-separators");
+            }
+            // Word balances the columns before a continuous break.
+            let next = document.sections.get(index + 1);
+            if next.is_some_and(|n| n.start == SectionStart::Continuous) {
+                generator.approximations.insert("column-balance");
+            }
+        }
+        let wrap = generator.section(index, section, document.sections[..index].last());
+        if wrap {
+            let _ = writeln!(
+                generator.out,
+                "#columns({}, gutter: {})[",
+                columns.count,
+                pt(columns.gap)
+            );
+            generator.in_columns = true;
+        }
         generator.blocks(&section.blocks, true);
+        if wrap {
+            generator.out.push_str("]\n");
+            generator.in_columns = false;
+        }
+    }
+    if !document.endnotes.is_empty() {
+        // Word's endnote separator: a 2" rule on a line of its own.
+        generator
+            .out
+            .push_str("#v(6pt)\n#line(length: 144pt, stroke: 0.5pt)\n#v(6pt)\n");
+        generator.blocks(&document.endnotes, true);
     }
     Generated {
         source: generator.out,
@@ -64,6 +97,10 @@ struct Generator<'a> {
     /// Text width of the table cell being written, in points.
     cell_width: Option<f64>,
     page: PageSetup,
+    /// Columns set on the page (`set page(columns:)`).
+    page_columns: usize,
+    /// Inside a `columns` block (a continuous section with its own columns).
+    in_columns: bool,
 }
 
 /// A length in points, short and exact enough for layout.
@@ -151,6 +188,23 @@ impl Generator<'_> {
                     gap_painted = false;
                     self.spacing(pending_after);
                     self.table(table);
+                    pending_after = 0.0;
+                }
+                Block::ColumnBreak => {
+                    gap_painted = false;
+                    if top_level {
+                        // Without columns Typst moves to the next page, as Word does.
+                        self.out.push_str("#colbreak()\n");
+                    } else {
+                        self.approximations.insert("column-break-in-cell");
+                    }
+                    pending_after = 0.0;
+                }
+                Block::PageBreak if self.in_columns => {
+                    // Typst allows no page break inside a `columns` block.
+                    gap_painted = false;
+                    self.approximations.insert("page-break-in-columns");
+                    self.out.push_str("#colbreak()\n");
                     pending_after = 0.0;
                 }
                 Block::PageBreak => {
@@ -338,7 +392,7 @@ impl Generator<'_> {
                     first = false;
                     self.inlines(paragraph);
                 }
-                Block::Table(_) | Block::PageBreak => {
+                Block::Table(_) | Block::PageBreak | Block::ColumnBreak => {
                     self.approximations.insert("footnote-content");
                 }
             }

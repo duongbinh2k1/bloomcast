@@ -7,6 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 pub struct Document {
     /// Word sections in order; never empty.
     pub sections: Vec<Section>,
+    /// Endnote paragraphs, in reference order, printed after the last section.
+    pub endnotes: Vec<Block>,
     /// Images by the virtual path the Typst source refers to.
     pub files: BTreeMap<String, Vec<u8>>,
     /// Features outside the subset that were seen (and dropped or approximated).
@@ -23,7 +25,29 @@ pub struct Section {
     pub footers: HeaderFooters,
     /// How the section begins (`w:type`); the first one starts the document.
     pub start: SectionStart,
+    /// `w:cols`: newspaper columns of equal width.
+    pub columns: Columns,
     pub blocks: Vec<Block>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Columns {
+    pub count: usize,
+    /// Space between columns in points.
+    pub gap: f64,
+    /// `w:sep`: a line between columns.
+    pub separator: bool,
+}
+
+impl Default for Columns {
+    /// One column; Word's default gap is 0.5".
+    fn default() -> Self {
+        Self {
+            count: 1,
+            gap: 36.0,
+            separator: false,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -109,6 +133,8 @@ pub enum Block {
     Paragraph(Paragraph),
     Table(Table),
     PageBreak,
+    /// `w:br w:type="column"`.
+    ColumnBreak,
 }
 
 #[derive(Debug, Clone, PartialEq)]

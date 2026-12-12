@@ -10,10 +10,10 @@ use unicode_normalization::UnicodeNormalization;
 use crate::Error;
 use crate::drawing::{self, Drawing};
 use crate::model::{
-    Block, Document, FieldKind, HeaderFooters, Inline, PageSetup, Paragraph, ParagraphProps,
-    RunProps, Section, SectionStart,
+    Block, Columns, Document, FieldKind, HeaderFooters, Inline, PageSetup, Paragraph,
+    ParagraphProps, RunProps, Section, SectionStart,
 };
-use crate::numbering::{NumberRef, Numbering};
+use crate::numbering::{self, NumberRef, Numbering};
 use crate::styles::{StyleSheet, ThemeFonts, paragraph_props, toggle, twips};
 use crate::xml::{self, Element};
 
@@ -36,24 +36,54 @@ pub fn read(docx: &[u8]) -> Result<Document, Error> {
     let sheet = StyleSheet::read(styles.as_ref(), ThemeFonts::read(theme.as_ref()));
     let numbering = parse_part(&package, &format!("{folder}/numbering.xml"))?;
     let numbering = Numbering::read(numbering.as_ref(), &sheet);
-    let notes = parse_part(&package, &format!("{folder}/footnotes.xml"))?
-        .map(|root| {
-            root.elements()
-                .filter(|e| e.name == "footnote")
-                .filter_map(|e| Some((e.attr("id")?.to_string(), e.clone())))
-                .collect()
-        })
-        .unwrap_or_default();
-    let even_and_odd = parse_part(&package, &format!("{folder}/settings.xml"))?
+    let notes = |part: &str, name: &str| -> Result<HashMap<String, Element>, Error> {
+        Ok(parse_part(&package, &format!("{folder}/{part}"))?
+            .map(|root| {
+                root.elements()
+                    .filter(|e| e.name == name)
+                    .filter_map(|e| Some((e.attr("id")?.to_string(), e.clone())))
+                    .collect()
+            })
+            .unwrap_or_default())
+    };
+    let settings = parse_part(&package, &format!("{folder}/settings.xml"))?;
+    let even_and_odd = settings
+        .as_ref()
         .and_then(|settings| settings.child("evenAndOddHeaders").map(toggle))
         .unwrap_or(false);
+    let endnote_pr = settings.as_ref().and_then(|s| s.child("endnotePr"));
     let mut reader = Reader::new(&sheet, numbering, &package, &main);
-    reader.footnotes = notes;
+    reader.footnotes = notes("footnotes.xml", "footnote")?;
+    reader.endnotes.notes = notes("endnotes.xml", "endnote")?;
+    reader.endnotes.format = endnote_pr
+        .and_then(|p| p.child_val("numFmt"))
+        .map(str::to_string);
+    reader.endnotes.next = endnote_pr
+        .and_then(|p| p.child_val("numStart"))
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(1);
     let mut document = reader.document(&document)?;
     for section in &mut document.sections {
         section.page.even_and_odd = even_and_odd;
     }
     Ok(document)
+}
+
+/// Word allows at most 45 columns; more would only be a hostile file.
+const MAX_COLUMNS: usize = 45;
+
+/// Endnotes: Word collects them at the end of the document.
+#[derive(Debug, Default)]
+struct Endnotes {
+    /// `endnotes.xml` by `w:id`.
+    notes: HashMap<String, Element>,
+    /// `w:endnotePr/w:numFmt` (Word's default: lower-case roman).
+    format: Option<String>,
+    next: i64,
+    /// The number of the note being read, for its `w:endnoteRef` mark.
+    mark: Option<String>,
+    /// The notes read so far, in reference order.
+    blocks: Vec<Block>,
 }
 
 /// A field being read: `w:fldChar` begin … separate … end.
@@ -110,6 +140,7 @@ struct Reader<'a> {
     footnotes: HashMap<String, Element>,
     /// Inside a footnote: a reference there is ignored (Word allows none).
     in_footnote: bool,
+    endnotes: Endnotes,
     /// The `w:sectPr` of the body paragraph just read: its section ends.
     section_end: Option<Element>,
     unsupported: BTreeSet<&'static str>,
@@ -128,6 +159,7 @@ impl<'a> Reader<'a> {
             footnotes: HashMap::new(),
             in_footnote: false,
             section_end: None,
+            endnotes: Endnotes::default(),
             unsupported: BTreeSet::new(),
         }
     }
@@ -155,7 +187,7 @@ impl<'a> Reader<'a> {
         // No final `w:sectPr`: the last section takes Word's defaults.
         let last = (blocks, last.unwrap_or_default());
         for (blocks, sect) in ended.into_iter().chain([last]) {
-            let (page, references) = self.section(&sect);
+            let (page, columns, references) = self.section(&sect);
             let (mut headers, mut footers) = (HeaderFooters::default(), HeaderFooters::default());
             for (is_header, kind, id) in references {
                 let Some(story) = self.story(&body_relationships, &id)? else {
@@ -188,11 +220,13 @@ impl<'a> Reader<'a> {
                 headers,
                 footers,
                 start,
+                columns,
                 blocks,
             });
         }
         Ok(Document {
             sections,
+            endnotes: std::mem::take(&mut self.endnotes.blocks),
             files: self.files,
             unsupported: self.unsupported,
         })
@@ -220,7 +254,7 @@ impl<'a> Reader<'a> {
     }
 
     /// Page setup and the header/footer references: (header?, type, r:id).
-    fn section(&mut self, sect: &Element) -> (PageSetup, Vec<(bool, String, String)>) {
+    fn section(&mut self, sect: &Element) -> (PageSetup, Columns, Vec<(bool, String, String)>) {
         let mut page = PageSetup::default();
         if let Some(size) = sect.child("pgSz")
             && let (Some(w), Some(h)) = (
@@ -245,6 +279,7 @@ impl<'a> Reader<'a> {
             .child("pgNumType")
             .and_then(|n| n.attr("start"))
             .and_then(|v| v.parse().ok());
+        let mut columns = Columns::default();
         let mut references = Vec::new();
         for child in sect.elements() {
             match child.name.as_str() {
@@ -257,13 +292,35 @@ impl<'a> Reader<'a> {
                         ));
                     }
                 }
-                "cols" if child.attr("num").and_then(|n| n.parse::<u32>().ok()) > Some(1) => {
-                    self.unsupported.insert("columns");
-                }
+                "cols" => columns = self.columns(child),
                 _ => {}
             }
         }
-        (page, references)
+        (page, columns, references)
+    }
+
+    /// `w:cols`; columns of unequal widths are outside the subset.
+    fn columns(&mut self, cols: &Element) -> Columns {
+        let defaults = Columns::default();
+        let count = cols
+            .attr("num")
+            .and_then(|n| n.parse::<usize>().ok())
+            .unwrap_or(1)
+            .clamp(1, MAX_COLUMNS);
+        if count > 1
+            && cols
+                .attr("equalWidth")
+                .is_some_and(|v| v == "0" || v == "false")
+        {
+            self.unsupported.insert("unequal-columns");
+        }
+        Columns {
+            count,
+            gap: cols.attr("space").and_then(twips).unwrap_or(defaults.gap),
+            separator: cols
+                .attr("sep")
+                .is_some_and(|v| v == "1" || v == "true" || v == "on"),
+        }
     }
 
     fn block(&mut self, element: &Element, out: &mut Vec<Block>) {
@@ -419,7 +476,7 @@ impl<'a> Reader<'a> {
                 "t" => push_text(current, &child.text(), &props),
                 "tab" | "ptab" => current.inlines.push(Inline::Tab),
                 "br" | "cr" => match child.attr("type") {
-                    Some("page") => {
+                    Some(kind @ ("page" | "column")) => {
                         let rest = Paragraph {
                             props: ParagraphProps {
                                 space_before: Some(0.0),
@@ -435,10 +492,11 @@ impl<'a> Reader<'a> {
                         if !done.inlines.is_empty() {
                             out.push(Block::Paragraph(done));
                         }
-                        out.push(Block::PageBreak);
-                    }
-                    Some("column") => {
-                        self.unsupported.insert("columns");
+                        out.push(if kind == "page" {
+                            Block::PageBreak
+                        } else {
+                            Block::ColumnBreak
+                        });
                     }
                     _ => current.inlines.push(Inline::LineBreak),
                 },
@@ -471,8 +529,11 @@ impl<'a> Reader<'a> {
                         current.inlines.push(note);
                     }
                 }
-                "endnoteReference" => {
-                    self.unsupported.insert("endnotes");
+                "endnoteReference" => self.endnote(child, &props, current),
+                "endnoteRef" => {
+                    if let Some(mark) = self.endnotes.mark.clone() {
+                        push_text(current, &mark, &props);
+                    }
                 }
                 "fldChar" => match child.attr("fldCharType") {
                     Some("begin") => self.fields.push(OpenField::default()),
@@ -537,6 +598,40 @@ impl<'a> Reader<'a> {
         }
         self.in_footnote = false;
         Some(Inline::Footnote(blocks))
+    }
+}
+
+impl Reader<'_> {
+    /// The number of a `w:endnoteReference`, in its run's formatting; the
+    /// note itself is read now and kept for the end of the document.
+    fn endnote(&mut self, reference: &Element, props: &RunProps, current: &mut Paragraph) {
+        let custom = reference
+            .attr("customMarkFollows")
+            .is_some_and(|v| v == "1" || v == "true");
+        let note = reference
+            .attr("id")
+            .and_then(|id| self.endnotes.notes.get(id))
+            .cloned();
+        let (false, false, Some(note)) = (self.in_footnote, custom, note) else {
+            self.unsupported.insert("endnotes");
+            return;
+        };
+        let number = numbering::note_number(
+            self.endnotes.format.as_deref(),
+            "lowerRoman",
+            self.endnotes.next,
+        );
+        self.endnotes.next += 1;
+        push_text(current, &number, props);
+        self.in_footnote = true;
+        self.endnotes.mark = Some(number);
+        let mut blocks = Vec::new();
+        for child in note.elements() {
+            self.block(child, &mut blocks);
+        }
+        self.endnotes.mark = None;
+        self.in_footnote = false;
+        self.endnotes.blocks.append(&mut blocks);
     }
 }
 

@@ -403,3 +403,93 @@ fn sections_change_the_page_and_inherit_headers() {
     assert!(rendered.source.contains("#counter(page).update(5)"));
     assert_eq!(rendered.source.matches("#set page(width:").count(), 2);
 }
+
+#[test]
+fn endnotes_are_numbered_and_printed_at_the_end() {
+    let reference = |id: u32| {
+        format!(
+            r#"<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:endnoteReference w:id="{id}"/></w:r>"#
+        )
+    };
+    let body = format!(
+        r#"<w:p><w:r><w:t>First claim</w:t></w:r>{}</w:p><w:p><w:r><w:t>Second claim</w:t></w:r>{}</w:p>"#,
+        reference(2),
+        reference(3)
+    );
+    let mut package =
+        docgen_ooxml::Package::read(&docx_with_body(&body), &Default::default()).unwrap();
+    let note = |id: u32, text: &str| {
+        format!(
+            r#"<w:endnote w:id="{id}"><w:p><w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:endnoteRef/></w:r><w:r><w:t xml:space="preserve"> {text}</w:t></w:r></w:p></w:endnote>"#
+        )
+    };
+    package
+        .set_part(
+            "word/endnotes.xml",
+            format!(
+                r#"<w:endnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:endnote w:type="separator" w:id="-1"><w:p/></w:endnote>{}{}</w:endnotes>"#,
+                note(2, "Source one."),
+                note(3, "Source two.")
+            )
+            .into_bytes(),
+        )
+        .unwrap();
+    let docx = package.write().unwrap();
+
+    let model = read_model(&docx).unwrap();
+    assert!(model.unsupported.is_empty(), "{:?}", model.unsupported);
+    assert_eq!(model.endnotes.len(), 2);
+    let rendered = convert(&docx, &fonts(), Options::default()).unwrap();
+    let source = &rendered.source;
+    // Word's default endnote numbers: i, ii; each note repeats its number.
+    assert_eq!(source.matches(r#"#"i""#).count(), 2, "{source}");
+    assert_eq!(source.matches(r#"#"ii""#).count(), 2, "{source}");
+    let rule = source.find("#line(length: 144pt").unwrap();
+    assert!(source.find("Second claim").unwrap() < rule);
+    assert!(rule < source.find("Source one.").unwrap());
+}
+
+#[test]
+fn columns_follow_their_section() {
+    let page = r#"<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="567" w:footer="567"/>"#;
+    let body = format!(
+        r#"<w:p><w:r><w:t>Title</w:t></w:r></w:p>
+<w:p><w:pPr><w:sectPr>{page}</w:sectPr></w:pPr></w:p>
+<w:p><w:r><w:t>Left</w:t></w:r><w:r><w:br w:type="column"/></w:r><w:r><w:t>Right</w:t></w:r></w:p>
+<w:p><w:pPr><w:sectPr><w:type w:val="continuous"/><w:cols w:num="2" w:space="567"/>{page}</w:sectPr></w:pPr></w:p>
+<w:p><w:r><w:t>Three</w:t></w:r></w:p>
+<w:sectPr><w:cols w:num="3" w:space="360"/>{page}</w:sectPr>"#
+    );
+    let docx = docx_with_body(&body);
+    let model = read_model(&docx).unwrap();
+    assert!(model.unsupported.is_empty(), "{:?}", model.unsupported);
+    let counts: Vec<usize> = model.sections.iter().map(|s| s.columns.count).collect();
+    assert_eq!(counts, [1, 2, 3]);
+    assert!(model.sections[1].blocks.contains(&Block::ColumnBreak));
+
+    let rendered = convert(&docx, &fonts(), BEST_EFFORT).unwrap();
+    let source = &rendered.source;
+    // The continuous two-column section stays on the title's page.
+    assert!(source.contains("#columns(2, gutter: 28.35pt)["), "{source}");
+    assert!(source.contains("#colbreak()"), "{source}");
+    // The last one starts a page with three columns.
+    assert!(source.contains("columns: 3)"), "{source}");
+    assert!(source.contains("#set columns(gutter: 18pt)"), "{source}");
+    assert_eq!(rendered.pages, 2);
+    assert!(
+        rendered.approximations.is_empty(),
+        "{:?}",
+        rendered.approximations
+    );
+
+    // Columns of unequal widths are outside the subset.
+    let unequal = docx_with_body(&format!(
+        r#"<w:p/><w:sectPr><w:cols w:num="2" w:equalWidth="0"><w:col w:w="3000"/><w:col w:w="6000"/></w:cols>{page}</w:sectPr>"#
+    ));
+    assert!(
+        read_model(&unequal)
+            .unwrap()
+            .unsupported
+            .contains("unequal-columns")
+    );
+}

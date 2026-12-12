@@ -80,6 +80,11 @@ impl Format {
     }
 }
 
+/// A note number in a `w:numFmt` format (`default` when none is given).
+pub fn note_number(format: Option<&str>, default: &str, value: i64) -> String {
+    Format::read(Some(format.unwrap_or(default))).render(value)
+}
+
 #[derive(Debug, Clone)]
 struct Level {
     start: i64,

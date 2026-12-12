@@ -10,19 +10,31 @@ use crate::model::{
 };
 
 impl Generator<'_> {
-    /// Starts section `index`: its page setup, header and footer, and page
-    /// numbering. Typst begins a new page on every `set page`, so a
+    /// Starts section `index`: its page setup, columns, header and footer,
+    /// and page numbering. Typst begins a new page on every `set page`, so a
     /// continuous section break that changes nothing on the page writes
     /// nothing, and one that does starts a new page (`continuous-sections`).
-    pub(super) fn section(&mut self, index: usize, section: &Section, previous: Option<&Section>) {
+    /// Returns whether the section's blocks go in a `columns` block: a
+    /// continuous section with columns of its own on a one-column page.
+    pub(super) fn section(
+        &mut self,
+        index: usize,
+        section: &Section,
+        previous: Option<&Section>,
+    ) -> bool {
+        let columns = section.columns.count;
         if let Some(previous) = previous {
             let same_page = previous.page == section.page
                 && previous.headers == section.headers
                 && previous.footers == section.footers;
             match section.start {
-                SectionStart::Continuous if same_page => {
+                SectionStart::Continuous if same_page && columns == self.page_columns => {
                     self.restart_numbering(&section.page);
-                    return;
+                    return false;
+                }
+                SectionStart::Continuous if same_page && self.page_columns == 1 => {
+                    self.restart_numbering(&section.page);
+                    return true;
                 }
                 SectionStart::Continuous => {
                     self.approximations.insert("continuous-sections");
@@ -38,7 +50,7 @@ impl Generator<'_> {
         self.page = page;
         let _ = writeln!(
             self.out,
-            "#set page(width: {}, height: {}, margin: (top: {}, right: {}, bottom: {}, left: {}))",
+            "#set page(width: {}, height: {}, margin: (top: {}, right: {}, bottom: {}, left: {}), columns: {columns})",
             pt(page.width),
             pt(page.height),
             pt(page.margin_top),
@@ -46,9 +58,18 @@ impl Generator<'_> {
             pt(page.margin_bottom),
             pt(page.margin_left),
         );
+        if columns > 1 {
+            let _ = writeln!(
+                self.out,
+                "#set columns(gutter: {})",
+                pt(section.columns.gap)
+            );
+        }
+        self.page_columns = columns;
         let _ = writeln!(self.out, "#metadata(none) <{}>", section_label(index));
         self.headers_and_footers(index, section);
         self.restart_numbering(&page);
+        false
     }
 
     fn restart_numbering(&mut self, page: &PageSetup) {
