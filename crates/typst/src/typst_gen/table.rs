@@ -112,20 +112,20 @@ fn inset(m: Margins) -> String {
 }
 
 /// Word moves a word wider than its line to a line of its own and breaks
-/// it there between any two letters, at the line's edge; Typst would let it
-/// overflow. A word too wide for the cell gets a forced break before it
-/// (U+2028, a mandatory break, in place of the space); it then breaks after
-/// a slash or hyphen inside it, and only the pieces still too wide get a
-/// zero-width space between their letters (not before combining marks).
-pub(super) fn breakable_words(text: &str, too_wide: impl Fn(&str) -> bool) -> String {
-    if !text.split_whitespace().any(&too_wide) {
+/// it at the line's edge (after a slash or hyphen when one fits, else
+/// between letters); Typst would let it overflow. The breaks are computed
+/// here from the font's advances (`fits` says whether a piece fits on one
+/// line) and written as mandatory breaks (U+2028), which leave no
+/// character in the PDF's text, unlike zero-width spaces.
+pub(super) fn breakable_words(text: &str, fits: impl Fn(&str) -> bool) -> String {
+    if text.split_whitespace().all(&fits) {
         return text.to_string();
     }
-    let mut out = String::with_capacity(text.len() * 2);
+    let mut out = String::with_capacity(text.len() + 8);
     let mut word = String::new();
     let mut space = String::new();
     let flush = |word: &mut String, space: &mut String, out: &mut String| {
-        let wide = !word.is_empty() && too_wide(word);
+        let wide = !word.is_empty() && !fits(word);
         if wide && !out.is_empty() && !space.is_empty() {
             out.push(LINE_SEPARATOR);
         } else {
@@ -133,21 +133,7 @@ pub(super) fn breakable_words(text: &str, too_wide: impl Fn(&str) -> bool) -> St
         }
         space.clear();
         if wide {
-            for (index, piece) in word.split_inclusive(['/', '-']).enumerate() {
-                if index > 0 {
-                    out.push('\u{200B}');
-                }
-                if too_wide(piece) {
-                    for (i, c) in piece.chars().enumerate() {
-                        if i > 0 && !is_combining(c) {
-                            out.push('\u{200B}');
-                        }
-                        out.push(c);
-                    }
-                } else {
-                    out.push_str(piece);
-                }
-            }
+            out.push_str(&word_lines(word, &fits).join(&LINE_SEPARATOR.to_string()));
         } else {
             out.push_str(word);
         }
@@ -165,6 +151,50 @@ pub(super) fn breakable_words(text: &str, too_wide: impl Fn(&str) -> bool) -> St
     }
     flush(&mut word, &mut space, &mut out);
     out
+}
+
+/// A too-wide word cut into lines, each as full as fits; the last one
+/// stays open for the text after it.
+fn word_lines(word: &str, fits: &impl Fn(&str) -> bool) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut line = String::new();
+    for piece in word.split_inclusive(['/', '-']) {
+        if fits(&format!("{line}{piece}")) {
+            line.push_str(piece);
+            continue;
+        }
+        if !line.is_empty() {
+            lines.push(std::mem::take(&mut line));
+        }
+        if fits(piece) {
+            line.push_str(piece);
+            continue;
+        }
+        for cluster in clusters(piece) {
+            if line.is_empty() || fits(&format!("{line}{cluster}")) {
+                line.push_str(cluster);
+            } else {
+                lines.push(std::mem::replace(&mut line, cluster.to_string()));
+            }
+        }
+    }
+    lines.push(line);
+    lines
+}
+
+/// Letters with the combining marks that follow them.
+fn clusters(text: &str) -> impl Iterator<Item = &str> {
+    let mut rest = text;
+    std::iter::from_fn(move || {
+        let mut chars = rest.char_indices();
+        chars.next()?;
+        let end = chars
+            .find(|(_, c)| !is_combining(*c))
+            .map_or(rest.len(), |(i, _)| i);
+        let (cluster, tail) = rest.split_at(end);
+        rest = tail;
+        Some(cluster)
+    })
 }
 
 /// A mandatory line break inside a Typst string.
@@ -212,31 +242,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_words_wider_than_the_cell_become_breakable() {
-        let wide = |w: &str| w.chars().count() > 5;
-        assert_eq!(breakable_words("short words", wide), "short words");
+    fn words_wider_than_the_cell_get_their_own_lines() {
+        let fits = |w: &str| w.chars().filter(|c| !is_combining(*c)).count() <= 5;
+        assert_eq!(breakable_words("short words", fits), "short words");
+        // Own line, then as many letters as fit per line.
         assert_eq!(
-            breakable_words("a longwords b", wide),
-            "a\u{2028}l\u{200B}o\u{200B}n\u{200B}g\u{200B}w\u{200B}o\u{200B}r\u{200B}d\u{200B}s b"
+            breakable_words("a longwords b", fits),
+            "a\u{2028}longw\u{2028}ords b"
         );
+        // Combining marks stay with their letter.
         assert_eq!(
-            breakable_words("e\u{301}e\u{301}e\u{301}", |_| true),
-            "e\u{301}\u{200B}e\u{301}\u{200B}e\u{301}"
+            breakable_words("e\u{301}e\u{301}e\u{301}e\u{301}e\u{301}e\u{301}", fits),
+            "e\u{301}e\u{301}e\u{301}e\u{301}e\u{301}\u{2028}e\u{301}"
         );
-        let wide = |w: &str| w.chars().count() > 2;
-        // A leading space stays (nothing before it on the line); each wide
-        // word after another starts its own line.
-        assert_eq!(breakable_words(" abc", wide), " a\u{200B}b\u{200B}c");
-        assert_eq!(
-            breakable_words("abc  abc ok", wide),
-            "a\u{200B}b\u{200B}c\u{2028}a\u{200B}b\u{200B}c ok"
-        );
+        // A leading space stays (nothing before it on the line).
+        assert_eq!(breakable_words(" abcdefg", fits), " abcde\u{2028}fg");
         // Slashes and hyphens first; only pieces still too wide by letter.
-        let wide = |w: &str| w.chars().count() > 3;
-        assert_eq!(breakable_words("ab/cd-e", wide), "ab/\u{200B}cd-\u{200B}e");
-        assert_eq!(
-            breakable_words("abcd/e", wide),
-            "a\u{200B}b\u{200B}c\u{200B}d\u{200B}/\u{200B}e"
-        );
+        assert_eq!(breakable_words("ab/cde-f", fits), "ab/\u{2028}cde-f");
+        assert_eq!(breakable_words("abcdefgh/i", fits), "abcde\u{2028}fgh/i");
     }
 }

@@ -389,7 +389,7 @@ impl Generator<'_> {
                 breakable_words(&text, |word| {
                     self.fonts
                         .advance(&family, bold, word)
-                        .is_some_and(|em| em * size > width)
+                        .is_none_or(|em| em * size <= width)
                 })
             }
             _ => text,
