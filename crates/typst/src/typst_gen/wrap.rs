@@ -19,11 +19,13 @@ use crate::model::{
 /// Typst function laying out a wrapped picture and its paragraphs, written
 /// once in the preamble. `side` is the picture's side, `reserve` the width
 /// it keeps (picture and gap), `bottom` the picture's bottom below the
-/// anchor paragraph's top. Each paragraph is a dictionary with its whole
+/// anchor paragraph's top; `auto` for either measures the picture. Each paragraph is a dictionary with its whole
 /// markup (`full`), its words, `head`/`tail` builders for a split, its line
 /// height (`lh`) and the gap above it (`gap`).
 pub(super) const HELPERS: &str = "\
 #let docgen-wrap(side, reserve, picture, bottom, paras) = layout(size => {
+  let reserve = if reserve == auto { measure(picture).width } else { reserve }
+  let bottom = if bottom == auto { measure(picture).height } else { bottom }
   let narrow = size.width - reserve
   let fits(items, lh) = measure(block(width: narrow, items.join())).height - lh < bottom
   let beside = ()
@@ -60,6 +62,15 @@ pub(super) const HELPERS: &str = "\
   below.join()
 })
 ";
+
+/// Something text runs beside: its side, the width it keeps and its
+/// bottom (`None`: measured), and its markup.
+pub(super) struct Beside {
+    pub side: &'static str,
+    pub reserve: Option<f64>,
+    pub picture: String,
+    pub bottom: Option<f64>,
+}
 
 /// Most paragraphs that may run beside one picture.
 const MAX_BESIDE: usize = 40;
@@ -129,21 +140,43 @@ impl Generator<'_> {
             );
             ("right", column - start, picture)
         };
+        let beside = Beside {
+            side,
+            reserve: Some(reserve),
+            picture,
+            bottom: Some(bottom),
+        };
+        self.wrap_region(&beside, blocks, index, Some(&first))
+    }
+
+    /// Writes `docgen-wrap` for `beside` and the paragraphs from
+    /// `blocks[start]` on that may run beside it (`first` in place of the
+    /// first one). Returns how many blocks it took and the space after the
+    /// last.
+    pub(super) fn wrap_region(
+        &mut self,
+        beside: &Beside,
+        blocks: &[Block],
+        start: usize,
+        first: Option<&Paragraph>,
+    ) -> (usize, f64) {
+        let length = |value: Option<f64>| value.map_or("auto".to_string(), |v| pt(v.max(0.0)));
         let _ = writeln!(
             self.out,
-            "#docgen-wrap(\"{side}\", {}, {picture}, {}, (",
-            pt(reserve.max(0.0)),
-            pt(bottom)
+            "#docgen-wrap(\"{}\", {}, {}, {}, (",
+            beside.side,
+            length(beside.reserve),
+            beside.picture,
+            length(beside.bottom)
         );
         let mut count = 0;
         let mut after: f64 = 0.0;
         while count < MAX_BESIDE {
-            let paragraph = match blocks.get(index + count) {
-                Some(Block::Paragraph(p)) if count == 0 => p,
-                Some(Block::Paragraph(p)) if beside_candidate(p) => p,
+            let paragraph = match (blocks.get(start + count), first) {
+                (Some(Block::Paragraph(_)), Some(first)) if count == 0 => first,
+                (Some(Block::Paragraph(p)), _) if beside_candidate(p) => p,
                 _ => break,
             };
-            let paragraph = if count == 0 { &first } else { paragraph };
             let gap = after.max(paragraph.props.space_before.unwrap_or(0.0));
             self.wrap_item(paragraph, gap);
             after = paragraph.props.space_after.unwrap_or(0.0);
@@ -221,7 +254,7 @@ impl Generator<'_> {
     }
 
     /// What `f` writes, kept apart from the output.
-    fn capture(&mut self, f: impl FnOnce(&mut Self)) -> String {
+    pub(super) fn capture(&mut self, f: impl FnOnce(&mut Self)) -> String {
         let saved = std::mem::take(&mut self.out);
         f(self);
         std::mem::replace(&mut self.out, saved)

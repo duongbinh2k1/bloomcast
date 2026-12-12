@@ -6,8 +6,9 @@
 use std::collections::HashMap;
 
 use crate::model::{
-    Align, BorderLine, CellBorders, LineSpacing, LineStyle, MarginSides, ParagraphBorders,
-    ParagraphProps, RunProps, TabKind, TabLeader, TabStop, TableBorders, VerticalAlign,
+    Align, BorderLine, CellBorders, FrameProps, LineSpacing, LineStyle, MarginSides,
+    ParagraphBorders, ParagraphProps, RunProps, TabKind, TabLeader, TabStop, TableBorders,
+    VerticalAlign,
 };
 use crate::numbering::NumberRef;
 use crate::xml::Element;
@@ -367,6 +368,7 @@ pub fn paragraph_props(ppr: &Element) -> ParagraphProps {
                 }));
             }
             "shd" => props.shading = Some(shading(child)),
+            "framePr" => props.frame = Some(Box::new(frame_props(child))),
             _ => {}
         }
     }
@@ -504,6 +506,28 @@ fn highlight_color(name: &str) -> Option<String> {
         _ => return None,
     };
     Some(rgb.to_string())
+}
+
+/// `w:framePr`, attributes as written (positions in points).
+fn frame_props(frame: &Element) -> FrameProps {
+    let length = |key: &str| frame.attr(key).and_then(twips);
+    let text = |key: &str| frame.attr(key).map(str::to_string);
+    FrameProps {
+        width: length("w"),
+        height: length("h"),
+        height_rule: text("hRule"),
+        x: length("x"),
+        x_align: text("xAlign"),
+        y: length("y"),
+        y_align: text("yAlign"),
+        h_anchor: text("hAnchor"),
+        v_anchor: text("vAnchor"),
+        wrap: text("wrap"),
+        h_space: length("hSpace"),
+        v_space: length("vSpace"),
+        drop_cap: text("dropCap"),
+        lines: frame.attr("lines").and_then(|v| v.parse().ok()),
+    }
 }
 
 #[cfg(test)]

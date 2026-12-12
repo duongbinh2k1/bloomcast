@@ -17,6 +17,7 @@ use crate::numbering::{self, NumberRef, Numbering};
 use crate::styles::{StyleSheet, ThemeFonts, paragraph_props, toggle, twips};
 use crate::xml::{self, Element};
 
+mod frames;
 mod media;
 mod table;
 
@@ -228,12 +229,12 @@ impl<'a> Reader<'a> {
                 footers,
                 start,
                 columns,
-                blocks,
+                blocks: frames::group(blocks),
             });
         }
         Ok(Document {
             sections,
-            endnotes: std::mem::take(&mut self.endnotes.blocks),
+            endnotes: frames::group(std::mem::take(&mut self.endnotes.blocks)),
             files: self.files,
             unsupported: self.unsupported,
         })
@@ -257,7 +258,7 @@ impl<'a> Reader<'a> {
             self.block(child, &mut story);
         }
         self.relationships = body_relationships.clone();
-        Ok(Some(story))
+        Ok(Some(frames::group(story)))
     }
 
     /// Page setup and the header/footer references: (header?, type, r:id).
@@ -377,13 +378,8 @@ impl<'a> Reader<'a> {
         } else {
             list.overlay(&style_paragraph).overlay(&direct)
         };
-        if let Some(ppr) = ppr {
-            if let Some(sect) = ppr.child("sectPr") {
-                self.section_end = Some(sect.clone());
-            }
-            if ppr.child("framePr").is_some() {
-                self.unsupported.insert("frames");
-            }
+        if let Some(sect) = ppr.and_then(|ppr| ppr.child("sectPr")) {
+            self.section_end = Some(sect.clone());
         }
         let mark = ppr
             .and_then(|ppr| ppr.child("rPr"))

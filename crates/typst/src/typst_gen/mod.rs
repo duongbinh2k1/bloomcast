@@ -9,6 +9,7 @@ use std::fmt::Write;
 use crate::fonts::FontSet;
 
 mod decoration;
+mod frames;
 mod page;
 mod table;
 mod tabs;
@@ -216,6 +217,26 @@ impl Generator<'_> {
                     }
                     self.paragraph(paragraph, frame);
                     pending_after = if gap_painted { 0.0 } else { after };
+                }
+                Block::Frame(frame) => {
+                    gap_painted = false;
+                    let mut taken = frames::Taken::default();
+                    let code = self.capture(|g| {
+                        taken = g.frame(frame, &blocks[index + 1..], top_level);
+                    });
+                    if taken.in_flow {
+                        self.spacing(pending_after);
+                        pending_after = 0.0;
+                    } else if taken.beside > 0 {
+                        // The paragraphs beside it keep their gap above.
+                        if let Some(Block::Paragraph(next)) = blocks.get(index + 1) {
+                            let before = next.props.space_before.unwrap_or(0.0);
+                            self.spacing(pending_after.max(before));
+                        }
+                        skip_to = index + 1 + taken.beside;
+                        pending_after = taken.after;
+                    }
+                    self.out.push_str(&code);
                 }
                 Block::Table(table) => {
                     gap_painted = false;
@@ -438,7 +459,7 @@ impl Generator<'_> {
                     first = false;
                     self.inlines(paragraph);
                 }
-                Block::Table(_) | Block::PageBreak | Block::ColumnBreak => {
+                Block::Table(_) | Block::PageBreak | Block::ColumnBreak | Block::Frame(_) => {
                     self.approximations.insert("footnote-content");
                 }
             }

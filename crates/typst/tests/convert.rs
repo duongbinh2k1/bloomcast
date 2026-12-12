@@ -606,3 +606,58 @@ fn text_wraps_beside_a_floating_picture() {
     ));
     assert_eq!(rendered.pages, 1);
 }
+
+#[test]
+fn frames_are_grouped_and_placed() {
+    let frame = |attrs: &str, text: &str| {
+        format!(r#"<w:p><w:pPr><w:framePr {attrs}/></w:pPr><w:r><w:t>{text}</w:t></w:r></w:p>"#)
+    };
+    let side =
+        r#"w:w="2400" w:wrap="around" w:vAnchor="text" w:hAnchor="margin" w:x="0" w:hSpace="180""#;
+    let body = [
+        r#"<w:p><w:pPr><w:framePr w:dropCap="drop" w:lines="2" w:wrap="around" w:vAnchor="text" w:hAnchor="text"/></w:pPr><w:r><w:rPr><w:sz w:val="72"/></w:rPr><w:t>D</w:t></w:r></w:p>"#.to_string(),
+        "<w:p><w:r><w:t>rop cap text.</w:t></w:r></w:p>".to_string(),
+        frame(side, "Frame one."),
+        frame(side, "Frame two."),
+        "<w:p><w:r><w:t>Beside.</w:t></w:r></w:p>".to_string(),
+        frame(r#"w:w="2000" w:wrap="none" w:vAnchor="page" w:hAnchor="page" w:x="8000" w:y="400""#, "Over."),
+        frame(r#"w:wrap="auto""#, "Plain."),
+        frame(r#"w:w="2000" w:wrap="around" w:vAnchor="page" w:y="400""#, "Page frame."),
+    ]
+    .concat();
+    let docx = docx_with_body(&body);
+    let model = read_model(&docx).unwrap();
+    let frames: Vec<usize> = model.sections[0]
+        .blocks
+        .iter()
+        .filter_map(|b| match b {
+            Block::Frame(f) => Some(f.blocks.len()),
+            _ => None,
+        })
+        .collect();
+    // Drop cap, two paragraphs in one frame, the overlay, the page frame;
+    // the frame that states only its wrapping is a plain paragraph.
+    assert_eq!(frames, [1, 2, 1, 1]);
+
+    let rendered = convert(&docx, &fonts(), BEST_EFFORT).unwrap();
+    let source = &rendered.source;
+    // The drop cap and the side frame each start a wrap.
+    assert_eq!(source.matches("#docgen-wrap(").count(), 2, "{source}");
+    assert!(source.contains("#docgen-wrap(\"left\", auto,"), "{source}");
+    assert!(source.contains("#docgen-wrap(\"left\", 129pt,"), "{source}");
+    assert!(
+        source.contains("height: 0pt, sticky: true)[#context place("),
+        "{source}"
+    );
+    // A frame placed from the page that text should run beside is not
+    // laid out: strict mode refuses the document.
+    assert!(rendered.unsupported.contains("frames"));
+    let strict = Options {
+        mode: Mode::Strict,
+        ..BEST_EFFORT
+    };
+    assert!(matches!(
+        convert(&docx, &fonts(), strict),
+        Err(Error::Unsupported(_))
+    ));
+}

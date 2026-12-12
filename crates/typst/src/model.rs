@@ -138,6 +138,65 @@ pub enum Block {
     PageBreak,
     /// `w:br w:type="column"`.
     ColumnBreak,
+    /// Paragraphs in a frame (`w:framePr`), placed apart from the text.
+    Frame(Box<TextFrame>),
+}
+
+/// Consecutive paragraphs sharing one `w:framePr`. A frame anchored to the
+/// text is placed from the paragraph after it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TextFrame {
+    pub horizontal: Position,
+    pub vertical: Position,
+    /// `w:w`; `None` sizes the frame to its text.
+    pub width: Option<f64>,
+    /// `w:h` and whether it is exact (`w:hRule="exact"`) or a minimum.
+    pub height: Option<(f64, bool)>,
+    pub wrap: FrameWrap,
+    /// Gap kept between the frame and text beside it (`w:hSpace`), and
+    /// above and below it (`w:vSpace`), in points.
+    pub space_x: f64,
+    pub space_y: f64,
+    pub drop_cap: Option<DropCap>,
+    pub blocks: Vec<Block>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FrameWrap {
+    /// Text runs beside the frame (`around`, `auto`, `tight`, `through`).
+    Around,
+    /// Text goes on below the frame (`notBeside`).
+    NotBeside,
+    /// Text runs under the frame (`none`).
+    None,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DropCap {
+    /// In the text, beside the first `lines` lines of the next paragraph.
+    Drop { lines: u32 },
+    /// In the left margin.
+    Margin,
+}
+
+/// `w:framePr` as written; a style's and a paragraph's merge attribute by
+/// attribute.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct FrameProps {
+    pub width: Option<f64>,
+    pub height: Option<f64>,
+    pub height_rule: Option<String>,
+    pub x: Option<f64>,
+    pub x_align: Option<String>,
+    pub y: Option<f64>,
+    pub y_align: Option<String>,
+    pub h_anchor: Option<String>,
+    pub v_anchor: Option<String>,
+    pub wrap: Option<String>,
+    pub h_space: Option<f64>,
+    pub v_space: Option<f64>,
+    pub drop_cap: Option<String>,
+    pub lines: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -334,6 +393,8 @@ pub struct ParagraphProps {
     pub borders: Option<Box<ParagraphBorders>>,
     /// `RRGGBB` paragraph shading (`w:shd`).
     pub shading: Option<String>,
+    /// `w:framePr`.
+    pub frame: Option<Box<FrameProps>>,
 }
 
 /// A paragraph's `w:pBdr`.
@@ -486,8 +547,13 @@ impl ParagraphProps {
                 shading
             ]
         );
+        let frame = match (&self.frame, &over.frame) {
+            (Some(base), Some(over)) => Some(Box::new(base.overlay(over))),
+            (base, over) => over.clone().or_else(|| base.clone()),
+        };
         Self {
             tabs: merge_tabs(self.tabs.as_deref(), over.tabs.as_deref()),
+            frame,
             ..merged
         }
     }
@@ -643,4 +709,41 @@ pub enum CellAlign {
     Top,
     Center,
     Bottom,
+}
+
+impl FrameProps {
+    pub fn overlay(&self, over: &Self) -> Self {
+        overlay!(
+            self,
+            over,
+            [
+                width,
+                height,
+                height_rule,
+                x,
+                x_align,
+                y,
+                y_align,
+                h_anchor,
+                v_anchor,
+                wrap,
+                h_space,
+                v_space,
+                drop_cap,
+                lines
+            ]
+        )
+    }
+
+    /// Whether the frame places anything: Word flows a paragraph whose
+    /// frame states only its wrapping (or a drop cap of `none`) as a plain
+    /// one.
+    pub fn places(&self) -> bool {
+        let rest = Self {
+            wrap: None,
+            drop_cap: self.drop_cap.clone().filter(|d| d != "none"),
+            ..self.clone()
+        };
+        rest != Self::default()
+    }
 }

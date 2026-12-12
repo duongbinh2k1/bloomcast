@@ -5,8 +5,8 @@ use std::fmt::Write;
 
 use super::{Generator, pt, string};
 use crate::model::{
-    Anchor, Block, Floating, HeaderFooters, Image, PageSetup, Placement, PositionFrom, Section,
-    SectionStart,
+    Anchor, Block, Floating, HeaderFooters, Image, PageSetup, Placement, Position, PositionFrom,
+    Section, SectionStart,
 };
 
 impl Generator<'_> {
@@ -181,6 +181,24 @@ pub(super) fn anchor_code(anchor: &Anchor, page: &PageSetup) -> String {
             )
         }
     };
+    place_code(
+        anchor.horizontal,
+        anchor.vertical,
+        (width, height),
+        &image,
+        page,
+    )
+}
+
+/// `body` of the given size placed from the top-left of the enclosing
+/// block (text-relative axes) or, through `here()`, from the page or margin.
+pub(super) fn place_code(
+    horizontal: Position,
+    vertical: Position,
+    (width, height): (f64, f64),
+    body: &str,
+    page: &PageSetup,
+) -> String {
     let text_width = page.width - page.margin_left - page.margin_right;
     let text_height = page.height - page.margin_top - page.margin_bottom;
     // Absolute (page) coordinate of an axis, or `None` when it is relative
@@ -204,15 +222,15 @@ pub(super) fn anchor_code(anchor: &Anchor, page: &PageSetup) -> String {
         })
     };
     let x = absolute(
-        anchor.horizontal.from,
-        anchor.horizontal.place,
+        horizontal.from,
+        horizontal.place,
         page.margin_left,
         text_width,
         width,
     );
     let y = absolute(
-        anchor.vertical.from,
-        anchor.vertical.place,
+        vertical.from,
+        vertical.place,
         page.margin_top,
         text_height,
         height,
@@ -221,18 +239,18 @@ pub(super) fn anchor_code(anchor: &Anchor, page: &PageSetup) -> String {
         Placement::Offset(offset) => pt(offset),
         _ => "0pt".to_string(),
     };
-    let align = match anchor.horizontal.place {
+    let align = match horizontal.place {
         _ if x.is_some() => "left",
         Placement::Center => "center",
         Placement::End => "right",
         Placement::Start | Placement::Offset(_) => "left",
     };
     let dx = x.map_or_else(
-        || relative(anchor.horizontal.place),
+        || relative(horizontal.place),
         |x| format!("{} - here().position().x", pt(x)),
     );
     let dy = y.map_or_else(
-        || relative(anchor.vertical.place),
+        || relative(vertical.place),
         |y| format!("{} - here().position().y", pt(y)),
     );
     let prefix = if x.is_some() || y.is_some() {
@@ -240,5 +258,5 @@ pub(super) fn anchor_code(anchor: &Anchor, page: &PageSetup) -> String {
     } else {
         "#"
     };
-    format!("{prefix}place(top + {align}, dx: {dx}, dy: {dy}, {image})")
+    format!("{prefix}place(top + {align}, dx: {dx}, dy: {dy}, {body})")
 }
