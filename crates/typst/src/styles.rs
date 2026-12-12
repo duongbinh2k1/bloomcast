@@ -6,8 +6,8 @@
 use std::collections::HashMap;
 
 use crate::model::{
-    Align, CellBorders, LineSpacing, ParagraphProps, RunProps, TabKind, TabStop, TableBorders,
-    VerticalAlign,
+    Align, BorderLine, CellBorders, LineSpacing, LineStyle, ParagraphBorders, ParagraphProps,
+    RunProps, TabKind, TabStop, TableBorders, VerticalAlign,
 };
 use crate::numbering::NumberRef;
 use crate::xml::Element;
@@ -320,10 +320,69 @@ pub fn paragraph_props(ppr: &Element) -> ParagraphProps {
                 stops.sort_by(|a, b| a.position.total_cmp(&b.position));
                 props.tabs = Some(stops);
             }
+            "pBdr" => {
+                let get = |names: &[&str]| {
+                    names
+                        .iter()
+                        .find_map(|n| child.child(n))
+                        .and_then(border_line)
+                };
+                props.borders = Some(Box::new(ParagraphBorders {
+                    top: get(&["top"]),
+                    left: get(&["left", "start"]),
+                    bottom: get(&["bottom"]),
+                    right: get(&["right", "end"]),
+                    between: get(&["between"]),
+                }));
+            }
+            "shd" => props.shading = Some(shading(child)),
             _ => {}
         }
     }
     props
+}
+
+/// A `w:pBdr` side, `None` when it draws nothing.
+fn border_line(border: &Element) -> Option<BorderLine> {
+    if !visible(border) {
+        return None;
+    }
+    let style = match border.attr("val") {
+        Some("dotted") => LineStyle::Dotted,
+        Some("dashed" | "dashSmallGap" | "dotDash" | "dotDotDash") => LineStyle::Dashed,
+        Some("double") => LineStyle::Double,
+        _ => LineStyle::Solid,
+    };
+    let eighths = border
+        .attr("sz")
+        .and_then(|v| v.parse::<f64>().ok())
+        .unwrap_or(4.0);
+    Some(BorderLine {
+        // Word draws `sz` between 2 (¼pt) and 96 (12pt).
+        width: eighths.clamp(2.0, 96.0) / 8.0,
+        color: border.attr("color").and_then(hex_color),
+        space: border
+            .attr("space")
+            .and_then(|v| v.parse::<f64>().ok())
+            .unwrap_or(0.0),
+        style,
+    })
+}
+
+/// `w:shd` as a fill: `RRGGBB`, or an empty string when it clears one.
+fn shading(shd: &Element) -> String {
+    let solid = shd.attr("val") == Some("solid");
+    let fill = if solid {
+        // Solid shading paints the pattern colour (automatic: black).
+        Some(
+            shd.attr("color")
+                .and_then(hex_color)
+                .unwrap_or_else(|| "000000".to_string()),
+        )
+    } else {
+        shd.attr("fill").and_then(hex_color)
+    };
+    fill.unwrap_or_default()
 }
 
 /// Whether one border element (`w:top`, `w:insideH`…) draws a line.

@@ -8,6 +8,7 @@ use std::fmt::Write;
 
 use crate::fonts::FontSet;
 
+mod decoration;
 mod page;
 mod table;
 
@@ -15,6 +16,7 @@ use crate::model::{
     Align, Block, Document, FieldKind, Inline, Label, LabelSuffix, LineSpacing, PageSetup,
     Paragraph, RunProps, TabKind, VerticalAlign,
 };
+use decoration::Frame;
 use page::{anchor_code, image_call};
 use table::breakable_words;
 
@@ -112,13 +114,17 @@ impl Generator<'_> {
 
     fn blocks(&mut self, blocks: &[Block], top_level: bool) {
         let mut pending_after = 0.0;
+        // The gap above was painted inside the previous paragraph.
+        let mut gap_painted = false;
         for (index, block) in blocks.iter().enumerate() {
             match block {
                 Block::Paragraph(paragraph) => {
                     // Word keeps the larger of the gap above and below a
                     // paragraph boundary, it does not add them.
                     let before = paragraph.props.space_before.unwrap_or(0.0);
-                    if index == 0 && !top_level {
+                    if gap_painted {
+                        // Already inside the previous paragraph's frame.
+                    } else if index == 0 && !top_level {
                         // Word keeps a cell's first `w:before`; Typst drops
                         // weak space at the top of a container.
                         if before > 0.0 {
@@ -127,15 +133,33 @@ impl Generator<'_> {
                     } else {
                         self.spacing(f64::max(pending_after, before));
                     }
-                    self.paragraph(paragraph);
-                    pending_after = paragraph.props.space_after.unwrap_or(0.0);
+                    let previous = index.checked_sub(1).and_then(|i| blocks.get(i));
+                    let next = blocks.get(index + 1);
+                    let next = match next {
+                        Some(Block::Paragraph(next)) => Some(next),
+                        _ => None,
+                    };
+                    let mut frame = Frame {
+                        joins_previous: matches!(previous, Some(Block::Paragraph(p)) if decoration::joined(p, paragraph)),
+                        joins_next: next.is_some_and(|n| decoration::joined(paragraph, n)),
+                        gap_below: 0.0,
+                    };
+                    let after = paragraph.props.space_after.unwrap_or(0.0);
+                    gap_painted = frame.joins_next && decoration::paints_gap(&paragraph.props);
+                    if let (true, Some(next)) = (gap_painted, next) {
+                        frame.gap_below = after.max(next.props.space_before.unwrap_or(0.0));
+                    }
+                    self.paragraph(paragraph, frame);
+                    pending_after = if gap_painted { 0.0 } else { after };
                 }
                 Block::Table(table) => {
+                    gap_painted = false;
                     self.spacing(pending_after);
                     self.table(table);
                     pending_after = 0.0;
                 }
                 Block::PageBreak => {
+                    gap_painted = false;
                     if top_level {
                         self.out.push_str("#pagebreak()\n");
                     } else {
@@ -195,7 +219,7 @@ impl Generator<'_> {
         }
     }
 
-    fn paragraph(&mut self, paragraph: &Paragraph) {
+    fn paragraph(&mut self, paragraph: &Paragraph, frame: Frame) {
         let props = &paragraph.props;
         let left = props.indent_left.unwrap_or(0.0);
         let right = props.indent_right.unwrap_or(0.0);
@@ -213,13 +237,23 @@ impl Generator<'_> {
             .iter()
             .map(|a| anchor_code(a, &self.page))
             .collect();
+        let mut double = false;
+        let decoration = decoration::block_args(props, frame, &mut double);
+        if double {
+            self.approximations.insert("double-borders");
+        }
         let _ = write!(
             self.out,
-            "#block(width: 100%, sticky: {})[{}#pad(left: {}, right: {})[#set text(top-edge: {}, bottom-edge: -{}); #set par(leading: 0pt, justify: {}, first-line-indent: (amount: {}, all: true), hanging-indent: {}); #set align({}); #par[",
+            "#block(width: 100%, sticky: {})[{}#pad(left: {}, right: {})[{}#set text(top-edge: {}, bottom-edge: -{}); #set par(leading: 0pt, justify: {}, first-line-indent: (amount: {}, all: true), hanging-indent: {}); #set align({}); #par[",
             props.keep_next == Some(true),
             anchors,
             pt(pad_left),
             pt(right),
+            if decoration.is_empty() {
+                String::new()
+            } else {
+                format!("#block(width: 100%{decoration})[")
+            },
             pt(above),
             pt(below),
             align == Align::Justify,
@@ -246,7 +280,11 @@ impl Generator<'_> {
         self.inlines(paragraph);
         // An explicit `par`: since Typst 0.13 lone inline content in a block is
         // not a paragraph, so indents set on `par` would not apply.
-        self.out.push_str("]]]\n");
+        self.out.push_str(if decoration.is_empty() {
+            "]]]\n"
+        } else {
+            "]]]]\n"
+        });
     }
 
     /// A paragraph's runs, tabs, breaks and footnotes.

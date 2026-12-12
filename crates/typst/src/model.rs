@@ -70,6 +70,10 @@ impl Default for PageSetup {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "paragraphs are most blocks; boxing them would add an allocation each"
+)]
 pub enum Block {
     Paragraph(Paragraph),
     Table(Table),
@@ -236,6 +240,59 @@ pub struct ParagraphProps {
     pub keep_next: Option<bool>,
     /// Tab stop positions from the left indent, in points (clear stops removed).
     pub tabs: Option<Vec<TabStop>>,
+    /// `w:pBdr` (all sides `None` when it clears a style's borders).
+    pub borders: Option<Box<ParagraphBorders>>,
+    /// `RRGGBB` paragraph shading (`w:shd`).
+    pub shading: Option<String>,
+}
+
+/// A paragraph's `w:pBdr`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ParagraphBorders {
+    pub top: Option<BorderLine>,
+    pub left: Option<BorderLine>,
+    pub bottom: Option<BorderLine>,
+    pub right: Option<BorderLine>,
+    /// Drawn between paragraphs that share these borders.
+    pub between: Option<BorderLine>,
+}
+
+impl ParagraphBorders {
+    pub fn is_empty(&self) -> bool {
+        self == &Self::default()
+    }
+}
+
+/// One border line.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BorderLine {
+    /// Line width in points (`w:sz` is in eighths).
+    pub width: f64,
+    /// `RRGGBB`; `None` = automatic (black).
+    pub color: Option<String>,
+    /// Gap between the line and the text, in points.
+    pub space: f64,
+    pub style: LineStyle,
+}
+
+impl BorderLine {
+    /// Room the line takes across its own direction: a double rule is two
+    /// lines of the width with a gap of the width between them.
+    pub fn thickness(&self) -> f64 {
+        if self.style == LineStyle::Double {
+            self.width * 3.0
+        } else {
+            self.width
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LineStyle {
+    Solid,
+    Dotted,
+    Dashed,
+    Double,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -298,7 +355,9 @@ impl ParagraphProps {
                 line,
                 page_break_before,
                 keep_next,
-                tabs
+                tabs,
+                borders,
+                shading
             ]
         )
     }

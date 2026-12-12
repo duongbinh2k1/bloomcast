@@ -108,3 +108,4 @@ bytes ─► phát hiện OLE2 (file mã hóa) → lỗi UnsupportedEncryption
 4. `v` weak ở đầu một khối bị bỏ: `w:before` của đoạn đầu tiên trong ô bảng phải ghi thành khoảng cố định.
 5. PDF/A cần ngày tạo tài liệu: truyền thời điểm tạo vào, World vẫn không có đồng hồ.
 6. Đoạn trong chú thích cuối trang ghi dưới dạng run: một block trong `footnote[...]` đẩy số chú thích xuống dòng riêng.
+7. Viền và nền đoạn văn thuộc về một khối bên trong phần đệm thụt lề: `outset` của Typst mở rộng vùng được vẽ (phần lấn 1,44pt của Word, `w:space` của viền hai bên) mà không dịch chữ, còn inset trên/dưới giữ `space + width/2` vì Typst đặt nét viền ở giữa mép khối. Các đoạn cùng viền tạo thành một khung; khoảng trống giữa chúng phải nằm trong khối phía trên chứ không phải spacing, nếu không nền sẽ bị đứt.

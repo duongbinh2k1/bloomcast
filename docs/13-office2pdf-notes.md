@@ -108,3 +108,4 @@ Worth learning: **warnings are separate from errors** (render still produces a P
 4. Weak `v` at the top of a container is dropped: a table cell's first `w:before` must be emitted as strong space.
 5. PDF/A needs a document date: pass the creation time in, the World still has no clock.
 6. Footnote paragraphs go in as runs: a block inside `footnote[...]` pushes the note number onto its own line.
+7. Paragraph borders and shading belong to an inner block inside the indent padding: Typst's `outset` widens what the block paints (Word's 1.44pt overhang, side lines' `w:space`) without moving the text, and top/bottom insets reserve `space + width/2` because Typst centres a stroke on the block edge. Paragraphs sharing borders form one frame; paint the gap between them inside the earlier block rather than as spacing, or the shading breaks.

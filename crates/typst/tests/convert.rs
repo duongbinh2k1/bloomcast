@@ -295,3 +295,47 @@ fn cell_borders_override_the_table_per_side() {
         "{source}"
     );
 }
+
+#[test]
+fn paragraph_borders_and_shading_share_one_frame() {
+    let border = |side: &str, color: &str| {
+        format!(r#"<w:{side} w:val="single" w:sz="8" w:space="4" w:color="{color}"/>"#)
+    };
+    let ppr = format!(
+        r#"<w:pPr><w:pBdr>{}{}{}{}{}</w:pBdr><w:shd w:val="clear" w:color="auto" w:fill="D9D9D9"/><w:spacing w:after="120"/></w:pPr>"#,
+        border("top", "000000"),
+        border("left", "000000"),
+        border("bottom", "000000"),
+        border("right", "000000"),
+        border("between", "C00000"),
+    );
+    let body = format!(
+        r#"<w:p>{ppr}<w:r><w:t>First</w:t></w:r></w:p><w:p>{ppr}<w:r><w:t>Second</w:t></w:r></w:p><w:p><w:pPr><w:pBdr><w:bottom w:val="double" w:sz="4" w:space="1" w:color="auto"/></w:pBdr></w:pPr><w:r><w:t>Heading</w:t></w:r></w:p>"#
+    );
+    let docx = docx_with_body(&body);
+    let model = read_model(&docx).unwrap();
+    assert!(model.unsupported.is_empty(), "{:?}", model.unsupported);
+    let source = typst_source(&docx, &fonts()).unwrap();
+    // The pair: one grey frame, the red line between them, the gap painted.
+    assert_eq!(
+        source.matches(r##"fill: rgb("#D9D9D9")"##).count(),
+        2,
+        "{source}"
+    );
+    assert_eq!(
+        source.matches(r##"top: (paint: rgb("#C00000")"##).count(),
+        1,
+        "{source}"
+    );
+    assert!(
+        source.contains("bottom: 6pt)"),
+        "gap inside the frame: {source}"
+    );
+    assert_eq!(source.matches("#v(6pt, weak: true)").count(), 1, "{source}");
+    let rendered = convert(&docx, &fonts(), BEST_EFFORT).unwrap();
+    assert!(
+        rendered.approximations.contains(&"double-borders"),
+        "{:?}",
+        rendered.approximations
+    );
+}
