@@ -8,9 +8,10 @@ mod diagnostic;
 mod error;
 pub mod ir;
 pub mod normalize;
+pub mod render;
 pub mod syntax;
 
-pub use compile::{CompiledPart, CompiledTemplate, Engine, Options};
+pub use compile::{CompiledPart, CompiledTemplate, Engine, Options, Rendered};
 pub use diagnostic::{CODES, Diagnostic, Location, TableCell};
 pub use docgen_ooxml as ooxml;
 pub use error::CoreError;

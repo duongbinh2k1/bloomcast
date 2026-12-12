@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::ir::{Node, build_part};
 use crate::normalize::{Delimiters, normalize_package};
+use crate::render::render_part;
 use crate::syntax::{BUILTIN_FORMATTERS, parse_part};
 use crate::{CoreError, Diagnostic, ENGINE_VERSION};
 
@@ -14,6 +15,16 @@ pub struct Options {
     pub limits: Limits,
     /// Formatter names registered by the host, on top of the built-in ones.
     pub formatters: Vec<String>,
+    /// Missing data or a wrong type fails rendering (E011) instead of a warning.
+    pub strict: bool,
+}
+
+/// A rendered document.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Rendered {
+    pub docx: Vec<u8>,
+    /// Data warnings (W101, W102).
+    pub diagnostics: Vec<Diagnostic>,
 }
 
 /// One template part (document, header, footer) compiled to IR.
@@ -93,6 +104,37 @@ impl Engine {
             engine_version: ENGINE_VERSION.to_string(),
             template: template.to_vec(),
             parts,
+            diagnostics: warnings,
+        })
+    }
+
+    /// Fills `data` into a compiled template. Parts without tags are copied byte
+    /// for byte. Fails with [`CoreError::Template`] on data errors (strict mode)
+    /// or unsupported features.
+    pub fn render(
+        &self,
+        compiled: &CompiledTemplate,
+        data: &serde_json::Value,
+    ) -> Result<Rendered, CoreError> {
+        let mut package = Package::read(&compiled.template, &self.options.limits)?;
+        let mut errors = Vec::new();
+        let mut warnings = Vec::new();
+        for part in &compiled.parts {
+            match render_part(&part.name, &part.nodes, data, self.options.strict) {
+                Ok((xml, part_warnings)) => {
+                    package.set_part(&part.name, xml)?;
+                    warnings.extend(part_warnings);
+                }
+                Err(part_errors) => errors.extend(part_errors),
+            }
+        }
+        if !errors.is_empty() {
+            return Err(CoreError::Template(
+                errors.into_iter().chain(warnings).collect(),
+            ));
+        }
+        Ok(Rendered {
+            docx: package.write()?,
             diagnostics: warnings,
         })
     }

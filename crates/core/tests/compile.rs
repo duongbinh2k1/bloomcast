@@ -106,3 +106,41 @@ fn unreadable_package_is_a_package_error() {
         .unwrap_err();
     assert_eq!(err.code(), "E006");
 }
+
+#[test]
+fn renders_end_to_end_and_keeps_other_parts() {
+    let template = docx(
+        "<w:p><w:r><w:t>Hello {{name}}</w:t></w:r></w:p>",
+        "<w:p><w:r><w:t>{{company}}</w:t></w:r></w:p>",
+    );
+    let engine = Engine::new(Options::default());
+    let compiled = engine.compile(&template).unwrap();
+    let data = serde_json::json!({"name": "An", "company": "ACME"});
+    let rendered = engine.render(&compiled, &data).unwrap();
+    assert!(rendered.diagnostics.is_empty());
+    let limits = docgen_core::ooxml::Limits::default();
+    let out = docgen_core::ooxml::Package::read(&rendered.docx, &limits).unwrap();
+    let source = docgen_core::ooxml::Package::read(&template, &limits).unwrap();
+    let document = String::from_utf8(out.part("word/document.xml").unwrap().to_vec()).unwrap();
+    assert!(document.contains(">Hello An</w:t>"), "{document}");
+    let header = String::from_utf8(out.part("word/header1.xml").unwrap().to_vec()).unwrap();
+    assert!(header.contains(">ACME</w:t>"), "{header}");
+    assert_eq!(
+        out.part("word/_rels/document.xml.rels"),
+        source.part("word/_rels/document.xml.rels")
+    );
+}
+
+#[test]
+fn strict_mode_fails_on_missing_data() {
+    let template = docx("<w:p><w:r><w:t>{{name}}</w:t></w:r></w:p>", "");
+    let engine = Engine::new(Options {
+        strict: true,
+        ..Options::default()
+    });
+    let compiled = engine.compile(&template).unwrap();
+    let err = engine
+        .render(&compiled, &serde_json::json!({}))
+        .unwrap_err();
+    assert_eq!(err.code(), "E011");
+}

@@ -17,7 +17,7 @@ pub struct TableCell {
 pub struct Location {
     /// Part name, e.g. `word/document.xml`.
     pub part: String,
-    /// 1-based paragraph number within the part, in document order.
+    /// 1-based paragraph number within the part, in document order (0: unknown).
     pub paragraph: usize,
     /// Innermost table cell containing the paragraph, if any.
     pub table: Option<TableCell>,
@@ -27,7 +27,12 @@ pub struct Location {
 
 impl fmt::Display for Location {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}, paragraph {}", self.part, self.paragraph)?;
+        write!(f, "{}", self.part)?;
+        if self.paragraph == 0 {
+            // Data problems found while rendering have no template position.
+            return Ok(());
+        }
+        write!(f, ", paragraph {}", self.paragraph)?;
         if let Some(cell) = self.table {
             write!(
                 f,
@@ -61,8 +66,8 @@ impl fmt::Display for Diagnostic {
 
 /// Every diagnostic code docgen emits (`docs/04-template-syntax.md` §9).
 pub const CODES: &[&str] = &[
-    "E001", "E002", "E003", "E004", "E005", "E006", "E007", "E008", "E009", "E010", "E999", "W101",
-    "W103", "W104", "W201",
+    "E001", "E002", "E003", "E004", "E005", "E006", "E007", "E008", "E009", "E010", "E011", "E999",
+    "W101", "W102", "W103", "W104", "W201",
 ];
 
 /// Deserialized form of [`Diagnostic`]: the code is matched against [`CODES`].

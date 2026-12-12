@@ -22,7 +22,10 @@
 - Paths: `.` for fields, `[n]` for array indexes.
 - Values are converted to strings; **the formatting of the run containing the tag is preserved**.
 - A `\n` in the data → soft line break (`<w:br/>`) within the same paragraph.
-- Missing field: `lenient` mode (default) → empty string + warning; `strict` mode → error.
+- Missing field: `lenient` mode (default) → empty string + warning W101; `strict` mode → error E011. No warning when the tag gives a fallback (`?? "…"`, `| default:"…"`) or in conditions (`{{#if x}}` with `x` missing is just false).
+- Numbers print as in the JSON (`1500`, `1.5`), booleans as `true`/`false`, `null` as nothing. Printing a list or an object gives W102 (E011 in strict mode) and prints nothing.
+- The text is NFC-normalized; tabs become `<w:tab/>`; characters XML does not allow are dropped.
+- A list of plain values needs an alias to print its items: `{{#each tags as |t|}}{{t}}{{/each}}`.
 
 ## 3. Loops
 ```
@@ -65,7 +68,9 @@ Details:
 ```
 Supported expressions: `==`, `!=`, `>`, `>=`, `<`, `<=`, `and`, `or`, `not`, `??`, parentheses `()`, string/number literals, `true`/`false`/`null`.
 Precedence, lowest first: `or`, `and`, `not`, comparison (not chained: `a == b == c` is an error), `??`. A block may hold one `{{else}}`, after any `{{else if}}`.
-Truthy: anything other than `null`, `false`, `0`, `""`, an empty array.
+Truthy: anything other than `null`, `false`, `0`, `""`, an empty array (a missing field is falsy).
+Comparisons: numbers by value (`3 == 3.0`), strings by code point order; values of different types are never equal (`3 == "3"` is false) and never ordered. A missing field compares as `null`.
+Looping over `null` or a missing field renders the `{{else}}` branch; over anything else that is not a list → W102 (E011 in strict mode), rendered as empty.
 Show/hide scope follows the same rules as loops (inline / paragraph / row / table).
 
 ## 5. Formatters (pipe)
@@ -125,8 +130,10 @@ Example: `E002 Tag {{#each items}} is not closed — document.xml, table 1, row 
 | E008 | Malformed or unsafe package: corrupt zip, unsafe/duplicate part name, XML with a DOCTYPE, missing required part |
 | E009 | Tag contains a non-text element (tab, line break, image, field) between its delimiters |
 | E010 | Invalid engine option (e.g. empty or identical delimiters) |
-| E999 | Internal error (a docgen bug) |
+| E011 | Data error in `strict` mode: a field is missing (W101) or has the wrong type (W102) |
+| E999 | Internal error (a docgen bug), or a feature not implemented yet |
 | W101 | Field missing from data (lenient) |
+| W102 | Value has the wrong type: printing a list/object, looping over a non-list (lenient) |
 | W103 | Tag spans runs with different formatting → output takes the first run's formatting; reports both `rPr` so the author can fix it |
 | W104 | Template contains comments → internal notes may leak into the output (remove with the `strip_comments` option) |
 | W201 | Uses a feature outside the safe subset → PDF goes through LibreOffice |

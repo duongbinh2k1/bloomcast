@@ -1,18 +1,100 @@
-//! `docgen` command-line interface. Real subcommands arrive with S5/S8
-//! (see `docs/12-development-plan.md`).
+//! `docgen` command-line interface.
 
+use std::path::PathBuf;
 use std::process::ExitCode;
 
+use clap::{Parser, Subcommand};
+use docgen_core::{CoreError, Diagnostic, Engine, Options};
+
+#[derive(Parser)]
+#[command(name = "docgen", version, about = "Fill JSON data into DOCX templates")]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Render a template with JSON data into a DOCX file.
+    Render {
+        /// Template (.docx).
+        #[arg(short, long)]
+        template: PathBuf,
+        /// Data (.json).
+        #[arg(short, long)]
+        data: PathBuf,
+        /// Output (.docx).
+        #[arg(short, long)]
+        out: PathBuf,
+        /// Fail on missing data instead of warning.
+        #[arg(long)]
+        strict: bool,
+    },
+    /// Compile a template and report errors and warnings.
+    Check {
+        /// Template (.docx).
+        template: PathBuf,
+    },
+}
+
 fn main() -> ExitCode {
-    let arg = std::env::args().nth(1);
-    match arg.as_deref() {
-        Some("--version" | "-V") => {
-            println!("docgen {}", docgen_core::ENGINE_VERSION);
-            ExitCode::SUCCESS
+    match run(Cli::parse().command) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(message) => {
+            eprintln!("{message}");
+            ExitCode::FAILURE
         }
-        _ => {
-            eprintln!("usage: docgen --version  (more commands coming in v0.1)");
-            ExitCode::from(2)
+    }
+}
+
+fn run(command: Command) -> Result<(), String> {
+    match command {
+        Command::Render {
+            template,
+            data,
+            out,
+            strict,
+        } => {
+            let engine = Engine::new(Options {
+                strict,
+                ..Options::default()
+            });
+            let bytes = read(&template)?;
+            let data: serde_json::Value = serde_json::from_slice(&read(&data)?)
+                .map_err(|e| format!("{}: invalid JSON: {e}", data.display()))?;
+            let compiled = engine.compile(&bytes).map_err(report)?;
+            print_all(&compiled.diagnostics);
+            let rendered = engine.render(&compiled, &data).map_err(report)?;
+            print_all(&rendered.diagnostics);
+            std::fs::write(&out, rendered.docx).map_err(|e| format!("{}: {e}", out.display()))
         }
+        Command::Check { template } => {
+            let compiled = Engine::default()
+                .compile(&read(&template)?)
+                .map_err(report)?;
+            print_all(&compiled.diagnostics);
+            Ok(())
+        }
+    }
+}
+
+fn read(path: &PathBuf) -> Result<Vec<u8>, String> {
+    std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+fn print_all(diagnostics: &[Diagnostic]) {
+    for diagnostic in diagnostics {
+        eprintln!("{diagnostic}");
+    }
+}
+
+fn report(error: CoreError) -> String {
+    match error {
+        CoreError::Template(diagnostics) => diagnostics
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join("\n"),
+        other => format!("{} {other}", other.code()),
     }
 }

@@ -8,7 +8,7 @@ use quick_xml::events::Event;
 use crate::CoreError;
 
 #[derive(Debug)]
-pub(super) struct Element {
+pub(crate) struct Element {
     pub name: String,
     pub start: usize,
     /// End of the start tag (= `end` for empty elements).
@@ -34,7 +34,7 @@ const NOT_CONTENT: &[&str] = &[
 ];
 
 #[derive(Debug, Default)]
-pub(super) struct Tree {
+pub(crate) struct Tree {
     /// In document order (by start).
     pub elements: Vec<Element>,
     pub children: Vec<Vec<usize>>,
@@ -44,7 +44,7 @@ pub(super) struct Tree {
     pub barriers: Vec<usize>,
 }
 
-pub(super) fn scan(part: &str, xml: &[u8]) -> Result<Tree, CoreError> {
+pub(crate) fn scan(part: &str, xml: &[u8]) -> Result<Tree, CoreError> {
     let mut reader = Reader::from_reader(xml);
     let mut tree = Tree::default();
     let mut stack: Vec<usize> = Vec::new();

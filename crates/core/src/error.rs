@@ -17,8 +17,8 @@ pub enum CoreError {
     #[error("invalid option: {0}")]
     InvalidOption(String),
 
-    /// The template has errors; warnings follow the errors.
-    #[error("template has {} error(s); first: {}", .0.iter().filter(|d| d.is_error()).count(), .0.first().map(ToString::to_string).unwrap_or_default())]
+    /// The template or the data has errors; warnings follow the errors.
+    #[error("{} error(s); first: {}", .0.iter().filter(|d| d.is_error()).count(), .0.first().map(ToString::to_string).unwrap_or_default())]
     Template(Vec<Diagnostic>),
 
     /// An unexpected failure inside docgen (a bug).

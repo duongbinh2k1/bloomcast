@@ -4,7 +4,7 @@
 
 mod assemble;
 mod scope;
-mod tree;
+pub(crate) mod tree;
 
 use std::fmt::Write as _;
 use std::ops::Range;

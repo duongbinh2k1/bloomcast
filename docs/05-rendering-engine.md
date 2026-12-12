@@ -36,7 +36,8 @@ A DOCX is a zip file containing XML parts:
    - Conditions: pick the branch.
    - Paragraphs/rows left with only control tags → dropped.
 3. **Images**: add the file to `word/media/`, add a new relationship (unique id), create a `<w:drawing>` with EMU sizes (1 cm = 360000 EMU); when replacing a sample image, keep `wp:extent`/`a:ext` unless specified.
-4. **Unique IDs**: when duplicating content containing `w14:paraId`, `wp:docPr id`, bookmarks…, regenerate IDs so Word does not report a corrupt file.
+4. **Unique IDs**: when duplicating content containing `w14:paraId`, `wp:docPr id`, bookmarks…, regenerate IDs so Word does not report a corrupt file. Done as a pass over each rendered part: the first occurrence keeps its value; later ones get a fresh `w14:paraId`/`w14:textId` (8 hex digits below `80000000`), `wp:docPr id` and bookmark `w:id` (max + 1, each `bookmarkEnd` follows the latest start with its old ID) and bookmark name (`name_2`, `name_3`…).
+   Then **structure repairs**: a table left with no row is removed; a `w:tc` or `w:txbxContent` with no paragraph, or ending with a table, gets an empty `<w:p/>`.
 5. Re-zip (keep `[Content_Types].xml` first, deflate compression).
 
 ## Known pitfalls

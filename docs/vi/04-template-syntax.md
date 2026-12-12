@@ -22,7 +22,10 @@
 - Đường dẫn: `.` cho field, `[n]` cho chỉ số mảng.
 - Giá trị được chuyển thành chuỗi; **giữ nguyên định dạng của run chứa tag**.
 - Ký tự `\n` trong dữ liệu → xuống dòng mềm (`<w:br/>`) trong cùng đoạn.
-- Thiếu field: chế độ `lenient` (mặc định) → chuỗi rỗng + cảnh báo; chế độ `strict` → lỗi.
+- Thiếu field: chế độ `lenient` (mặc định) → chuỗi rỗng + cảnh báo W101; chế độ `strict` → lỗi E011. Không cảnh báo khi tag có giá trị dự phòng (`?? "…"`, `| default:"…"`) hoặc trong điều kiện (`{{#if x}}` mà thiếu `x` thì đơn giản là sai).
+- Số in đúng như trong JSON (`1500`, `1.5`), boolean in `true`/`false`, `null` in ra rỗng. In một mảng hoặc object → W102 (E011 ở chế độ strict) và không in gì.
+- Văn bản được chuẩn hóa NFC; tab thành `<w:tab/>`; ký tự XML không cho phép bị bỏ.
+- Mảng giá trị đơn cần alias để in từng phần tử: `{{#each tags as |t|}}{{t}}{{/each}}`.
 
 ## 3. Vòng lặp
 ```
@@ -65,7 +68,9 @@ Chi tiết:
 ```
 Biểu thức hỗ trợ: `==`, `!=`, `>`, `>=`, `<`, `<=`, `and`, `or`, `not`, `??`, ngoặc `()`, literal chuỗi/số/`true`/`false`/`null`.
 Độ ưu tiên, từ thấp đến cao: `or`, `and`, `not`, so sánh (không nối chuỗi: `a == b == c` là lỗi), `??`. Một khối có tối đa một `{{else}}`, đặt sau mọi `{{else if}}`.
-Truthy: khác `null`, `false`, `0`, `""`, mảng rỗng.
+Truthy: khác `null`, `false`, `0`, `""`, mảng rỗng (field thiếu là falsy).
+So sánh: số theo giá trị (`3 == 3.0`), chuỗi theo thứ tự code point; giá trị khác kiểu không bao giờ bằng nhau (`3 == "3"` là sai) và không so lớn nhỏ được. Field thiếu được so như `null`.
+Lặp qua `null` hoặc field thiếu thì render nhánh `{{else}}`; qua thứ khác không phải mảng → W102 (E011 ở chế độ strict), render như rỗng.
 Phạm vi ẩn/hiện theo cùng quy tắc như vòng lặp (inline / đoạn / hàng / bảng).
 
 ## 5. Formatter (pipe)
@@ -125,8 +130,10 @@ Ví dụ: `E002 Tag {{#each items}} chưa được đóng — document.xml, bả
 | E008 | Gói hỏng hoặc không an toàn: zip hỏng, tên part không an toàn/trùng, XML có DOCTYPE, thiếu part bắt buộc |
 | E009 | Tag chứa phần tử không phải chữ (tab, xuống dòng, ảnh, field) giữa hai dấu mở/đóng |
 | E010 | Tùy chọn engine không hợp lệ (vd. delimiter rỗng hoặc mở/đóng giống nhau) |
-| E999 | Lỗi nội bộ (bug của docgen) |
+| E011 | Lỗi dữ liệu ở chế độ `strict`: thiếu field (W101) hoặc sai kiểu (W102) |
+| E999 | Lỗi nội bộ (bug của docgen), hoặc tính năng chưa cài đặt |
 | W101 | Field không có trong dữ liệu (lenient) |
+| W102 | Giá trị sai kiểu: in một mảng/object, lặp qua thứ không phải mảng (lenient) |
 | W103 | Tag trải qua nhiều run khác định dạng → output lấy định dạng của run đầu; báo hai `rPr` khác nhau để người soạn sửa |
 | W104 | Template có comment → có thể lộ ghi chú nội bộ trong output (xóa bằng tùy chọn `strip_comments`) |
 | W201 | Dùng tính năng ngoài safe subset → PDF sẽ đi LibreOffice |

@@ -36,7 +36,8 @@ DOCX là file zip chứa các part XML:
    - Điều kiện: chọn nhánh.
    - Đoạn/hàng chỉ còn tag điều khiển → bỏ.
 3. **Ảnh**: thêm file vào `word/media/`, thêm relationship mới (id duy nhất), tạo `<w:drawing>` với kích thước EMU (1 cm = 360000 EMU); khi thay ảnh mẫu thì giữ `wp:extent`/`a:ext` trừ khi chỉ định.
-4. **ID duy nhất**: khi nhân bản nội dung có `w14:paraId`, `wp:docPr id`, bookmark… phải sinh lại ID để tránh Word báo file lỗi.
+4. **ID duy nhất**: khi nhân bản nội dung có `w14:paraId`, `wp:docPr id`, bookmark… phải sinh lại ID để tránh Word báo file lỗi. Làm bằng một lượt quét trên từng part đã render: lần xuất hiện đầu giữ nguyên giá trị; các lần sau được cấp `w14:paraId`/`w14:textId` mới (8 chữ số hex, nhỏ hơn `80000000`), `wp:docPr id` và `w:id` của bookmark (max + 1, mỗi `bookmarkEnd` đi theo start gần nhất có cùng ID cũ) và tên bookmark (`name_2`, `name_3`…).
+   Sau đó **sửa cấu trúc**: bảng không còn hàng nào thì bị xóa; `w:tc` hoặc `w:txbxContent` không còn đoạn văn, hoặc kết thúc bằng một bảng, được thêm `<w:p/>` rỗng.
 5. Zip lại (giữ thứ tự `[Content_Types].xml` đầu tiên, nén deflate).
 
 ## Những bẫy đã biết
