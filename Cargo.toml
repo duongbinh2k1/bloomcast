@@ -1,0 +1,25 @@
+[workspace]
+resolver = "3"
+members = ["crates/ooxml", "crates/core", "crates/cli"]
+exclude = ["crates/ooxml/fuzz"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.89"
+license = "Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+docgen-ooxml = { path = "crates/ooxml" }
+docgen-core = { path = "crates/core" }
+proptest = { version = "1", default-features = false, features = ["std"] }
+quick-xml = "0.42"
+thiserror = "2"
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }

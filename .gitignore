@@ -1,0 +1,5 @@
+/target
+**/*.rs.bk
+.DS_Store
+# Real templates from users never go into the repo (see CLAUDE.md).
+/fixtures/_real/
