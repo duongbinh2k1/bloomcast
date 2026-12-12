@@ -515,7 +515,15 @@ fn tab_stops_align_text_with_leaders() {
         "{source}"
     );
     assert!(source.contains("let stops = ()"), "{source}");
-    assert_eq!(source.matches("docgen-tab(pen, w, stops, 36pt)").count(), 3);
+    // Each tab may move to the next line when its stop is past the end;
+    // the pen follows wrapped text up to the line end (page width less
+    // 90pt margins).
+    assert_eq!(source.matches("docgen-tab(pen, w, stops, 36pt)").count(), 6);
+    assert_eq!(source.matches("let end = 415.3pt").count(), 2, "{source}");
+    assert!(
+        source.contains("pen = docgen-pen(pen + a, s, left, end)"),
+        "{source}"
+    );
     assert!(
         rendered.approximations.is_empty(),
         "{:?}",

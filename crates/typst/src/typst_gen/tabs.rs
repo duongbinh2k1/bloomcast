@@ -4,6 +4,10 @@
 //! stop (left, centre or right) and filling the gap with the stop's leader.
 //! Past the last stop a tab goes to the next default stop. Stops count from
 //! the left margin, as Word's do; a hanging indent is a stop too.
+//!
+//! The pen follows the line: when a piece of text wraps, its end on the last
+//! line is found by measuring, and a tab whose stop lies past the line's end
+//! starts a new line, as in Word.
 
 use std::fmt::Write;
 
@@ -21,6 +25,19 @@ pub(super) const HELPERS: &str = "\
   let advance = if kind == \"center\" { pos - pen - width / 2 } else if kind == \"right\" { pos - pen - width } else { pos - pen }
   (calc.max(advance, 0pt), leader)
 }
+#let docgen-pen(pen, piece, left, end) = {
+  let width = measure(piece).width
+  if pen + width <= end + 0.01pt { return pen + width }
+  // Wrapped: the widest box that still fits after it on its last line.
+  let lines(room) = measure(block(width: end - left, par(justify: false, first-line-indent: 0pt, hanging-indent: 0pt)[#h(pen - left)#piece#box(width: room)])).height
+  let height = lines(0pt)
+  let (lo, hi) = (0pt, end - left)
+  for _ in range(12) {
+    let mid = (lo + hi) / 2
+    if lines(mid) > height { hi = mid } else { lo = mid }
+  }
+  end - lo
+}
 #let docgen-fill(advance, leader, style) = if leader == none { h(advance) } else { box(width: advance, repeat(style(leader))) }
 ";
 
@@ -37,10 +54,15 @@ impl Generator<'_> {
             left + first
         };
         let stops = self.stops(paragraph, left, first);
+        // The line's right end, from the left margin like the stops.
+        let width = self.cell_width.unwrap_or(self.column_width);
+        let end = width - props.indent_right.unwrap_or(0.0);
         let _ = writeln!(
             self.out,
-            "#context {{\nlet stops = {stops}\nlet out = []\nlet pen = {}",
-            pt(origin)
+            "#context {{\nlet stops = {stops}\nlet out = []\nlet pen = {}\nlet left = {}\nlet end = {}",
+            pt(origin),
+            pt(left),
+            pt(end)
         );
         let mut tab: Option<&RunProps> = None;
         let mut start = 0;
@@ -76,13 +98,14 @@ impl Generator<'_> {
             let (family, _) = self.fonts.resolve(props.font.as_deref());
             let _ = writeln!(
                 self.out,
-                "let (a, l) = docgen-tab(pen, w, stops, {})\nout += docgen-fill(a, l, text.with(font: {}, size: {})) + s\npen += a + w",
-                pt(self.page.default_tab),
+                "let t = docgen-tab(pen, w, stops, {interval})\nif pen + t.at(0) > end + 0.01pt and pen > left + 0.01pt {{ out += linebreak(); pen = left; t = docgen-tab(pen, w, stops, {interval}) }}\nlet (a, l) = t\nout += docgen-fill(a, l, text.with(font: {}, size: {})) + s\npen = docgen-pen(pen + a, s, left, end)",
                 string(&family),
                 pt(props.size_or_default()),
+                interval = pt(self.page.default_tab),
             );
         } else {
-            self.out.push_str("out += s\npen += w\n");
+            self.out
+                .push_str("out += s\npen = docgen-pen(pen, s, left, end)\n");
         }
     }
 
