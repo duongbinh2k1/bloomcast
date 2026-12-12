@@ -64,6 +64,9 @@ Authors often **color tags** to make them easy to spot, so the output keeps that
 - All sample templates convert (2–8 pages each); the 9 public fixtures convert in about 2.5 s in total, PDF/A included.
 - Kept: character/paragraph formatting, tables with merged cells, footnotes, inline images and logos, numbered lists, header row repeated on every page, PAGE/NUMPAGES fields.
 - **The anchored line under the national motto is shifted** and crosses the text: the risk noted in §3. To compare with PDFs printed from Word (G2) before deciding how much to trust LibreOffice for these documents.
+- **An anchored logo overlaps the heading text** in one header. The original template converted directly shows the same overlap, so it comes from LibreOffice's handling of anchored shapes, not from rendering.
+- **Blank pages from spacing paragraphs:** authors put a dozen empty paragraphs and then a manual page break before an annex. When a loop makes the table above taller, the empty paragraphs spill onto a new page and the break follows, leaving a blank page (Word does the same). Linter idea: warn about many empty paragraphs before a page break after a loop, and suggest "page break before" on the next heading.
+- **Load (podman, 4 CPUs, Apple silicon VM):** DOCX ~4,600 req/s for a small template (p95 4 ms) and ~215 req/s for 1,000 table rows (p95 43 ms), ~50 MB RAM. PDF is bound by LibreOffice: ~12 req/s small (p50 0.6 s), ~1.7 req/s for 21 pages (2.3 s). With 32 PDF clients at once nothing failed; requests queued (p50 2.6 s).
 
 ## 3. Safe subset (Typst fast path)
 - Templates with only paragraphs, numbering, tabs, simple tables, headers/footers → can use the fast path. **Footnotes** are currently outside the subset (`06-converters.md`), so templates with footnotes still go through LibreOffice until the subset supports them; footnotes are fairly common in real templates, so do them early.

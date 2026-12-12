@@ -1,0 +1,30 @@
+[package]
+name = "docgen-typst"
+description = "Fast PDF path: rendered DOCX → DocModel → Typst → PDF, in process (ADR-0006)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+docgen-ooxml.workspace = true
+docgen-convert.workspace = true
+quick-xml.workspace = true
+thiserror.workspace = true
+unicode-normalization.workspace = true
+tokio = { workspace = true, features = ["rt", "sync"] }
+# Pinned together: typst does not keep its crates compatible across versions.
+typst = "=0.15.1"
+typst-pdf = "=0.15.1"
+typst-layout = "=0.15.1"
+comemo = "0.5"
+ttf-parser = "0.25"
+
+[dev-dependencies]
+# Fonts for tests only (Libertinus, New Computer Modern, DejaVu Sans Mono).
+typst-assets = { version = "=0.15.1", features = ["fonts"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+
+[lints]
+workspace = true

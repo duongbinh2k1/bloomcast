@@ -101,7 +101,7 @@
 3. Python binding (PyO3 + maturin), WASM (wasm-bindgen) + a preview demo page.
 4. Visual regression: PDF → PNG, pixel/SSIM comparison; fidelity report in CI.
 5. **Our own Typst backend** (ADR-0006, 6–10 weeks), in this order, each step with fixtures + visual tests against Word and office2pdf:
-   - T1: `World` + `FontSet` + page/margins + basic paragraphs/runs → first PDF.
+   - T1: `World` + `FontSet` + page/margins + basic paragraphs/runs → first PDF. **Done (crate `docgen-typst`), together with T2 and most of T3 (per-cell borders, table indent); status in `06-converters.md`.**
    - T2: style inheritance (`styles.xml`, docDefaults), alignment, spacing, line spacing.
    - T3: tables (column widths, borders, shading, horizontal/vertical merges, repeated header).
    - T4: lists (bullets, basic multi-level numbering).

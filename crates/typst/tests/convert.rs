@@ -1,0 +1,178 @@
+//! Typst backend on the public fixtures, with Typst's bundled fonts.
+
+use std::sync::Arc;
+
+use docgen_typst::model::{Block, Inline};
+use docgen_typst::{Error, FontSet, Mode, Options, convert, read_model, typst_source};
+
+fn fonts() -> Arc<FontSet> {
+    Arc::new(FontSet::from_data(
+        typst_assets::fonts().map(|data| data.to_vec()),
+    ))
+}
+
+fn fixture(case: &str) -> Vec<u8> {
+    std::fs::read(format!(
+        "{}/../../fixtures/{case}/expected.docx",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .unwrap()
+}
+
+/// A fixture package whose body is replaced by `body` (WordprocessingML).
+fn docx_with_body(body: &str) -> Vec<u8> {
+    let mut package =
+        docgen_ooxml::Package::read(&fixture("invoice-basic"), &Default::default()).unwrap();
+    let main = package.main_document().unwrap();
+    let xml = format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>{body}</w:body></w:document>"#
+    );
+    package.set_part(&main, xml.into_bytes()).unwrap();
+    package.write().unwrap()
+}
+
+const BEST_EFFORT: Options = Options {
+    mode: Mode::BestEffort,
+    pdf_a: false,
+    created: None,
+};
+
+#[test]
+fn every_fixture_converts_to_pdf_in_best_effort_mode() {
+    let fonts = fonts();
+    let root = format!("{}/../../fixtures", env!("CARGO_MANIFEST_DIR"));
+    let mut seen = 0;
+    for entry in std::fs::read_dir(root).unwrap().flatten() {
+        let path = entry.path().join("expected.docx");
+        let Ok(docx) = std::fs::read(&path) else {
+            continue;
+        };
+        let rendered = convert(&docx, &fonts, BEST_EFFORT)
+            .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        assert!(rendered.pdf.starts_with(b"%PDF"), "{}", path.display());
+        assert!(rendered.pages >= 1);
+        seen += 1;
+    }
+    assert!(seen >= 9, "only {seen} fixtures found");
+}
+
+#[test]
+fn strict_mode_refuses_documents_outside_the_subset() {
+    let error = convert(
+        &fixture("lists-vietnamese-text"),
+        &fonts(),
+        Options::default(),
+    )
+    .unwrap_err();
+    let Error::Unsupported(features) = error else {
+        panic!("expected Unsupported, got {error:?}");
+    };
+    assert!(features.contains(&"numbering"), "{features:?}");
+}
+
+#[test]
+fn strict_mode_accepts_a_document_inside_the_subset() {
+    let rendered = convert(&fixture("formatters-vi"), &fonts(), Options::default()).unwrap();
+    assert!(rendered.unsupported.is_empty());
+    assert_eq!(rendered.pages, 1);
+}
+
+#[test]
+fn pdf_a_is_produced_on_request() {
+    let mut options = Options {
+        mode: Mode::BestEffort,
+        pdf_a: true,
+        created: None,
+    };
+    assert!(matches!(
+        convert(&fixture("formatters-vi"), &fonts(), options),
+        Err(Error::Export(_))
+    ));
+    options.created = Some(1_797_064_215);
+    let rendered = convert(&fixture("formatters-vi"), &fonts(), options).unwrap();
+    let text = String::from_utf8_lossy(&rendered.pdf);
+    assert!(text.contains("pdfaid"), "PDF/A metadata missing");
+}
+
+#[test]
+fn output_is_deterministic() {
+    let fonts = fonts();
+    let a = convert(&fixture("invoice-basic"), &fonts, BEST_EFFORT).unwrap();
+    let b = convert(&fixture("invoice-basic"), &fonts, BEST_EFFORT).unwrap();
+    assert_eq!(a.pdf, b.pdf);
+}
+
+#[test]
+fn model_keeps_vietnamese_text_and_merged_cells() {
+    let model = read_model(&fixture("table-loops-merged-cells")).unwrap();
+    let table = model
+        .blocks
+        .iter()
+        .find_map(|b| match b {
+            Block::Table(t) => Some(t),
+            _ => None,
+        })
+        .expect("a table");
+    assert!(
+        table
+            .rows
+            .iter()
+            .flat_map(|r| &r.cells)
+            .any(|c| c.row_span > 1),
+        "vertical merge lost"
+    );
+    let text: String = model
+        .blocks
+        .iter()
+        .filter_map(|b| match b {
+            Block::Paragraph(p) => Some(&p.inlines),
+            _ => None,
+        })
+        .flatten()
+        .filter_map(|i| match i {
+            Inline::Text { text, .. } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert!(text.contains("Phòng Kế toán"), "{text}");
+}
+
+#[test]
+fn user_text_cannot_inject_typst_code() {
+    // Text that would be code in Typst markup stays a string literal.
+    let source = typst_source(&fixture("formatters-vi"), &fonts()).unwrap();
+    assert!(!source.contains("#read("));
+    assert!(source.contains("#\"PHIẾU THU\""), "{source}");
+}
+
+#[test]
+fn malformed_input_is_an_error_not_a_panic() {
+    let fonts = fonts();
+    assert!(matches!(
+        convert(b"not a zip", &fonts, BEST_EFFORT),
+        Err(Error::Package(_))
+    ));
+    assert!(matches!(
+        convert(
+            &fixture("invoice-basic"),
+            &Arc::new(FontSet::from_data([])),
+            BEST_EFFORT
+        ),
+        Err(Error::NoFonts)
+    ));
+}
+
+#[test]
+fn cell_borders_override_the_table_per_side() {
+    let body = r#"<w:tbl><w:tblPr><w:tblBorders><w:top w:val="single"/><w:left w:val="single"/><w:bottom w:val="single"/><w:right w:val="single"/><w:insideH w:val="single"/><w:insideV w:val="single"/></w:tblBorders><w:tblInd w:w="-720" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/></w:tcBorders></w:tcPr><w:p><w:r><w:t>a</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>b</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p/>"#;
+    let source = typst_source(&docx_with_body(body), &fonts()).unwrap();
+    assert!(source.contains("#pad(left: -36pt)"), "{source}");
+    assert!(
+        source.contains("stroke: (top: none, left: none, bottom: none, right: none)"),
+        "{source}"
+    );
+    assert!(
+        source.contains("stroke: (top: 0.5pt + black, left: 0.5pt + black, bottom: 0.5pt + black, right: 0.5pt + black)"),
+        "{source}"
+    );
+}

@@ -101,7 +101,7 @@
 3. Binding Python (PyO3 + maturin), WASM (wasm-bindgen) + trang demo preview.
 4. Visual regression: PDF → PNG, so pixel/SSIM; báo cáo fidelity trong CI.
 5. **Backend Typst tự viết** (ADR-0006, 6–10 tuần), làm theo thứ tự, mỗi bước có fixture + visual test so với Word và office2pdf:
-   - T1: `World` + `FontSet` + trang/lề + đoạn/run cơ bản → PDF đầu tiên.
+   - T1: `World` + `FontSet` + trang/lề + đoạn/run cơ bản → PDF đầu tiên. **Đã xong (crate `docgen-typst`), kèm T2 và phần lớn T3 (viền theo từng ô, thụt lề bảng); trạng thái ở `06-converters.md`.**
    - T2: style kế thừa (`styles.xml`, docDefaults), căn lề, khoảng cách, line spacing.
    - T3: bảng (độ rộng cột, viền, nền, gộp ô ngang/dọc, header lặp).
    - T4: danh sách (bullet, đánh số đa cấp cơ bản).

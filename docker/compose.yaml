@@ -1,4 +1,6 @@
-# docgen-server + Gotenberg (LibreOffice) for PDF output.
+# docgen-server + Gotenberg (LibreOffice) for PDF output. The server image
+# also carries fonts for the experimental in-process Typst backend
+# (`"options": {"engine": "typst"}`); "auto" still uses LibreOffice.
 #   docker compose -f docker/compose.yaml up --build
 #   curl localhost:8080/healthz
 services:

@@ -3,7 +3,8 @@
 //! | Variable | Default | |
 //! |---|---|---|
 //! | `DOCGEN_ADDR` | `0.0.0.0:8080` | listen address |
-//! | `DOCGEN_GOTENBERG_URL` | (none: PDF disabled) | e.g. `http://gotenberg:3000` |
+//! | `DOCGEN_GOTENBERG_URL` | (none) | LibreOffice backend, e.g. `http://gotenberg:3000` |
+//! | `DOCGEN_FONT_DIR` | (none) | enables the experimental Typst backend (`engine=typst`) with the fonts in this folder |
 //! | `DOCGEN_MAX_BODY_MB` | `50` | request body limit |
 //! | `DOCGEN_TIMEOUT_SECS` | `60` | time limit per request |
 //! | `DOCGEN_API_KEY` | (none: open) | `Authorization: Bearer <key>` on `/v1/*` |
@@ -46,8 +47,22 @@ async fn run() -> Result<(), String> {
         let gotenberg = Gotenberg::new(&url, config.timeout).map_err(|e| e.to_string())?;
         converters = converters.with(Arc::new(gotenberg));
         tracing::info!("PDF through Gotenberg at {url}");
-    } else {
-        tracing::warn!("DOCGEN_GOTENBERG_URL is not set: PDF output is disabled");
+    }
+    if let Some(dir) = env("DOCGEN_FONT_DIR") {
+        let fonts = docgen_typst::FontSet::from_dir(std::path::Path::new(&dir))
+            .map_err(|e| format!("DOCGEN_FONT_DIR {dir}: {e}"))?;
+        if fonts.is_empty() {
+            return Err(format!(
+                "DOCGEN_FONT_DIR {dir}: no .ttf/.otf/.ttc fonts found"
+            ));
+        }
+        tracing::info!("experimental Typst backend with fonts from {dir} ({fonts:?})");
+        converters = converters.with(Arc::new(docgen_typst::TypstConverter::new(fonts)));
+    }
+    if converters.is_empty() {
+        tracing::warn!(
+            "neither DOCGEN_GOTENBERG_URL nor DOCGEN_FONT_DIR is set: PDF output is disabled"
+        );
     }
     if config.api_key.is_none() {
         tracing::warn!("DOCGEN_API_KEY is not set: the API is open to anyone who can reach it");

@@ -462,3 +462,44 @@ async fn api_key_guards_v1_but_not_healthz() {
     .await;
     assert_eq!(health.status, StatusCode::OK);
 }
+
+#[tokio::test]
+async fn typst_engine_renders_pdf_in_process() {
+    let fonts = docgen_typst::FontSet::from_data(typst_assets::fonts().map(|f| f.to_vec()));
+    let converters = Router::default().with(Arc::new(docgen_typst::TypstConverter::new(fonts)));
+    let router = app(converters, config());
+    let request = json!({
+        "template": {"inline": hello()},
+        "data": {"name": "An"},
+        "output": "pdf",
+        "options": {"engine": "typst"},
+    });
+    let reply = call(router.clone(), post_json("/v1/render", &request)).await;
+    assert_eq!(
+        reply.status,
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&reply.body)
+    );
+    assert_eq!(reply.header("x-docgen-engine"), "typst");
+    assert!(reply.body.starts_with(b"%PDF"));
+
+    // Outside the subset (a numbered list): a clear 502 instead of a wrong PDF.
+    let list = b64(&docx(
+        "<w:p><w:pPr><w:numPr><w:ilvl w:val=\"0\"/><w:numId w:val=\"1\"/></w:numPr></w:pPr><w:r><w:t>{{name}}</w:t></w:r></w:p>",
+    ));
+    let request = json!({
+        "template": {"inline": list},
+        "data": {"name": "An"},
+        "output": "pdf",
+        "options": {"engine": "typst"},
+    });
+    let reply = call(router, post_json("/v1/render", &request)).await;
+    assert_eq!(reply.status, StatusCode::BAD_GATEWAY);
+    assert!(
+        reply.json()["message"]
+            .as_str()
+            .unwrap()
+            .contains("numbering")
+    );
+}

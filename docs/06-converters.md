@@ -30,6 +30,13 @@ The `Router` picks a backend by configured priority + `supports()`; users can fo
 ```
 Rendered DOCX → docgen ooxml crate → DocModel (safe subset) → Typst source → typst crate → PDF
 ```
+
+**Status (2026-12, crate `docgen-typst`, experimental):** started ahead of the roadmap because LibreOffice is the throughput bottleneck.
+- Done: `World` (no disk, no clock), `FontSet` (folder scan, Word → metric-compatible substitutes), page size/margins, paragraphs and runs (font, size, bold/italic/underline/strike, color, highlight, super/subscript, caps), style cascade (docDefaults → `basedOn` chain → character styles → direct; theme fonts), alignment, indents, spacing before/after (additive, as Word), line spacing from the face's metrics (ascent + descent + line gap; every line, a single one included, gets the full pitch, as in Word), page breaks, tables (grid widths, indent `tblInd`, per-side borders from the table style, `tblBorders` and each cell's `tcBorders`, cell shading, horizontal/vertical merges, repeated header rows, vertical alignment), PDF/A-2b, per-phase timings.
+- Approximated: tab stops (right/center stops push the rest of the line; other tabs advance 36pt); border colour and width (always a 0.5pt black line); a word too long for a narrow cell overflows instead of breaking.
+- Not yet (→ `Error::Unsupported` in strict mode, so the router can fall back): lists/numbering, images, headers/footers, footnotes, fields, multiple sections, columns, frames, shapes.
+- Server: `DOCGEN_FONT_DIR` registers it as `engine=typst`; `auto` still uses LibreOffice until the router reads the subset report (T6). At most one conversion per CPU; Typst's memo cache is evicted after every compile (age 8).
+- Measured in the same 4-CPU podman VM, different data on every request: small one-page document **~936 PDF/s, p50 16 ms** (LibreOffice: ~12 PDF/s, p50 0.6 s); 1,000-row table **~4.8 PDF/s** (LibreOffice ~1.7) — large tables are bound by Typst's table layout (~350 ms cold, ~200 MB while laid out). Four private sample templates convert in 9–28 ms each (cold, best-effort mode).
 - **Written in-house**, reading the code of [office2pdf](https://github.com/developer0hye/office2pdf) (Apache-2.0, already does DOCX → Typst) as a reference — see [ADR-0006](adr/0006-own-typst-backend-reference-office2pdf.md). Lessons are in `13-office2pdf-notes.md` (written during M0).
 - Shares the `ooxml` crate with core (no `docx-rs`) → the linter and the converter detect features identically, so W201 is accurate.
 - Our own implementation of Typst's `World` trait: fonts from `FontSet`, no file/network reads; pin `typst` + `typst-pdf` to the same version.

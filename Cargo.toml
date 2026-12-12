@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/ooxml", "crates/core", "crates/convert", "crates/server", "crates/cli", "bindings/node"]
+members = ["crates/ooxml", "crates/core", "crates/convert", "crates/server", "crates/cli", "crates/typst", "bindings/node"]
 exclude = ["crates/ooxml/fuzz", "crates/core/fuzz"]
 
 [workspace.package]
@@ -14,6 +14,7 @@ publish = false
 docgen-ooxml = { path = "crates/ooxml" }
 docgen-core = { path = "crates/core" }
 docgen-convert = { path = "crates/convert" }
+docgen-typst = { path = "crates/typst" }
 clap = { version = "4", features = ["derive"] }
 proptest = { version = "1", default-features = false, features = ["std"] }
 quick-xml = "0.42"

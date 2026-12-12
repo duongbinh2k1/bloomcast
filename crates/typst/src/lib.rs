@@ -1,0 +1,286 @@
+//! Fast PDF path (ADR-0006): rendered DOCX → DocModel (safe subset, styles
+//! resolved) → Typst source → `typst` → PDF, in process.
+//!
+//! Written for docgen, using office2pdf (Apache-2.0) as a reading reference
+//! only (docs/13-office2pdf-notes.md); no code is copied from it.
+
+mod fonts;
+pub mod model;
+mod parse;
+mod styles;
+mod typst_gen;
+mod world;
+mod xml;
+
+use std::collections::BTreeSet;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use docgen_convert::{ConvertError, ConvertFuture, ConvertRequest, Converter, OutputFormat};
+use typst_layout::PagedDocument;
+
+pub use fonts::{FontSet, LineMetrics};
+
+/// Backend name in `engine=` and the `X-Docgen-Engine` header.
+pub const NAME: &str = "typst";
+
+/// Typst memo results unused for this many compilations are dropped. Each
+/// document mostly reuses only library and font work, so a short memory keeps
+/// a busy server's footprint flat (a 1000-row table holds ~200 MB of layout).
+const EVICT_AGE: usize = 8;
+
+#[derive(Debug, thiserror::Error, Clone, PartialEq, Eq)]
+pub enum Error {
+    #[error("cannot read the DOCX package: {0}")]
+    Package(String),
+    #[error("malformed XML in {part}: {message}")]
+    Malformed { part: String, message: String },
+    #[error("the document uses features outside the Typst subset: {}", .0.join(", "))]
+    Unsupported(Vec<&'static str>),
+    #[error("no fonts loaded")]
+    NoFonts,
+    #[error("typesetting failed: {0}")]
+    Typeset(String),
+    #[error("PDF export failed: {0}")]
+    Export(String),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Mode {
+    /// Fail with `Error::Unsupported` if anything is outside the subset.
+    #[default]
+    Strict,
+    /// Drop or approximate what is outside the subset (for comparison/debugging).
+    BestEffort,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Options {
+    pub mode: Mode,
+    pub pdf_a: bool,
+    /// Creation time written into the PDF, in seconds since the Unix epoch
+    /// (UTC). PDF/A requires one; without it the output has no date and is
+    /// byte-identical for the same input.
+    pub created: Option<i64>,
+}
+
+/// Time spent in each phase.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Timings {
+    pub parse: Duration,
+    pub generate: Duration,
+    pub layout: Duration,
+    pub export: Duration,
+}
+
+#[derive(Debug, Clone)]
+pub struct Rendered {
+    pub pdf: Vec<u8>,
+    pub pages: usize,
+    pub timings: Timings,
+    pub unsupported: BTreeSet<&'static str>,
+    pub approximations: BTreeSet<&'static str>,
+    pub substitutions: BTreeSet<String>,
+    /// The generated Typst source (for debugging fidelity).
+    pub source: String,
+}
+
+/// Reads a DOCX into the model without typesetting (for linting and tests).
+pub fn read_model(docx: &[u8]) -> Result<model::Document, Error> {
+    parse::read(docx)
+}
+
+/// The Typst source for a DOCX (best effort), for inspection.
+pub fn typst_source(docx: &[u8], fonts: &FontSet) -> Result<String, Error> {
+    let document = parse::read(docx)?;
+    Ok(typst_gen::generate(&document, fonts).source)
+}
+
+pub fn convert(docx: &[u8], fonts: &Arc<FontSet>, options: Options) -> Result<Rendered, Error> {
+    if fonts.is_empty() {
+        return Err(Error::NoFonts);
+    }
+    let mut timings = Timings::default();
+    let started = Instant::now();
+    let document = parse::read(docx)?;
+    timings.parse = started.elapsed();
+    if options.mode == Mode::Strict && !document.unsupported.is_empty() {
+        return Err(Error::Unsupported(
+            document.unsupported.iter().copied().collect(),
+        ));
+    }
+
+    let started = Instant::now();
+    let generated = typst_gen::generate(&document, fonts);
+    timings.generate = started.elapsed();
+
+    let started = Instant::now();
+    let world = world::DocWorld::new(generated.source.clone(), Arc::clone(fonts));
+    let compiled = typst::compile::<PagedDocument>(&world);
+    let paged = compiled.output.map_err(|errors| {
+        Error::Typeset(
+            errors
+                .iter()
+                .map(|e| e.message.to_string())
+                .collect::<Vec<_>>()
+                .join("; "),
+        )
+    })?;
+    timings.layout = started.elapsed();
+
+    let started = Instant::now();
+    let mut pdf_options = typst_pdf::PdfOptions::default();
+    if let Some(seconds) = options.created {
+        pdf_options.timestamp = utc(seconds).map(typst_pdf::Timestamp::new_utc);
+    }
+    if options.pdf_a && pdf_options.timestamp.is_none() {
+        return Err(Error::Export("PDF/A needs a creation time".to_string()));
+    }
+    if options.pdf_a {
+        pdf_options.standards = typst_pdf::PdfStandards::new(&[typst_pdf::PdfStandard::A_2b])
+            .map_err(|e| Error::Export(e.message().to_string()))?;
+    }
+    let pdf = typst_pdf::pdf(&paged, &pdf_options).map_err(|errors| {
+        Error::Export(
+            errors
+                .iter()
+                .map(|e| e.message.to_string())
+                .collect::<Vec<_>>()
+                .join("; "),
+        )
+    })?;
+    timings.export = started.elapsed();
+    comemo::evict(EVICT_AGE);
+
+    Ok(Rendered {
+        pdf,
+        pages: paged.pages().len(),
+        timings,
+        unsupported: document.unsupported,
+        approximations: generated.approximations,
+        substitutions: generated.substitutions,
+        source: generated.source,
+    })
+}
+
+/// Unix seconds → calendar date and time (UTC), proleptic Gregorian.
+fn utc(seconds: i64) -> Option<typst::foundations::Datetime> {
+    let days = seconds.div_euclid(86_400);
+    let secs = seconds.rem_euclid(86_400);
+    // Days since 1970-01-01 → civil date (Howard Hinnant's algorithm).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    typst::foundations::Datetime::from_ymd_hms(
+        i32::try_from(year).ok()?,
+        u8::try_from(month).ok()?,
+        u8::try_from(day).ok()?,
+        u8::try_from(secs / 3_600).ok()?,
+        u8::try_from(secs % 3_600 / 60).ok()?,
+        u8::try_from(secs % 60).ok()?,
+    )
+}
+
+/// The Typst backend as a `Converter`: strict subset, runs on the blocking
+/// pool, at most one conversion per CPU at a time (layout is CPU-bound and a
+/// large document needs hundreds of MB while it is laid out).
+#[derive(Debug, Clone)]
+pub struct TypstConverter {
+    fonts: Arc<FontSet>,
+    running: Arc<tokio::sync::Semaphore>,
+}
+
+impl TypstConverter {
+    pub fn new(fonts: FontSet) -> Self {
+        let cpus = std::thread::available_parallelism().map_or(2, |n| n.get());
+        Self::with_concurrency(fonts, cpus)
+    }
+
+    /// At most `limit` conversions at once (at least one).
+    pub fn with_concurrency(fonts: FontSet, limit: usize) -> Self {
+        Self {
+            fonts: Arc::new(fonts),
+            running: Arc::new(tokio::sync::Semaphore::new(limit.max(1))),
+        }
+    }
+}
+
+impl Converter for TypstConverter {
+    fn name(&self) -> &'static str {
+        NAME
+    }
+
+    fn convert(&self, input: Vec<u8>, request: ConvertRequest) -> ConvertFuture<'_> {
+        let fonts = Arc::clone(&self.fonts);
+        let running = Arc::clone(&self.running);
+        Box::pin(async move {
+            let _permit = running
+                .acquire_owned()
+                .await
+                .map_err(|e| backend_error(e.to_string()))?;
+            let created = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .ok()
+                .and_then(|d| i64::try_from(d.as_secs()).ok());
+            let options = Options {
+                mode: Mode::Strict,
+                pdf_a: request.output == OutputFormat::PdfA2b,
+                created,
+            };
+            let result = tokio::task::spawn_blocking(move || convert(&input, &fonts, options))
+                .await
+                .map_err(|e| backend_error(e.to_string()))?;
+            result
+                .map(|rendered| rendered.pdf)
+                .map_err(|e| backend_error(e.to_string()))
+        })
+    }
+}
+
+fn backend_error(message: String) -> ConvertError {
+    ConvertError::Backend {
+        backend: NAME,
+        message,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unix_seconds_to_utc_dates() {
+        let date = |s| {
+            utc(s).map(|d| {
+                (
+                    d.year(),
+                    d.month(),
+                    d.day(),
+                    d.hour(),
+                    d.minute(),
+                    d.second(),
+                )
+            })
+        };
+        assert_eq!(
+            date(0),
+            Some((Some(1970), Some(1), Some(1), Some(0), Some(0), Some(0)))
+        );
+        // 2026-12-12 08:30:15 UTC
+        assert_eq!(
+            date(1_797_064_215),
+            Some((Some(2026), Some(12), Some(12), Some(8), Some(30), Some(15)))
+        );
+        // Leap day.
+        assert_eq!(
+            date(951_782_400).map(|d| (d.1, d.2)),
+            Some((Some(2), Some(29)))
+        );
+    }
+}

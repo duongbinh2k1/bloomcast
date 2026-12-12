@@ -30,6 +30,13 @@ pub struct ConvertRequest {
 ```
 DOCX đã render → crate ooxml (docgen) → DocModel (safe subset) → mã Typst → typst crate → PDF
 ```
+
+**Trạng thái (12/2026, crate `docgen-typst`, thử nghiệm):** bắt đầu sớm hơn roadmap vì LibreOffice là điểm nghẽn về thông lượng.
+- Đã có: `World` (không đọc đĩa, không đồng hồ), `FontSet` (quét thư mục, ánh xạ font Word → font cùng kích thước chữ), khổ giấy/lề, đoạn và run (font, cỡ, đậm/nghiêng/gạch chân/gạch ngang, màu, tô nền, chỉ số trên/dưới, chữ hoa), kế thừa kiểu (docDefaults → chuỗi `basedOn` → kiểu ký tự → định dạng trực tiếp; font theme), căn lề, thụt lề, khoảng cách trước/sau (cộng dồn như Word), giãn dòng theo số đo font (ascent + descent + line gap; mọi dòng, kể cả đoạn một dòng, đều có đủ chiều cao như Word), ngắt trang, bảng (độ rộng cột, thụt lề `tblInd`, viền theo từng cạnh từ kiểu bảng, `tblBorders` và `tcBorders` của từng ô, tô nền ô, gộp ô ngang/dọc, dòng tiêu đề lặp lại, căn dọc), PDF/A-2b, thời gian từng bước.
+- Xấp xỉ: tab stop (tab phải/giữa đẩy phần còn lại của dòng; tab khác tiến 36pt); màu và độ dày viền (luôn là nét đen 0,5pt); từ quá dài trong ô hẹp bị tràn thay vì bẻ dòng.
+- Chưa có (→ `Error::Unsupported` ở chế độ strict để router chuyển sang LibreOffice): danh sách/đánh số, ảnh, header/footer, chú thích cuối trang, field, nhiều section, chia cột, frame, shape.
+- Server: `DOCGEN_FONT_DIR` bật backend dưới tên `engine=typst`; `auto` vẫn dùng LibreOffice cho tới khi router đọc báo cáo subset (T6). Tối đa một lượt chuyển mỗi CPU; cache memo của Typst được dọn sau mỗi lần compile (tuổi 8).
+- Đo trong cùng máy ảo podman 4 CPU, mỗi request dữ liệu khác nhau: tài liệu nhỏ một trang **khoảng 936 PDF/giây, p50 16 ms** (LibreOffice: khoảng 12 PDF/giây, p50 0,6 s); bảng 1.000 dòng **khoảng 4,8 PDF/giây** (LibreOffice khoảng 1,7) — bảng lớn bị giới hạn bởi bước dựng bảng của Typst (khoảng 350 ms lần đầu, khoảng 200 MB trong lúc dựng). Bốn mẫu riêng chuyển trong 9–28 ms mỗi file (lần đầu, chế độ best-effort).
 - **Tự viết**, đọc code [office2pdf](https://github.com/developer0hye/office2pdf) (Apache-2.0, đã làm DOCX → Typst) làm tài liệu tham khảo — xem [ADR-0006](adr/0006-own-typst-backend-reference-office2pdf.md). Ghi chú học được ở `13-office2pdf-notes.md` (viết trong M0).
 - Dùng chung crate `ooxml` với core (không dùng `docx-rs`) → linter và converter nhận diện tính năng giống hệt nhau, W201 chính xác.
 - Tự implement trait `World` của Typst: font từ `FontSet`, không đọc file/mạng; pin `typst` + `typst-pdf` cùng phiên bản.

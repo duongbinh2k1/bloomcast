@@ -64,6 +64,9 @@ Người soạn hay **tô màu tag** để dễ thấy, nên output giữ màu �
 - Mọi template mẫu đều chuyển được (mỗi file 2–8 trang); 9 fixture công khai chuyển hết trong khoảng 2,5 giây, kể cả PDF/A.
 - Giữ được: định dạng chữ/đoạn, bảng có ô gộp, chú thích cuối trang, ảnh inline và logo, danh sách đánh số, dòng tiêu đề bảng lặp lại mỗi trang, field PAGE/NUMPAGES.
 - **Đường kẻ neo dưới tiêu ngữ bị lệch**, đè lên chữ: đúng rủi ro đã ghi ở §3. Cần so với PDF in từ Word (G2) trước khi quyết định tin LibreOffice đến đâu với loại văn bản này.
+- **Logo neo đè lên chữ tiêu đề** ở một header. Chuyển thẳng file template gốc cũng bị y hệt, nên lỗi do LibreOffice xử lý hình neo, không phải do bước render.
+- **Trang trắng do đoạn trống làm khoảng cách:** tác giả đặt cả chục đoạn trống rồi một ngắt trang thủ công trước phụ lục. Khi vòng lặp làm bảng phía trên dài ra, các đoạn trống tràn sang trang mới rồi gặp ngắt trang, sinh trang trắng (Word cũng vậy). Ý tưởng cho linter: cảnh báo nhiều đoạn trống trước ngắt trang sau một vòng lặp, gợi ý dùng "ngắt trang trước" cho tiêu đề tiếp theo.
+- **Tải (podman, 4 CPU, máy ảo Apple silicon):** DOCX khoảng 4.600 req/s với template nhỏ (p95 4 ms) và khoảng 215 req/s với bảng 1.000 dòng (p95 43 ms), khoảng 50 MB RAM. PDF bị giới hạn bởi LibreOffice: khoảng 12 req/s với file nhỏ (p50 0,6 s), khoảng 1,7 req/s với 21 trang (2,3 s). 32 client PDF cùng lúc không lỗi request nào, chỉ xếp hàng (p50 2,6 s).
 
 ## 3. Safe subset (Typst fast path)
 - Template chỉ có đoạn, numbering, tab, bảng đơn, header/footer → đi được fast path. **Footnote** hiện nằm ngoài subset (`06-converters.md`), nên template có footnote vẫn đi LibreOffice cho tới khi subset hỗ trợ; footnote khá phổ biến trong template thật nên nên làm sớm.
