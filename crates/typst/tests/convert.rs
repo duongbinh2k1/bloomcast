@@ -73,7 +73,7 @@ fn pictures_are_drawn_from_the_package() {
     let model = read_model(&fixture("images")).unwrap();
     assert!(model.unsupported.is_empty(), "{:?}", model.unsupported);
     assert!(!model.files.is_empty());
-    let pictures = model
+    let pictures = model.sections[0]
         .blocks
         .iter()
         .filter_map(|b| match b {
@@ -129,8 +129,9 @@ fn headers_and_footers_carry_page_numbers() {
 
     let model = read_model(&docx).unwrap();
     assert!(model.unsupported.is_empty(), "{:?}", model.unsupported);
-    assert!(model.page.title_page);
-    assert!(model.headers.default.is_some() && model.footers.default.is_some());
+    let section = &model.sections[0];
+    assert!(section.page.title_page);
+    assert!(section.headers.default.is_some() && section.footers.default.is_some());
     let source = typst_source(&docx, &fonts()).unwrap();
     assert!(source.contains("counter(page).display()"), "{source}");
     assert!(source.contains("counter(page).final()"), "{source}");
@@ -139,7 +140,10 @@ fn headers_and_footers_carry_page_numbers() {
         "cached field results are dropped: {source}"
     );
     // titlePg without a first-page header: page 1 has none.
-    assert!(source.contains("if p == 1 { none }"), "{source}");
+    assert!(
+        source.contains("if p == locate(<docgen-section-0>).page() { none }"),
+        "{source}"
+    );
 
     let rendered = convert(&docx, &fonts(), Options::default()).unwrap();
     assert_eq!(rendered.pages, 2);
@@ -153,7 +157,7 @@ fn numbered_and_bulleted_lists_get_their_labels() {
         "{:?}",
         model.unsupported
     );
-    let labels: Vec<&str> = model
+    let labels: Vec<&str> = model.sections[0]
         .blocks
         .iter()
         .filter_map(|b| match b {
@@ -224,7 +228,7 @@ fn output_is_deterministic() {
 #[test]
 fn model_keeps_vietnamese_text_and_merged_cells() {
     let model = read_model(&fixture("table-loops-merged-cells")).unwrap();
-    let table = model
+    let table = model.sections[0]
         .blocks
         .iter()
         .find_map(|b| match b {
@@ -240,7 +244,7 @@ fn model_keeps_vietnamese_text_and_merged_cells() {
             .any(|c| c.row_span > 1),
         "vertical merge lost"
     );
-    let text: String = model
+    let text: String = model.sections[0]
         .blocks
         .iter()
         .filter_map(|b| match b {
@@ -355,4 +359,47 @@ fn lone_lines_are_allowed_unless_widow_control_is_on() {
     assert!(!paragraphs[1].contains("costs:"));
     assert!(paragraphs[1].contains("breakable: false"));
     assert!(paragraphs[2].contains("costs: (widow: 0%, orphan: 0%)"));
+}
+
+#[test]
+fn sections_change_the_page_and_inherit_headers() {
+    let r = r#"xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships""#;
+    let portrait = r#"<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="567" w:footer="567"/>"#;
+    let landscape = r#"<w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="567" w:footer="567"/>"#;
+    let body = format!(
+        r#"<w:p><w:r><w:t>Portrait</w:t></w:r></w:p>
+<w:p><w:pPr><w:sectPr><w:headerReference w:type="default" r:id="rIdH" {r}/>{portrait}</w:sectPr></w:pPr></w:p>
+<w:p><w:r><w:t>Still the same page</w:t></w:r></w:p>
+<w:p><w:pPr><w:sectPr><w:type w:val="continuous"/>{portrait}</w:sectPr></w:pPr></w:p>
+<w:p><w:r><w:t>Landscape</w:t></w:r></w:p>
+<w:sectPr><w:pgNumType w:start="5"/>{landscape}</w:sectPr>"#
+    );
+    let mut package =
+        docgen_ooxml::Package::read(&docx_with_body(&body), &Default::default()).unwrap();
+    let w = r#"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main""#;
+    package
+        .set_part(
+            "word/header9.xml",
+            format!(r#"<w:hdr {w}><w:p><w:r><w:t>Head</w:t></w:r></w:p></w:hdr>"#).into_bytes(),
+        )
+        .unwrap();
+    let rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/header";
+    package
+        .add_relationship("word/document.xml", "rIdH", rel, "header9.xml")
+        .unwrap();
+    let docx = package.write().unwrap();
+
+    let model = read_model(&docx).unwrap();
+    assert!(model.unsupported.is_empty(), "{:?}", model.unsupported);
+    assert_eq!(model.sections.len(), 3);
+    // Sections that name no header keep the one before.
+    assert!(model.sections.iter().all(|s| s.headers.default.is_some()));
+    assert_eq!(model.sections[2].page.width, 16838.0 / 20.0);
+    assert_eq!(model.sections[2].page.number_start, Some(5));
+
+    let rendered = convert(&docx, &fonts(), Options::default()).unwrap();
+    // The continuous break changes nothing: two pages, not three.
+    assert_eq!(rendered.pages, 2, "{}", rendered.source);
+    assert!(rendered.source.contains("#counter(page).update(5)"));
+    assert_eq!(rendered.source.matches("#set page(width:").count(), 2);
 }

@@ -31,14 +31,24 @@ pub struct Generated {
 pub fn generate(document: &Document, fonts: &FontSet) -> Generated {
     let mut generator = Generator {
         fonts,
-        out: String::with_capacity(4096 + document.blocks.len() * 256),
+        out: String::with_capacity(
+            4096 + document
+                .sections
+                .iter()
+                .map(|s| s.blocks.len())
+                .sum::<usize>()
+                * 256,
+        ),
         substitutions: BTreeSet::new(),
         approximations: BTreeSet::new(),
         cell_width: None,
-        page: document.page,
+        page: document.sections[0].page,
     };
-    generator.preamble(document);
-    generator.blocks(&document.blocks, true);
+    generator.preamble();
+    for (index, section) in document.sections.iter().enumerate() {
+        generator.section(index, section, document.sections[..index].last());
+        generator.blocks(&section.blocks, true);
+    }
     Generated {
         source: generator.out,
         substitutions: generator.substitutions,
@@ -84,23 +94,8 @@ fn string(text: &str) -> String {
 }
 
 impl Generator<'_> {
-    fn preamble(&mut self, document: &Document) {
-        let page = &document.page;
+    fn preamble(&mut self) {
         let (default_font, _) = self.fonts.resolve(None);
-        let _ = writeln!(
-            self.out,
-            "#set page(width: {}, height: {}, margin: (top: {}, right: {}, bottom: {}, left: {}))",
-            pt(page.width),
-            pt(page.height),
-            pt(page.margin_top),
-            pt(page.margin_right),
-            pt(page.margin_bottom),
-            pt(page.margin_left),
-        );
-        self.headers_and_footers(document);
-        if let Some(start) = page.number_start.filter(|s| *s != 1) {
-            let _ = writeln!(self.out, "#counter(page).update({start})");
-        }
         let _ = writeln!(
             self.out,
             "#set text(font: {}, size: 10pt, lang: \"vi\", hyphenate: false, top-edge: \"ascender\", bottom-edge: \"descender\")",

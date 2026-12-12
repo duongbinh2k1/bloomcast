@@ -5,20 +5,71 @@ use std::fmt::Write;
 
 use super::{Generator, pt, string};
 use crate::model::{
-    Anchor, Block, Document, Floating, HeaderFooters, Image, PageSetup, Placement, PositionFrom,
+    Anchor, Block, Floating, HeaderFooters, Image, PageSetup, Placement, PositionFrom, Section,
+    SectionStart,
 };
 
 impl Generator<'_> {
+    /// Starts section `index`: its page setup, header and footer, and page
+    /// numbering. Typst begins a new page on every `set page`, so a
+    /// continuous section break that changes nothing on the page writes
+    /// nothing, and one that does starts a new page (`continuous-sections`).
+    pub(super) fn section(&mut self, index: usize, section: &Section, previous: Option<&Section>) {
+        if let Some(previous) = previous {
+            let same_page = previous.page == section.page
+                && previous.headers == section.headers
+                && previous.footers == section.footers;
+            match section.start {
+                SectionStart::Continuous if same_page => {
+                    self.restart_numbering(&section.page);
+                    return;
+                }
+                SectionStart::Continuous => {
+                    self.approximations.insert("continuous-sections");
+                }
+                SectionStart::EvenPage => {
+                    self.out.push_str("#pagebreak(weak: true, to: \"even\")\n")
+                }
+                SectionStart::OddPage => self.out.push_str("#pagebreak(weak: true, to: \"odd\")\n"),
+                SectionStart::NextPage => {}
+            }
+        }
+        let page = section.page;
+        self.page = page;
+        let _ = writeln!(
+            self.out,
+            "#set page(width: {}, height: {}, margin: (top: {}, right: {}, bottom: {}, left: {}))",
+            pt(page.width),
+            pt(page.height),
+            pt(page.margin_top),
+            pt(page.margin_right),
+            pt(page.margin_bottom),
+            pt(page.margin_left),
+        );
+        let _ = writeln!(self.out, "#metadata(none) <{}>", section_label(index));
+        self.headers_and_footers(index, section);
+        self.restart_numbering(&page);
+    }
+
+    fn restart_numbering(&mut self, page: &PageSetup) {
+        if let Some(start) = page.number_start {
+            let _ = writeln!(self.out, "#counter(page).update({start})");
+        }
+    }
+
     /// Word's header and footer stories as Typst page header/footer: the
     /// header hangs from `w:header` below the page top, the footer stands on
     /// `w:footer` above the page bottom, inside the margins.
-    pub(super) fn headers_and_footers(&mut self, document: &Document) {
-        if document.headers.is_empty() && document.footers.is_empty() {
+    fn headers_and_footers(&mut self, index: usize, section: &Section) {
+        if section.headers.is_empty() && section.footers.is_empty() {
+            if index > 0 {
+                self.out.push_str("#set page(header: none, footer: none)\n");
+            }
             return;
         }
-        let page = document.page;
-        let header = self.story_switch(&document.headers, &page);
-        let footer = self.story_switch(&document.footers, &page);
+        let page = section.page;
+        let header = self.story_switch(&section.headers, &page, index);
+        let footer = self.story_switch(&section.footers, &page, index);
         let top = page.header_distance.min(page.margin_top).max(0.0);
         let bottom = page.footer_distance.min(page.margin_bottom).max(0.0);
         let _ = writeln!(
@@ -31,8 +82,9 @@ impl Generator<'_> {
         );
     }
 
-    /// Code that picks the first, even or default story of a page.
-    fn story_switch(&mut self, stories: &HeaderFooters, page: &PageSetup) -> String {
+    /// Code that picks the first, even or default story of a page; "first"
+    /// is the first page of the section.
+    fn story_switch(&mut self, stories: &HeaderFooters, page: &PageSetup, index: usize) -> String {
         let mut code = |blocks: &Option<Vec<Block>>| match blocks {
             Some(blocks) => format!("[{}]", self.story(blocks)),
             None => "none".to_string(),
@@ -52,7 +104,8 @@ impl Generator<'_> {
             return default;
         }
         format!(
-            "context {{ let p = here().page(); if p == 1 {{ {first} }} else if calc.even(p) {{ {even} }} else {{ {default} }} }}"
+            "context {{ let p = here().page(); if p == locate(<{}>).page() {{ {first} }} else if calc.even(p) {{ {even} }} else {{ {default} }} }}",
+            section_label(index)
         )
     }
 
@@ -62,6 +115,11 @@ impl Generator<'_> {
         self.blocks(blocks, false);
         std::mem::replace(&mut self.out, saved)
     }
+}
+
+/// The label marking where section `index` starts.
+fn section_label(index: usize) -> String {
+    format!("docgen-section-{index}")
 }
 
 /// `image(...)` for a picture of the document at its Word size.

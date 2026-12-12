@@ -5,14 +5,36 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Document {
-    pub page: PageSetup,
-    pub blocks: Vec<Block>,
-    pub headers: HeaderFooters,
-    pub footers: HeaderFooters,
+    /// Word sections in order; never empty.
+    pub sections: Vec<Section>,
     /// Images by the virtual path the Typst source refers to.
     pub files: BTreeMap<String, Vec<u8>>,
     /// Features outside the subset that were seen (and dropped or approximated).
     pub unsupported: BTreeSet<&'static str>,
+}
+
+/// A Word section: its page setup, header/footer stories and content.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Section {
+    pub page: PageSetup,
+    /// Stories of this section, those it does not name inherited from the
+    /// section before (as Word does).
+    pub headers: HeaderFooters,
+    pub footers: HeaderFooters,
+    /// How the section begins (`w:type`); the first one starts the document.
+    pub start: SectionStart,
+    pub blocks: Vec<Block>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SectionStart {
+    #[default]
+    NextPage,
+    /// On the same page (Typst cannot change the page there: see the
+    /// generator).
+    Continuous,
+    EvenPage,
+    OddPage,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -45,6 +67,15 @@ pub struct HeaderFooters {
 }
 
 impl HeaderFooters {
+    /// These stories, with the kinds they lack taken from `previous`.
+    pub fn inherit(self, previous: &Self) -> Self {
+        Self {
+            default: self.default.or_else(|| previous.default.clone()),
+            first: self.first.or_else(|| previous.first.clone()),
+            even: self.even.or_else(|| previous.even.clone()),
+        }
+    }
+
     pub fn is_empty(&self) -> bool {
         self.default.is_none() && self.first.is_none() && self.even.is_none()
     }

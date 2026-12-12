@@ -11,7 +11,7 @@ use crate::Error;
 use crate::drawing::{self, Drawing};
 use crate::model::{
     Block, Document, FieldKind, HeaderFooters, Inline, PageSetup, Paragraph, ParagraphProps,
-    RunProps,
+    RunProps, Section, SectionStart,
 };
 use crate::numbering::{NumberRef, Numbering};
 use crate::styles::{StyleSheet, ThemeFonts, paragraph_props, toggle, twips};
@@ -50,7 +50,9 @@ pub fn read(docx: &[u8]) -> Result<Document, Error> {
     let mut reader = Reader::new(&sheet, numbering, &package, &main);
     reader.footnotes = notes;
     let mut document = reader.document(&document)?;
-    document.page.even_and_odd = even_and_odd;
+    for section in &mut document.sections {
+        section.page.even_and_odd = even_and_odd;
+    }
     Ok(document)
 }
 
@@ -108,6 +110,8 @@ struct Reader<'a> {
     footnotes: HashMap<String, Element>,
     /// Inside a footnote: a reference there is ignored (Word allows none).
     in_footnote: bool,
+    /// The `w:sectPr` of the body paragraph just read: its section ends.
+    section_end: Option<Element>,
     unsupported: BTreeSet<&'static str>,
 }
 
@@ -123,57 +127,96 @@ impl<'a> Reader<'a> {
             fields: Vec::new(),
             footnotes: HashMap::new(),
             in_footnote: false,
+            section_end: None,
             unsupported: BTreeSet::new(),
         }
     }
 
+    /// The body, cut into sections: a paragraph's `w:sectPr` ends a
+    /// section, the body's last `w:sectPr` describes the final one.
     fn document(mut self, document: &Element) -> Result<Document, Error> {
+        let mut ended: Vec<(Vec<Block>, Element)> = Vec::new();
         let mut blocks = Vec::new();
-        let mut page = PageSetup::default();
-        let mut references = Vec::new();
+        let mut last = None;
         if let Some(body) = document.child("body") {
             for child in body.elements() {
                 if child.name == "sectPr" {
-                    (page, references) = self.section(child);
-                } else {
-                    self.block(child, &mut blocks);
+                    last = Some(child.clone());
+                    continue;
+                }
+                self.block(child, &mut blocks);
+                if let Some(sect) = self.section_end.take() {
+                    ended.push((std::mem::take(&mut blocks), sect));
                 }
             }
         }
-        let mut headers = HeaderFooters::default();
-        let mut footers = HeaderFooters::default();
         let body_relationships = self.relationships.clone();
-        for (is_header, kind, id) in references {
-            let Some(part) = body_relationships.get(&id) else {
-                continue;
-            };
-            let Some(root) = parse_part(self.package, part)? else {
-                continue;
-            };
-            self.relationships = relationships(self.package, part);
-            let mut story = Vec::new();
-            for child in root.elements() {
-                self.block(child, &mut story);
+        let mut sections: Vec<Section> = Vec::new();
+        // No final `w:sectPr`: the last section takes Word's defaults.
+        let last = (blocks, last.unwrap_or_default());
+        for (blocks, sect) in ended.into_iter().chain([last]) {
+            let (page, references) = self.section(&sect);
+            let (mut headers, mut footers) = (HeaderFooters::default(), HeaderFooters::default());
+            for (is_header, kind, id) in references {
+                let Some(story) = self.story(&body_relationships, &id)? else {
+                    continue;
+                };
+                let set = if is_header {
+                    &mut headers
+                } else {
+                    &mut footers
+                };
+                match kind.as_str() {
+                    "first" => set.first = Some(story),
+                    "even" => set.even = Some(story),
+                    _ => set.default = Some(story),
+                }
             }
-            let set = if is_header {
-                &mut headers
-            } else {
-                &mut footers
-            };
-            match kind.as_str() {
-                "first" => set.first = Some(story),
-                "even" => set.even = Some(story),
-                _ => set.default = Some(story),
+            if let Some(previous) = sections.last() {
+                headers = headers.inherit(&previous.headers);
+                footers = footers.inherit(&previous.footers);
             }
+            let start = match sect.child_val("type") {
+                _ if sections.is_empty() => SectionStart::NextPage,
+                Some("continuous") => SectionStart::Continuous,
+                Some("evenPage") => SectionStart::EvenPage,
+                Some("oddPage") => SectionStart::OddPage,
+                _ => SectionStart::NextPage,
+            };
+            sections.push(Section {
+                page,
+                headers,
+                footers,
+                start,
+                blocks,
+            });
         }
         Ok(Document {
-            page,
-            blocks,
-            headers,
-            footers,
+            sections,
             files: self.files,
             unsupported: self.unsupported,
         })
+    }
+
+    /// The blocks of the header or footer part relationship `id` names.
+    fn story(
+        &mut self,
+        body_relationships: &HashMap<String, String>,
+        id: &str,
+    ) -> Result<Option<Vec<Block>>, Error> {
+        let Some(part) = body_relationships.get(id) else {
+            return Ok(None);
+        };
+        let Some(root) = parse_part(self.package, part)? else {
+            return Ok(None);
+        };
+        self.relationships = relationships(self.package, part);
+        let mut story = Vec::new();
+        for child in root.elements() {
+            self.block(child, &mut story);
+        }
+        self.relationships = body_relationships.clone();
+        Ok(Some(story))
     }
 
     /// Page setup and the header/footer references: (header?, type, r:id).
@@ -271,8 +314,8 @@ impl<'a> Reader<'a> {
             list.overlay(&style_paragraph).overlay(&direct)
         };
         if let Some(ppr) = ppr {
-            if ppr.child("sectPr").is_some() {
-                self.unsupported.insert("sections");
+            if let Some(sect) = ppr.child("sectPr") {
+                self.section_end = Some(sect.clone());
             }
             if ppr.child("framePr").is_some() {
                 self.unsupported.insert("frames");
