@@ -58,16 +58,55 @@ fn every_fixture_converts_to_pdf_in_best_effort_mode() {
 
 #[test]
 fn strict_mode_refuses_documents_outside_the_subset() {
-    let error = convert(
-        &fixture("lists-vietnamese-text"),
-        &fonts(),
-        Options::default(),
-    )
-    .unwrap_err();
+    let error = convert(&fixture("images"), &fonts(), Options::default()).unwrap_err();
     let Error::Unsupported(features) = error else {
         panic!("expected Unsupported, got {error:?}");
     };
-    assert!(features.contains(&"numbering"), "{features:?}");
+    assert!(features.contains(&"images"), "{features:?}");
+}
+
+#[test]
+fn numbered_and_bulleted_lists_get_their_labels() {
+    let model = read_model(&fixture("lists-vietnamese-text")).unwrap();
+    assert!(
+        !model.unsupported.contains("numbering"),
+        "{:?}",
+        model.unsupported
+    );
+    let labels: Vec<&str> = model
+        .blocks
+        .iter()
+        .filter_map(|b| match b {
+            Block::Paragraph(p) => p.label.as_ref().map(|l| l.text.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert!(!labels.is_empty());
+    assert!(labels.iter().all(|l| !l.is_empty()), "{labels:?}");
+    // The fixture also has a header, still outside the strict subset.
+    convert(&fixture("lists-vietnamese-text"), &fonts(), BEST_EFFORT).unwrap();
+}
+
+#[test]
+fn footnotes_go_to_the_page_bottom() {
+    let mut package = docgen_ooxml::Package::read(
+        &docx_with_body(
+            r#"<w:p><w:r><w:t>Body</w:t></w:r><w:r><w:footnoteReference w:id="1"/></w:r></w:p>"#,
+        ),
+        &Default::default(),
+    )
+    .unwrap();
+    package
+        .set_part(
+            "word/footnotes.xml",
+            r#"<w:footnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:footnote w:type="separator" w:id="-1"><w:p/></w:footnote><w:footnote w:id="1"><w:p><w:r><w:footnoteRef/></w:r><w:r><w:t>Ghi chú</w:t></w:r></w:p></w:footnote></w:footnotes>"#.as_bytes().to_vec(),
+        )
+        .unwrap();
+    let docx = package.write().unwrap();
+    let source = typst_source(&docx, &fonts()).unwrap();
+    assert!(source.contains(r#"#footnote[#text("#), "{source}");
+    assert!(source.contains("Ghi chú"), "{source}");
+    convert(&docx, &fonts(), Options::default()).unwrap();
 }
 
 #[test]

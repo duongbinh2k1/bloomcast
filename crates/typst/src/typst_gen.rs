@@ -1,15 +1,15 @@
 //! DocModel → Typst source. User text always goes in as code-mode strings
-//! (`#"…"`), so only `\` and `"` need escaping (docs/13 §5). Word spacing is
-//! additive (after + before), so paragraph and block spacing are switched off
-//! and emitted as explicit `#v`.
+//! (`#"…"`), so only `\` and `"` need escaping (docs/13 §5). Paragraph and
+//! block spacing are switched off and Word's gaps emitted as explicit `#v`:
+//! at each boundary the larger of the `w:after` above and `w:before` below.
 
 use std::collections::BTreeSet;
 use std::fmt::Write;
 
 use crate::fonts::FontSet;
 use crate::model::{
-    Align, Block, Cell, CellAlign, Document, Inline, LineSpacing, Paragraph, RunProps, TabKind,
-    Table, TableBorders, VerticalAlign,
+    Align, Block, Cell, CellAlign, Document, Inline, Label, LabelSuffix, LineSpacing, Paragraph,
+    RunProps, TabKind, Table, TableBorders, VerticalAlign,
 };
 
 pub struct Generated {
@@ -26,6 +26,7 @@ pub fn generate(document: &Document, fonts: &FontSet) -> Generated {
         out: String::with_capacity(4096 + document.blocks.len() * 256),
         substitutions: BTreeSet::new(),
         approximations: BTreeSet::new(),
+        cell_width: None,
     };
     generator.preamble(document);
     generator.blocks(&document.blocks, true);
@@ -41,6 +42,8 @@ struct Generator<'a> {
     out: String,
     substitutions: BTreeSet<String>,
     approximations: BTreeSet<&'static str>,
+    /// Text width of the table cell being written, in points.
+    cell_width: Option<f64>,
 }
 
 /// A length in points, short and exact enough for layout.
@@ -90,17 +93,28 @@ impl Generator<'_> {
             string(&default_font)
         );
         self.out.push_str(
-            "#set par(spacing: 0pt, leading: 0pt, justify: false)\n#set block(spacing: 0pt)\n",
+            "#set par(spacing: 0pt, leading: 0pt, justify: false)\n#set block(spacing: 0pt)\n\
+             #set footnote.entry(separator: line(length: 144pt, stroke: 0.5pt), clearance: 12pt, gap: 2pt, indent: 0pt)\n",
         );
     }
 
     fn blocks(&mut self, blocks: &[Block], top_level: bool) {
         let mut pending_after = 0.0;
-        for block in blocks {
+        for (index, block) in blocks.iter().enumerate() {
             match block {
                 Block::Paragraph(paragraph) => {
+                    // Word keeps the larger of the gap above and below a
+                    // paragraph boundary, it does not add them.
                     let before = paragraph.props.space_before.unwrap_or(0.0);
-                    self.spacing(pending_after + before);
+                    if index == 0 && !top_level {
+                        // Word keeps a cell's first `w:before`; Typst drops
+                        // weak space at the top of a container.
+                        if before > 0.0 {
+                            let _ = writeln!(self.out, "#v({})", pt(before));
+                        }
+                    } else {
+                        self.spacing(f64::max(pending_after, before));
+                    }
                     self.paragraph(paragraph);
                     pending_after = paragraph.props.space_after.unwrap_or(0.0);
                 }
@@ -151,18 +165,21 @@ impl Generator<'_> {
         let metrics = self.fonts.line_metrics(&family);
         let natural = metrics.single() * size;
         let descent = metrics.descent * size;
+        // Word seats the baseline `ascent + line gap` below the line top.
+        let above = natural - descent;
         match paragraph.props.line.unwrap_or(LineSpacing::Auto(1.0)) {
-            // Extra space of a multiple/at-least line goes above the text.
-            LineSpacing::Auto(factor) => {
-                let pitch = natural * factor;
-                (pitch - descent, descent)
+            // A multiple above 1 adds its extra below the line; below 1 it
+            // scales the whole box, ascent included.
+            LineSpacing::Auto(factor) if factor < 1.0 => (above * factor, descent * factor),
+            LineSpacing::Auto(factor) => (above, natural * factor - above),
+            LineSpacing::AtLeast(line) => (above, natural.max(line) - above),
+            // An exact line splits its extra above and below the natural
+            // box; a shorter one keeps the descent and trims the top.
+            LineSpacing::Exact(line) if line >= natural => {
+                let extra = (line - natural) / 2.0;
+                (above + extra, descent + extra)
             }
-            LineSpacing::AtLeast(line) => {
-                let pitch = natural.max(line);
-                (pitch - descent, descent)
-            }
-            // Word seats the baseline four fifths down an exact line.
-            LineSpacing::Exact(line) => (line * 0.8, line * 0.2),
+            LineSpacing::Exact(line) => (line - descent, descent),
         }
     }
 
@@ -181,7 +198,7 @@ impl Generator<'_> {
         let align = props.align.unwrap_or_default();
         let _ = write!(
             self.out,
-            "#block(width: 100%, sticky: {})[#pad(left: {}, right: {})[#set text(top-edge: {}, bottom-edge: -{}); #set par(leading: 0pt, justify: {}, first-line-indent: (amount: {}, all: true), hanging-indent: {}); #set align({}); ",
+            "#block(width: 100%, sticky: {})[#pad(left: {}, right: {})[#set text(top-edge: {}, bottom-edge: -{}); #set par(leading: 0pt, justify: {}, first-line-indent: (amount: {}, all: true), hanging-indent: {}); #set align({}); #par[",
             props.keep_next == Some(true),
             pt(pad_left),
             pt(right),
@@ -196,6 +213,9 @@ impl Generator<'_> {
                 Align::Left | Align::Justify => "left",
             },
         );
+        if let Some(label) = &paragraph.label {
+            self.label(label, hanging);
+        }
         if paragraph
             .inlines
             .iter()
@@ -205,10 +225,19 @@ impl Generator<'_> {
             let mark = paragraph.mark.clone();
             self.text_run("\u{200B}", &mark);
         }
-        let mut tabs = props.tabs.as_deref().unwrap_or(&[]).iter();
+        self.inlines(paragraph);
+        // An explicit `par`: since Typst 0.13 lone inline content in a block is
+        // not a paragraph, so indents set on `par` would not apply.
+        self.out.push_str("]]]\n");
+    }
+
+    /// A paragraph's runs, tabs, breaks and footnotes.
+    fn inlines(&mut self, paragraph: &Paragraph) {
+        let mut tabs = paragraph.props.tabs.as_deref().unwrap_or(&[]).iter();
         for inline in &paragraph.inlines {
             match inline {
                 Inline::Text { text, props } => self.text_run(text, props),
+                Inline::Footnote(blocks) => self.footnote(blocks),
                 Inline::LineBreak => self.out.push_str("#linebreak()"),
                 Inline::Tab => {
                     // Typst has no tab stops: right/center stops push the rest
@@ -217,13 +246,56 @@ impl Generator<'_> {
                         Some(TabKind::Right | TabKind::Center) => self.out.push_str("#h(1fr)"),
                         _ => {
                             self.approximations.insert("tab-stops");
-                            self.out.push_str("#h(36pt)");
+                            let _ = write!(self.out, "#h({})", pt(DEFAULT_TAB));
                         }
                     }
                 }
             }
         }
-        self.out.push_str("]]\n");
+    }
+
+    /// Typst places the note text at the page bottom and numbers it. Its
+    /// paragraphs are written as runs only, so the number stays on the first
+    /// line of the note (a block would push it onto a line of its own).
+    fn footnote(&mut self, blocks: &[Block]) {
+        self.out.push_str("#footnote[");
+        let mut first = true;
+        for block in blocks {
+            match block {
+                Block::Paragraph(paragraph) => {
+                    if !first {
+                        self.out.push_str("#linebreak()");
+                    }
+                    first = false;
+                    self.inlines(paragraph);
+                }
+                Block::Table(_) | Block::PageBreak => {
+                    self.approximations.insert("footnote-content");
+                }
+            }
+        }
+        self.out.push(']');
+    }
+
+    /// A list label at the start of the first line. With a tab suffix the
+    /// text starts at the hanging indent when the label fits in it, else a
+    /// little after the label (Word moves on to the next tab stop).
+    fn label(&mut self, label: &Label, hanging: f64) {
+        match label.suffix {
+            LabelSuffix::Tab => {
+                let stop = if hanging > 0.0 { hanging } else { DEFAULT_TAB };
+                let _ = write!(self.out, "#context {{ let l = [");
+                self.text_run(&label.text, &label.props);
+                let _ = write!(
+                    self.out,
+                    "]; if measure(l).width < {stop} {{ box(width: {stop}, l) }} else {{ l + h({gap}) }} }}",
+                    stop = pt(stop),
+                    gap = pt(LABEL_GAP),
+                );
+            }
+            LabelSuffix::Space => self.text_run(&format!("{} ", label.text), &label.props),
+            LabelSuffix::Nothing => self.text_run(&label.text, &label.props),
+        }
     }
 
     fn text_run(&mut self, text: &str, props: &RunProps) {
@@ -235,6 +307,18 @@ impl Generator<'_> {
             text.to_uppercase()
         } else {
             text.to_string()
+        };
+        let text = match self.cell_width {
+            Some(width) if width > 0.0 => {
+                let size = props.size_or_default();
+                let bold = props.bold == Some(true);
+                breakable_words(&text, |word| {
+                    self.fonts
+                        .advance(&family, bold, word)
+                        .is_some_and(|em| em * size > width)
+                })
+            }
+            _ => text,
         };
         let mut open = 0;
         if props.underline == Some(true) {
@@ -329,7 +413,16 @@ impl Generator<'_> {
                     bottom: index + cell.row_span >= table.rows.len(),
                     right: cell.column + cell.col_span >= grid_width,
                 };
+                let width: f64 = table
+                    .columns
+                    .iter()
+                    .skip(cell.column)
+                    .take(cell.col_span)
+                    .sum::<f64>()
+                    - 2.0 * table.cell_padding;
+                let outer = self.cell_width.replace(width);
                 self.cell(cell, cell_stroke(&table.borders, cell, edges));
+                self.cell_width = outer;
             }
             if header && index + 1 == table.header_rows {
                 self.out.push_str("),\n");
@@ -358,6 +451,44 @@ impl Generator<'_> {
         self.blocks(&cell.blocks, false);
         self.out.push_str("],\n");
     }
+}
+
+/// Word breaks a word that is wider than its line between any two
+/// letters; Typst would let it overflow. Words too wide for the cell get a
+/// zero-width space between letters (not before combining marks).
+fn breakable_words(text: &str, too_wide: impl Fn(&str) -> bool) -> String {
+    if !text.split_whitespace().any(&too_wide) {
+        return text.to_string();
+    }
+    let mut out = String::with_capacity(text.len() * 2);
+    let mut word = String::new();
+    let flush = |word: &mut String, out: &mut String| {
+        if too_wide(word) {
+            for (i, c) in word.chars().enumerate() {
+                if i > 0 && !is_combining(c) {
+                    out.push('\u{200B}');
+                }
+                out.push(c);
+            }
+        } else {
+            out.push_str(word);
+        }
+        word.clear();
+    };
+    for c in text.chars() {
+        if c.is_whitespace() {
+            flush(&mut word, &mut out);
+            out.push(c);
+        } else {
+            word.push(c);
+        }
+    }
+    flush(&mut word, &mut out);
+    out
+}
+
+fn is_combining(c: char) -> bool {
+    matches!(u32::from(c), 0x0300..=0x036F | 0x1AB0..=0x1AFF | 0x1DC0..=0x1DFF | 0x20D0..=0x20FF | 0xFE20..=0xFE2F)
 }
 
 /// Which sides of a cell lie on the table's outer edge.
@@ -390,6 +521,12 @@ fn cell_stroke(table: &TableBorders, cell: &Cell, edges: Edges) -> String {
     )
 }
 
+/// Word's default tab stop interval (0.5").
+const DEFAULT_TAB: f64 = 36.0;
+
+/// Space after a label wider than its hanging indent.
+const LABEL_GAP: f64 = 6.0;
+
 /// A single Word border (`sz` 4 = half a point).
 const LINE: &str = "0.5pt + black";
 
@@ -404,6 +541,20 @@ mod tests {
             r#""a \"b\" \\ #c *d* $e$ [f] <g> @h""#
         );
         assert_eq!(string("x\u{0}y\nz"), "\"xy z\"");
+    }
+
+    #[test]
+    fn only_words_wider_than_the_cell_become_breakable() {
+        let wide = |w: &str| w.chars().count() > 5;
+        assert_eq!(breakable_words("short words", wide), "short words");
+        assert_eq!(
+            breakable_words("a longwords b", wide),
+            "a l\u{200B}o\u{200B}n\u{200B}g\u{200B}w\u{200B}o\u{200B}r\u{200B}d\u{200B}s b"
+        );
+        assert_eq!(
+            breakable_words("e\u{301}e\u{301}e\u{301}", |_| true),
+            "e\u{301}\u{200B}e\u{301}\u{200B}e\u{301}"
+        );
     }
 
     #[test]

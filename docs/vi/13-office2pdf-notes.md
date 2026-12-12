@@ -100,3 +100,11 @@ bytes ─► phát hiện OLE2 (file mã hóa) → lỗi UnsupportedEncryption
 5. Cảnh báo tách khỏi lỗi; `catch_unwind` quanh từng phần tử; giới hạn độ sâu.
 6. Pin `typst`/`typst-pdf`/`typst-layout` cùng phiên bản (0.15 tại thời điểm đọc).
 7. Không theo đuổi độ phủ của office2pdf; mọi thứ ngoài subset → Gotenberg.
+
+## 11. Bài học khi xây docgen-typst (12/2026)
+1. Word **gộp** khoảng cách ở ranh giới hai đoạn thành giá trị lớn hơn giữa `w:after` của đoạn trên và `w:before` của đoạn dưới, không cộng lại (office2pdf đo trên Word, LibreOffice cho kết quả giống trên các mẫu của chúng ta).
+2. Hộp dòng: chân chữ nằm cách đỉnh dòng `ascent + line gap`; giãn dòng `w:lineRule="auto"` hệ số lớn hơn 1 thêm phần dư **phía dưới** dòng, nhỏ hơn 1 thì co cả hộp; dòng cố định (exact) chia phần dư lên trên và xuống dưới. Đặt toàn bộ chiều cao dòng vào hộp dòng (`top-edge`/`bottom-edge`), không dùng `leading` vì Typst chỉ thêm leading giữa các dòng.
+3. Từ Typst 0.13, chữ đứng một mình trong một block **không phải đoạn văn**: `first-line-indent`/`hanging-indent` đặt trên `par` không có tác dụng nếu không bọc nội dung trong `par[...]` tường minh.
+4. `v` weak ở đầu một khối bị bỏ: `w:before` của đoạn đầu tiên trong ô bảng phải ghi thành khoảng cố định.
+5. PDF/A cần ngày tạo tài liệu: truyền thời điểm tạo vào, World vẫn không có đồng hồ.
+6. Đoạn trong chú thích cuối trang ghi dưới dạng run: một block trong `footnote[...]` đẩy số chú thích xuống dòng riêng.

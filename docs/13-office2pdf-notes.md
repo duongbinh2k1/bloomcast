@@ -100,3 +100,11 @@ Worth learning: **warnings are separate from errors** (render still produces a P
 5. Warnings separate from errors; `catch_unwind` around each element; depth limits.
 6. Pin `typst`/`typst-pdf`/`typst-layout` to the same version (0.15 at the time of reading).
 7. Do not chase office2pdf's coverage; everything outside the subset → Gotenberg.
+
+## 11. Lessons from building docgen-typst (2026-12)
+1. Word **collapses** the gap at a paragraph boundary to the larger of `w:after` above and `w:before` below; it does not add them (office2pdf's Word probes, confirmed by LibreOffice on our samples).
+2. Line box: the baseline sits `ascent + line gap` below the line top; a `w:lineRule="auto"` multiple above 1 adds its extra **below** the line, below 1 it scales the whole box; an exact line splits its extra above and below. Put the full pitch in the line box (`top-edge`/`bottom-edge`), not in `leading`, which Typst only adds between lines.
+3. Since Typst 0.13 inline content alone in a block is **not a paragraph**: `first-line-indent`/`hanging-indent` set on `par` do nothing unless the content is wrapped in an explicit `par[...]`.
+4. Weak `v` at the top of a container is dropped: a table cell's first `w:before` must be emitted as strong space.
+5. PDF/A needs a document date: pass the creation time in, the World still has no clock.
+6. Footnote paragraphs go in as runs: a block inside `footnote[...]` pushes the note number onto its own line.

@@ -2,7 +2,7 @@
 //! resolves styles, and records every feature outside the safe subset in
 //! `Document::unsupported` instead of failing.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use docgen_ooxml::{Limits, Package};
 use unicode_normalization::UnicodeNormalization;
@@ -12,6 +12,7 @@ use crate::model::{
     Align, Block, Cell, CellAlign, Document, Inline, PageSetup, Paragraph, ParagraphProps, Row,
     RunProps, Table,
 };
+use crate::numbering::{NumberRef, Numbering};
 use crate::styles::{
     StyleSheet, ThemeFonts, cell_borders, paragraph_props, table_borders, toggle, twips,
 };
@@ -34,7 +35,19 @@ pub fn read(docx: &[u8]) -> Result<Document, Error> {
     let styles = parse_part(&package, &format!("{folder}/styles.xml"))?;
     let theme = parse_part(&package, &format!("{folder}/theme/theme1.xml"))?;
     let sheet = StyleSheet::read(styles.as_ref(), ThemeFonts::read(theme.as_ref()));
-    Ok(Reader::new(&sheet).document(&document))
+    let numbering = parse_part(&package, &format!("{folder}/numbering.xml"))?;
+    let numbering = Numbering::read(numbering.as_ref(), &sheet);
+    let notes = parse_part(&package, &format!("{folder}/footnotes.xml"))?
+        .map(|root| {
+            root.elements()
+                .filter(|e| e.name == "footnote")
+                .filter_map(|e| Some((e.attr("id")?.to_string(), e.clone())))
+                .collect()
+        })
+        .unwrap_or_default();
+    let mut reader = Reader::new(&sheet, numbering);
+    reader.footnotes = notes;
+    Ok(reader.document(&document))
 }
 
 fn parse_part(package: &Package, name: &str) -> Result<Option<Element>, Error> {
@@ -46,13 +59,21 @@ fn parse_part(package: &Package, name: &str) -> Result<Option<Element>, Error> {
 
 struct Reader<'a> {
     sheet: &'a StyleSheet,
+    numbering: Numbering,
+    /// `footnotes.xml` by `w:id`.
+    footnotes: HashMap<String, Element>,
+    /// Inside a footnote: a reference there is ignored (Word allows none).
+    in_footnote: bool,
     unsupported: BTreeSet<&'static str>,
 }
 
 impl<'a> Reader<'a> {
-    fn new(sheet: &'a StyleSheet) -> Self {
+    fn new(sheet: &'a StyleSheet, numbering: Numbering) -> Self {
         Self {
             sheet,
+            numbering,
+            footnotes: HashMap::new(),
+            in_footnote: false,
             unsupported: BTreeSet::new(),
         }
     }
@@ -135,13 +156,27 @@ impl<'a> Reader<'a> {
         let ppr = p.child("pPr");
         let style_id = ppr.and_then(|ppr| ppr.child_val("pStyle"));
         let (style_paragraph, style_run) = self.sheet.paragraph_style(style_id);
-        let props = ppr.map_or(style_paragraph.clone(), |ppr| {
-            style_paragraph.overlay(&paragraph_props(ppr))
-        });
+        let direct = ppr.map(paragraph_props).unwrap_or_default();
+        // Direct numbering sits between the style and direct formatting;
+        // numbering from the style sits under the style's own indents.
+        let direct_number = ppr
+            .and_then(|ppr| ppr.child("numPr"))
+            .and_then(NumberRef::read);
+        let number = match &direct_number {
+            Some(n) => Some(n.clone()),
+            None => self.sheet.paragraph_number(style_id),
+        }
+        .filter(|n| !n.is_none());
+        let list = number
+            .as_ref()
+            .and_then(|n| self.numbering.paragraph_props(n))
+            .unwrap_or_default();
+        let props = if direct_number.is_some() {
+            style_paragraph.overlay(&list).overlay(&direct)
+        } else {
+            list.overlay(&style_paragraph).overlay(&direct)
+        };
         if let Some(ppr) = ppr {
-            if ppr.child("numPr").is_some() {
-                self.unsupported.insert("numbering");
-            }
             if ppr.child("sectPr").is_some() {
                 self.unsupported.insert("sections");
             }
@@ -157,9 +192,14 @@ impl<'a> Reader<'a> {
         if props.page_break_before == Some(true) {
             out.push(Block::PageBreak);
         }
+        let label = number
+            .as_ref()
+            .and_then(|n| self.numbering.next(n, &mark))
+            .map(Box::new);
         let mut current = Paragraph {
             props: props.clone(),
             mark,
+            label,
             inlines: Vec::new(),
         };
         self.inlines(p, &style_run, &mut current, out);
@@ -222,6 +262,7 @@ impl<'a> Reader<'a> {
                                 ..current.props.clone()
                             },
                             mark: current.mark.clone(),
+                            label: None,
                             inlines: Vec::new(),
                         };
                         let done = std::mem::replace(current, rest);
@@ -245,8 +286,13 @@ impl<'a> Reader<'a> {
                 "pict" | "object" => {
                     self.unsupported.insert("shapes");
                 }
-                "footnoteReference" | "endnoteReference" => {
-                    self.unsupported.insert("footnotes");
+                "footnoteReference" => {
+                    if let Some(note) = self.footnote(child) {
+                        current.inlines.push(note);
+                    }
+                }
+                "endnoteReference" => {
+                    self.unsupported.insert("endnotes");
                 }
                 "fldChar" | "instrText" => {
                     self.unsupported.insert("fields");
@@ -254,6 +300,33 @@ impl<'a> Reader<'a> {
                 _ => {}
             }
         }
+    }
+
+    /// The note a `w:footnoteReference` points at, read like body content.
+    fn footnote(&mut self, reference: &Element) -> Option<Inline> {
+        if self.in_footnote
+            || reference
+                .attr("customMarkFollows")
+                .is_some_and(|v| v == "1" || v == "true")
+        {
+            self.unsupported.insert("footnotes");
+            return None;
+        }
+        let Some(note) = reference
+            .attr("id")
+            .and_then(|id| self.footnotes.get(id))
+            .cloned()
+        else {
+            self.unsupported.insert("footnotes");
+            return None;
+        };
+        self.in_footnote = true;
+        let mut blocks = Vec::new();
+        for child in note.elements() {
+            self.block(child, &mut blocks);
+        }
+        self.in_footnote = false;
+        Some(Inline::Footnote(blocks))
     }
 
     fn table(&mut self, tbl: &Element) -> Table {

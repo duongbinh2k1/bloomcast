@@ -9,6 +9,7 @@ use crate::model::{
     Align, CellBorders, LineSpacing, ParagraphProps, RunProps, TabKind, TabStop, TableBorders,
     VerticalAlign,
 };
+use crate::numbering::NumberRef;
 use crate::xml::Element;
 
 /// Twentieths of a point.
@@ -28,6 +29,8 @@ struct Style {
     run: RunProps,
     /// Table styles: the lines `w:tblPr/w:tblBorders` draws.
     borders: Option<TableBorders>,
+    /// Paragraph styles: list numbering (`w:pPr/w:numPr`).
+    number: Option<NumberRef>,
 }
 
 #[derive(Debug, Default)]
@@ -107,6 +110,10 @@ impl StyleSheet {
                     .child("tblPr")
                     .and_then(|p| p.child("tblBorders"))
                     .map(table_borders),
+                number: style
+                    .child("pPr")
+                    .and_then(|p| p.child("numPr"))
+                    .and_then(NumberRef::read),
             };
             match style.attr("type") {
                 Some("paragraph") => {
@@ -143,6 +150,16 @@ impl StyleSheet {
             run = run.overlay(&style.run);
         }
         (paragraph, run)
+    }
+
+    /// List numbering a paragraph style (or one it is based on) applies.
+    pub fn paragraph_number(&self, id: Option<&str>) -> Option<NumberRef> {
+        let id = id
+            .filter(|id| self.paragraph_styles.contains_key(*id))
+            .or(self.default_paragraph_style.as_deref());
+        chain(&self.paragraph_styles, id)
+            .iter()
+            .find_map(|style| style.number.clone())
     }
 
     /// The lines a table style (or one it is based on) draws.

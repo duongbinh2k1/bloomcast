@@ -122,21 +122,41 @@ impl FontSet {
         (fallback, word.is_some())
     }
 
-    /// Word line metrics of the regular face of `family`.
-    pub fn line_metrics(&self, family: &str) -> LineMetrics {
-        let key = family.to_lowercase();
-        let Some(font) = self
-            .book
-            .select_family(&key)
+    /// The upright face of `family` closest to regular (or bold) weight.
+    fn face(&self, family: &str, bold: bool) -> Option<&Font> {
+        let weight = if bold { 700 } else { 400 };
+        self.book
+            .select_family(&family.to_lowercase())
             .filter_map(|i| self.fonts.get(i))
             .min_by_key(|f| {
                 let v = f.info().variant;
                 (
-                    v.weight.to_number().abs_diff(400),
+                    v.weight.to_number().abs_diff(weight),
                     v.style != Default::default(),
                 )
             })
-        else {
+    }
+
+    /// Width of `text` in ems (sum of glyph advances, no kerning); `None`
+    /// when the face or a glyph is missing.
+    pub fn advance(&self, family: &str, bold: bool, text: &str) -> Option<f64> {
+        let font = self.face(family, bold)?;
+        let face = ttf_parser::Face::parse(font.data(), font.index()).ok()?;
+        let upem = f64::from(face.units_per_em());
+        if upem <= 0.0 {
+            return None;
+        }
+        let mut total = 0.0;
+        for c in text.chars() {
+            let glyph = face.glyph_index(c)?;
+            total += f64::from(face.glyph_hor_advance(glyph)?);
+        }
+        Some(total / upem)
+    }
+
+    /// Word line metrics of the regular face of `family`.
+    pub fn line_metrics(&self, family: &str) -> LineMetrics {
+        let Some(font) = self.face(family, false) else {
             return FALLBACK_METRICS;
         };
         let Ok(face) = ttf_parser::Face::parse(font.data(), font.index()) else {

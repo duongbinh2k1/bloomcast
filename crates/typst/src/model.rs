@@ -47,14 +47,40 @@ pub struct Paragraph {
     pub props: ParagraphProps,
     /// Properties of the paragraph mark: size and font of an empty paragraph.
     pub mark: RunProps,
+    /// List label ("1.", "•") drawn before the first line.
+    pub label: Option<Box<Label>>,
     pub inlines: Vec<Inline>,
+}
+
+/// A list paragraph's label, already counted and formatted.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Label {
+    pub text: String,
+    pub props: RunProps,
+    pub suffix: LabelSuffix,
+}
+
+/// What separates a label from the text (`w:suff`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum LabelSuffix {
+    /// Up to the hanging indent (or the next tab stop if the label is wider).
+    #[default]
+    Tab,
+    Space,
+    Nothing,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Inline {
-    Text { text: String, props: RunProps },
+    Text {
+        text: String,
+        props: RunProps,
+    },
     Tab,
     LineBreak,
+    /// A footnote: its reference mark goes here, its paragraphs at the
+    /// bottom of the page.
+    Footnote(Vec<Block>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

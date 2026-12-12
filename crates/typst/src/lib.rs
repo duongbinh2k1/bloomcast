@@ -6,6 +6,7 @@
 
 mod fonts;
 pub mod model;
+mod numbering;
 mod parse;
 mod styles;
 mod typst_gen;

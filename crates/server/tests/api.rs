@@ -484,9 +484,9 @@ async fn typst_engine_renders_pdf_in_process() {
     assert_eq!(reply.header("x-docgen-engine"), "typst");
     assert!(reply.body.starts_with(b"%PDF"));
 
-    // Outside the subset (a numbered list): a clear 502 instead of a wrong PDF.
+    // Outside the subset (an equation): a clear 502 instead of a wrong PDF.
     let list = b64(&docx(
-        "<w:p><w:pPr><w:numPr><w:ilvl w:val=\"0\"/><w:numId w:val=\"1\"/></w:numPr></w:pPr><w:r><w:t>{{name}}</w:t></w:r></w:p>",
+        "<w:p><w:r><w:t>{{name}}</w:t></w:r><m:oMath xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\"/></w:p>",
     ));
     let request = json!({
         "template": {"inline": list},
@@ -500,6 +500,6 @@ async fn typst_engine_renders_pdf_in_process() {
         reply.json()["message"]
             .as_str()
             .unwrap()
-            .contains("numbering")
+            .contains("equations")
     );
 }
