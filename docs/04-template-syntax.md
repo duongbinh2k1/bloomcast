@@ -9,6 +9,8 @@
 - Default: `{{` and `}}`. Configurable (e.g. `[[ ]]`).
 - Whitespace inside a tag is ignored: `{{ name }}` ≡ `{{name}}`.
 - Escaping the opener: `\{{` → prints `{{` literally.
+- String literals use `"…"` or Word's smart quotes `“…”`; `\"` and `\\` escape inside a string. A closing delimiter inside a string does not end the tag: `{{x ?? "}}"}}`.
+- Field names may contain Unicode letters, digits and `_` (not starting with a digit).
 
 ## 2. Variables
 ```
@@ -29,7 +31,8 @@
 ```
 Loop helper variables: `{{@index}}` (from 0), `{{@number}}` (from 1), `{{@first}}`, `{{@last}}`, `{{@length}}`.
 Accessing the outer scope: `{{../company}}` or `{{@root.company}}`.
-Empty array: `{{#each items}}...{{else}}No data{{/each}}`.
+Empty array: `{{#each items}}...{{else}}No data{{/each}}` (`{{else if}}` is not allowed inside `#each`).
+Blocks nest at most 32 levels deep (E007).
 
 ### Loop scope rules — important
 The engine determines the **unit that gets repeated** from the positions of the opening/closing tags:
@@ -51,7 +54,8 @@ Paragraphs/rows that contain only control tags (no other content) are **removed*
 {{#if has_discount}} ... {{else if tier == "VIP"}} ... {{else}} ... {{/if}}
 {{#unless paid}} Unpaid {{/unless}}
 ```
-Supported expressions: `==`, `!=`, `>`, `>=`, `<`, `<=`, `and`, `or`, `not`, parentheses `()`, string/number literals, `true`/`false`/`null`.
+Supported expressions: `==`, `!=`, `>`, `>=`, `<`, `<=`, `and`, `or`, `not`, `??`, parentheses `()`, string/number literals, `true`/`false`/`null`.
+Precedence, lowest first: `or`, `and`, `not`, comparison (not chained: `a == b == c` is an error), `??`. A block may hold one `{{else}}`, after any `{{else if}}`.
 Truthy: anything other than `null`, `false`, `0`, `""`, an empty array.
 Show/hide scope follows the same rules as loops (inline / paragraph / row / table).
 

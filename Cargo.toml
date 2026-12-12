@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/ooxml", "crates/core", "crates/cli"]
-exclude = ["crates/ooxml/fuzz"]
+exclude = ["crates/ooxml/fuzz", "crates/core/fuzz"]
 
 [workspace.package]
 version = "0.0.0"

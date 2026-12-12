@@ -1,0 +1,390 @@
+//! Recursive-descent parser for one tag's content.
+
+use super::SyntaxError;
+use super::ast::{BlockKind, Expr, Filter, Literal, Path, PathRoot, Segment, Tag, TagOption};
+use super::lexer::{Spanned, Token, tokenize};
+
+const SPECIAL_VARIABLES: &[&str] = &["index", "number", "first", "last", "length"];
+const LOOP_SCOPES: &[&str] = &["inline", "paragraph", "row", "table", "section"];
+const EACH_OPTIONS: &[&str] = &["scope", "merge"];
+const IMAGE_OPTIONS: &[&str] = &["width", "height"];
+
+/// Parses the text between the delimiters (`{{` and `}}` excluded).
+pub fn parse_tag(source: &str) -> Result<Tag, SyntaxError> {
+    let chars: Vec<char> = source.chars().collect();
+    let Some(first) = chars.iter().position(|c| !c.is_whitespace()) else {
+        return Err(SyntaxError::new("empty tag", 0));
+    };
+    let rest = first + 1;
+    match chars[first] {
+        '!' => Ok(Tag::Comment),
+        '>' => Err(SyntaxError::new(
+            "sub-templates are not supported yet",
+            first,
+        )),
+        '#' => Parser::new(&chars, rest)?.block_open(first),
+        '/' => Parser::new(&chars, rest)?.block_close(first),
+        '%' => Parser::new(&chars, rest)?.image(),
+        '~' => Parser::new(&chars, rest)?.rich_text(),
+        _ => Parser::new(&chars, first)?.output_or_else(),
+    }
+}
+
+struct Parser {
+    tokens: Vec<Spanned>,
+    at: usize,
+}
+
+impl Parser {
+    fn new(chars: &[char], from: usize) -> Result<Self, SyntaxError> {
+        Ok(Self {
+            tokens: tokenize(chars, from)?,
+            at: 0,
+        })
+    }
+
+    fn peek(&self) -> &Token {
+        &self.tokens[self.at].0
+    }
+
+    fn column(&self) -> usize {
+        self.tokens[self.at].1
+    }
+
+    fn bump(&mut self) -> Token {
+        let token = self.tokens[self.at].0.clone();
+        if self.at + 1 < self.tokens.len() {
+            self.at += 1;
+        }
+        token
+    }
+
+    fn fail<T>(&self, message: impl Into<String>) -> Result<T, SyntaxError> {
+        Err(SyntaxError::new(message, self.column()))
+    }
+
+    fn unexpected<T>(&self) -> Result<T, SyntaxError> {
+        self.fail(format!("unexpected {}", self.peek()))
+    }
+
+    fn expect(&mut self, wanted: &Token, what: &str) -> Result<(), SyntaxError> {
+        if self.peek() == wanted {
+            self.bump();
+            Ok(())
+        } else {
+            self.fail(format!("expected {what}, found {}", self.peek()))
+        }
+    }
+
+    fn is_word(&self, word: &str) -> bool {
+        matches!(self.peek(), Token::Ident(name) if name == word)
+    }
+
+    fn end(&self) -> Result<(), SyntaxError> {
+        if *self.peek() == Token::End {
+            Ok(())
+        } else {
+            self.unexpected()
+        }
+    }
+
+    fn finish<T>(&self, value: T) -> Result<T, SyntaxError> {
+        self.end().map(|()| value)
+    }
+
+    // ---------- tags ----------
+
+    fn output_or_else(mut self) -> Result<Tag, SyntaxError> {
+        if self.is_word("else") {
+            self.bump();
+            if self.is_word("if") {
+                self.bump();
+                let cond = self.expr()?;
+                return self.finish(Tag::ElseIf(cond));
+            }
+            return self.finish(Tag::Else);
+        }
+        let expr = self.expr()?;
+        let mut filters = Vec::new();
+        while *self.peek() == Token::Pipe {
+            self.bump();
+            filters.push(self.filter()?);
+        }
+        self.finish(Tag::Output { expr, filters })
+    }
+
+    fn filter(&mut self) -> Result<Filter, SyntaxError> {
+        let Token::Ident(name) = self.peek().clone() else {
+            return self.fail(format!("expected a formatter name, found {}", self.peek()));
+        };
+        self.bump();
+        let mut args = Vec::new();
+        while *self.peek() == Token::Colon {
+            self.bump();
+            if matches!(self.peek(), Token::End | Token::Pipe | Token::Colon) {
+                return self.fail(format!("expected an argument, found {}", self.peek()));
+            }
+            args.push(self.primary()?);
+        }
+        Ok(Filter { name, args })
+    }
+
+    fn block_open(mut self, hash: usize) -> Result<Tag, SyntaxError> {
+        let keyword = match self.peek() {
+            Token::Ident(name) if self.column() == hash + 1 => name.clone(),
+            _ => {
+                return self.fail(format!(
+                    "expected a block name after \"#\", found {}",
+                    self.peek()
+                ));
+            }
+        };
+        self.bump();
+        match keyword.as_str() {
+            "each" => self.each(),
+            "if" => {
+                let cond = self.expr()?;
+                self.finish(Tag::If(cond))
+            }
+            "unless" => {
+                let cond = self.expr()?;
+                self.finish(Tag::Unless(cond))
+            }
+            other => Err(SyntaxError::new(
+                format!("unknown block \"#{other}\" (use #each, #if or #unless)"),
+                hash,
+            )),
+        }
+    }
+
+    fn each(mut self) -> Result<Tag, SyntaxError> {
+        let list = self.expr()?;
+        let (mut item, mut index) = (None, None);
+        if self.is_word("as") {
+            self.bump();
+            self.expect(&Token::Pipe, "\"|\"")?;
+            item = Some(self.ident("a loop variable name")?);
+            if let Token::Ident(name) = self.peek().clone() {
+                self.bump();
+                index = Some(name);
+            }
+            self.expect(&Token::Pipe, "\"|\"")?;
+        }
+        let options = self.options(EACH_OPTIONS)?;
+        if let Some(scope) = options.iter().find(|o| o.name == "scope")
+            && !LOOP_SCOPES.contains(&scope.value.as_str())
+        {
+            return self.fail(format!(
+                "scope must be one of {}, found \"{}\"",
+                LOOP_SCOPES.join(", "),
+                scope.value
+            ));
+        }
+        self.finish(Tag::Each {
+            list,
+            item,
+            index,
+            options,
+        })
+    }
+
+    fn block_close(mut self, slash: usize) -> Result<Tag, SyntaxError> {
+        let kind = match self.peek() {
+            Token::Ident(name) if self.column() == slash + 1 => match name.as_str() {
+                "each" => BlockKind::Each,
+                "if" => BlockKind::If,
+                "unless" => BlockKind::Unless,
+                other => {
+                    return Err(SyntaxError::new(
+                        format!("unknown block \"/{other}\""),
+                        slash,
+                    ));
+                }
+            },
+            _ => {
+                return self.fail(format!(
+                    "expected a block name after \"/\", found {}",
+                    self.peek()
+                ));
+            }
+        };
+        self.bump();
+        self.finish(Tag::Close(kind))
+    }
+
+    fn image(mut self) -> Result<Tag, SyntaxError> {
+        let path = self.path()?;
+        let options = self.options(IMAGE_OPTIONS)?;
+        self.finish(Tag::Image { path, options })
+    }
+
+    fn rich_text(mut self) -> Result<Tag, SyntaxError> {
+        let path = self.path()?;
+        self.finish(Tag::RichText(path))
+    }
+
+    /// `name="value"` pairs until the end of the tag.
+    fn options(&mut self, allowed: &[&str]) -> Result<Vec<TagOption>, SyntaxError> {
+        let mut options = Vec::new();
+        while let Token::Ident(name) = self.peek().clone() {
+            if !allowed.contains(&name.as_str()) {
+                return self.fail(format!(
+                    "unknown option \"{name}\" (allowed: {})",
+                    allowed.join(", ")
+                ));
+            }
+            self.bump();
+            self.expect(&Token::Assign, "\"=\"")?;
+            let Token::Str(value) = self.peek().clone() else {
+                return self.fail(format!("expected a string, found {}", self.peek()));
+            };
+            self.bump();
+            options.push(TagOption { name, value });
+        }
+        Ok(options)
+    }
+
+    fn ident(&mut self, what: &str) -> Result<String, SyntaxError> {
+        match self.peek().clone() {
+            Token::Ident(name) => {
+                self.bump();
+                Ok(name)
+            }
+            other => self.fail(format!("expected {what}, found {other}")),
+        }
+    }
+
+    // ---------- expressions: or < and < not < comparison < ?? < primary ----------
+
+    fn expr(&mut self) -> Result<Expr, SyntaxError> {
+        let mut left = self.and()?;
+        while self.is_word("or") {
+            self.bump();
+            left = Expr::Or(Box::new(left), Box::new(self.and()?));
+        }
+        Ok(left)
+    }
+
+    fn and(&mut self) -> Result<Expr, SyntaxError> {
+        let mut left = self.not()?;
+        while self.is_word("and") {
+            self.bump();
+            left = Expr::And(Box::new(left), Box::new(self.not()?));
+        }
+        Ok(left)
+    }
+
+    fn not(&mut self) -> Result<Expr, SyntaxError> {
+        if self.is_word("not") {
+            self.bump();
+            return Ok(Expr::Not(Box::new(self.not()?)));
+        }
+        self.comparison()
+    }
+
+    fn comparison(&mut self) -> Result<Expr, SyntaxError> {
+        let left = self.coalesce()?;
+        if let Token::Op(op) = *self.peek() {
+            self.bump();
+            return Ok(Expr::Compare(
+                Box::new(left),
+                op,
+                Box::new(self.coalesce()?),
+            ));
+        }
+        Ok(left)
+    }
+
+    fn coalesce(&mut self) -> Result<Expr, SyntaxError> {
+        let mut left = self.primary()?;
+        while *self.peek() == Token::Coalesce {
+            self.bump();
+            left = Expr::Coalesce(Box::new(left), Box::new(self.primary()?));
+        }
+        Ok(left)
+    }
+
+    fn primary(&mut self) -> Result<Expr, SyntaxError> {
+        let literal = match self.peek() {
+            Token::Str(s) => Some(Literal::String(s.clone())),
+            Token::Number(n) => Some(Literal::Number(*n)),
+            Token::Ident(w) if w == "true" => Some(Literal::Bool(true)),
+            Token::Ident(w) if w == "false" => Some(Literal::Bool(false)),
+            Token::Ident(w) if w == "null" => Some(Literal::Null),
+            _ => None,
+        };
+        if let Some(literal) = literal {
+            self.bump();
+            return Ok(Expr::Literal(literal));
+        }
+        match self.peek() {
+            Token::LParen => {
+                self.bump();
+                let inner = self.expr()?;
+                self.expect(&Token::RParen, "\")\"")?;
+                Ok(inner)
+            }
+            Token::Ident(w) if matches!(w.as_str(), "and" | "or" | "not") => {
+                self.fail(format!("expected an expression, found {}", self.peek()))
+            }
+            Token::Ident(_) | Token::At(_) | Token::Up => self.path().map(Expr::Path),
+            other => self.fail(format!("expected an expression, found {other}")),
+        }
+    }
+
+    fn path(&mut self) -> Result<Path, SyntaxError> {
+        let root = match self.peek().clone() {
+            Token::At(name) if name == "root" => {
+                self.bump();
+                PathRoot::Root
+            }
+            Token::At(name) if SPECIAL_VARIABLES.contains(&name.as_str()) => {
+                self.bump();
+                return Ok(Path {
+                    root: PathRoot::Special(name),
+                    segments: Vec::new(),
+                });
+            }
+            Token::At(name) => return self.fail(format!("unknown special variable \"@{name}\"")),
+            Token::Up => {
+                let mut levels = 0;
+                while *self.peek() == Token::Up {
+                    self.bump();
+                    levels += 1;
+                }
+                PathRoot::Parent(levels)
+            }
+            _ => PathRoot::Current,
+        };
+        let mut segments = Vec::new();
+        if root != PathRoot::Root {
+            segments.push(Segment::Field(self.ident("a field name")?));
+        }
+        loop {
+            match self.peek() {
+                Token::Dot => {
+                    self.bump();
+                    segments.push(Segment::Field(self.ident("a field name")?));
+                }
+                Token::LBracket if !segments.is_empty() => {
+                    self.bump();
+                    let index = match *self.peek() {
+                        Token::Number(n)
+                            if n >= 0.0 && n.fract() == 0.0 && n <= u32::MAX as f64 =>
+                        {
+                            n as usize
+                        }
+                        _ => {
+                            return self
+                                .fail(format!("expected an array index, found {}", self.peek()));
+                        }
+                    };
+                    self.bump();
+                    self.expect(&Token::RBracket, "\"]\"")?;
+                    segments.push(Segment::Index(index));
+                }
+                _ => return Ok(Path { root, segments }),
+            }
+        }
+    }
+}

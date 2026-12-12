@@ -7,7 +7,7 @@ Project: **docgen** (working name) — an open-source (Apache-2.0) engine that f
 The user communicates in Vietnamese; reply in Vietnamese. Repo files (code, docs source, this file) are in English.
 
 ## Current status
-Git repo (no commits yet), Rust workspace, edition 2024 (toolchain 1.100, MSRV 1.89). **S0** (workspace, CI, LICENSE) and **S1** (crate `docgen-ooxml`: package read/write with safety limits) and **S2** (run normalization in `docgen-core::normalize`: tags merged into the first run, byte range of each tag, E001/E009/W103) are done; `docgen-cli` is an empty shell. Next: **S3 tag parser** (`docs/12-development-plan.md`). M0 gates G1/G2 are not passed yet. The name `docgen` is temporary — it is taken on crates.io, so every crate has `publish = false`.
+Git repo (no commits yet), Rust workspace, edition 2024 (toolchain 1.100, MSRV 1.89). **S0** (workspace, CI, LICENSE) and **S1** (crate `docgen-ooxml`: package read/write with safety limits) and **S2** (run normalization in `docgen-core::normalize`: tags merged into the first run, byte range of each tag, E001/E009/W103) and **S3** (tag parser in `docgen-core::syntax`: AST with a canonical `Display`, block checks E001–E004/E007) are done; `docgen-cli` is an empty shell. Next: **S4 scope + IR** (`docs/12-development-plan.md`). M0 gates G1/G2 are not passed yet. The name `docgen` is temporary — it is taken on crates.io, so every crate has `publish = false`.
 
 ## Read before doing anything
 1. `docs/README.md` (English source; Vietnamese translation in `docs/vi/`) — index, reading order, glossary (template, tag, compile, render, convert, safe subset, run)
@@ -47,7 +47,7 @@ Git repo (no commits yet), Rust workspace, edition 2024 (toolchain 1.100, MSRV 1
 - `cargo clippy --workspace --all-targets -- -D warnings` and `cargo fmt --all` — CI runs both (`.github/workflows/ci.yml`)
 - `cargo build -p docgen-core --target wasm32-unknown-unknown` — CI checks core builds for wasm (the local machine uses Homebrew Rust without the wasm target)
 - `cargo run -p docgen-ooxml --example inspect -- file.docx` — lists parts/relationships and checks the round trip is byte-identical (use for real templates kept outside the repo)
-- `cargo run -p docgen-core --example normalize -- file.docx [--out out.docx]` — runs normalization on a real template (kept outside the repo) and prints tags/diagnostics
-- `cd crates/ooxml && cargo +nightly fuzz run read_package` — fuzzes zip reading (the fuzz crate is outside the workspace)
+- `cargo run -p docgen-core --example normalize -- file.docx [--out out.docx]` — normalizes and parses a real template (kept outside the repo), printing each tag, its canonical form and diagnostics
+- `cd crates/ooxml && cargo +nightly fuzz run read_package`, `cd crates/core && cargo +nightly fuzz run parse_tag` (or `normalize_part`) — fuzz targets (fuzz crates are outside the workspace)
 - Planned: `cargo run -p docgen-cli -- render --template t.docx --data d.json --out out.docx`; `docker compose up` (server + Gotenberg)
 - Error codes added so far: E006 unsupported/encrypted format, E007 safety limit exceeded, E008 malformed/unsafe package, E009 non-text element inside a tag, E010 invalid option (`docs/04-template-syntax.md` §9)

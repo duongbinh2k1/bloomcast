@@ -1,11 +1,12 @@
 //! Dev tool: `cargo run -p docgen-core --example normalize -- file.docx [--out normalized.docx]`
-//! Normalizes runs in the document, headers and footers, prints the tags found
-//! and diagnostics, and optionally writes the normalized package.
+//! Normalizes runs in the document, headers and footers, parses every tag, prints
+//! the tags (canonical form) and diagnostics, and optionally writes the normalized package.
 
 use std::process::ExitCode;
 
 use docgen_core::normalize::{Delimiters, SpanKind, normalize_package};
 use docgen_core::ooxml::{Limits, Package};
+use docgen_core::syntax::{BUILTIN_FORMATTERS, parse_part};
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -49,10 +50,14 @@ fn run(path: &str, out: Option<&str>) -> Result<(), String> {
             original,
             part.xml.len()
         );
-        for span in &part.spans {
-            println!("    {}  (paragraph {})", span.text, span.location.paragraph);
+        let parsed = parse_part(&part, &Delimiters::default(), BUILTIN_FORMATTERS);
+        for tag in &parsed.tags {
+            println!(
+                "    {}  =>  {}  (paragraph {})",
+                tag.text, tag.tag, tag.location.paragraph
+            );
         }
-        for diagnostic in &part.diagnostics {
+        for diagnostic in part.diagnostics.iter().chain(&parsed.diagnostics) {
             println!("    ! {diagnostic}");
         }
         package

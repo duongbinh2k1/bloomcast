@@ -1,0 +1,29 @@
+[package]
+name = "docgen-core-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+docgen-core = { path = ".." }
+
+# Not part of the main workspace: cargo-fuzz needs nightly.
+[workspace]
+
+[[bin]]
+name = "parse_tag"
+path = "fuzz_targets/parse_tag.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "normalize_part"
+path = "fuzz_targets/normalize_part.rs"
+test = false
+doc = false
+bench = false

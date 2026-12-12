@@ -9,6 +9,8 @@
 - Mặc định: `{{` và `}}`. Cấu hình được (vd. `[[ ]]`).
 - Khoảng trắng trong tag được bỏ qua: `{{ ten }}` ≡ `{{ten}}`.
 - Escape dấu mở: `\{{` → in ra `{{` nguyên văn.
+- Chuỗi literal dùng `"…"` hoặc ngoặc kép kiểu Word `“…”`; `\"` và `\\` là escape trong chuỗi. Dấu đóng nằm trong chuỗi không kết thúc tag: `{{x ?? "}}"}}`.
+- Tên field được chứa chữ Unicode, chữ số và `_` (không bắt đầu bằng chữ số).
 
 ## 2. Biến
 ```
@@ -29,7 +31,8 @@
 ```
 Biến phụ trong vòng lặp: `{{@index}}` (từ 0), `{{@number}}` (từ 1), `{{@first}}`, `{{@last}}`, `{{@length}}`.
 Truy cập phạm vi ngoài: `{{../cong_ty}}` hoặc `{{@root.cong_ty}}`.
-Mảng rỗng: `{{#each items}}...{{else}}Không có dữ liệu{{/each}}`.
+Mảng rỗng: `{{#each items}}...{{else}}Không có dữ liệu{{/each}}` (không dùng `{{else if}}` trong `#each`).
+Khối lồng nhau tối đa 32 cấp (E007).
 
 ### Quy tắc phạm vi lặp (scope) — quan trọng
 Engine xác định **đơn vị được nhân bản** dựa vào vị trí tag mở/đóng:
@@ -51,7 +54,8 @@ Bộ dò scope đi xuyên content control (`w:sdt`/`w:sdtContent`, kể cả lo�
 {{#if co_giam_gia}} ... {{else if loai == "VIP"}} ... {{else}} ... {{/if}}
 {{#unless da_thanh_toan}} Chưa thanh toán {{/unless}}
 ```
-Biểu thức hỗ trợ: `==`, `!=`, `>`, `>=`, `<`, `<=`, `and`, `or`, `not`, ngoặc `()`, literal chuỗi/số/`true`/`false`/`null`.
+Biểu thức hỗ trợ: `==`, `!=`, `>`, `>=`, `<`, `<=`, `and`, `or`, `not`, `??`, ngoặc `()`, literal chuỗi/số/`true`/`false`/`null`.
+Độ ưu tiên, từ thấp đến cao: `or`, `and`, `not`, so sánh (không nối chuỗi: `a == b == c` là lỗi), `??`. Một khối có tối đa một `{{else}}`, đặt sau mọi `{{else if}}`.
 Truthy: khác `null`, `false`, `0`, `""`, mảng rỗng.
 Phạm vi ẩn/hiện theo cùng quy tắc như vòng lặp (inline / đoạn / hàng / bảng).
 

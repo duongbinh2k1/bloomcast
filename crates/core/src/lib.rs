@@ -6,6 +6,7 @@
 mod diagnostic;
 mod error;
 pub mod normalize;
+pub mod syntax;
 
 pub use diagnostic::{Diagnostic, Location, TableCell};
 pub use docgen_ooxml as ooxml;
