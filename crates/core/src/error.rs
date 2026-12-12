@@ -1,4 +1,6 @@
 use docgen_ooxml::PackageError;
+
+use crate::Diagnostic;
 use thiserror::Error;
 
 /// Errors that stop compilation before template diagnostics can be collected.
@@ -15,6 +17,10 @@ pub enum CoreError {
     #[error("invalid option: {0}")]
     InvalidOption(String),
 
+    /// The template has errors; warnings follow the errors.
+    #[error("template has {} error(s); first: {}", .0.iter().filter(|d| d.is_error()).count(), .0.first().map(ToString::to_string).unwrap_or_default())]
+    Template(Vec<Diagnostic>),
+
     /// An unexpected failure inside docgen (a bug).
     #[error("internal error: {0}")]
     Internal(String),
@@ -27,6 +33,10 @@ impl CoreError {
             Self::Package(err) => err.code(),
             Self::InvalidXml { .. } => "E008",
             Self::InvalidOption(_) => "E010",
+            Self::Template(diagnostics) => diagnostics
+                .iter()
+                .find(|d| d.is_error())
+                .map_or("E999", |d| d.code),
             Self::Internal(_) => "E999",
         }
     }

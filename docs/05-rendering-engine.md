@@ -23,8 +23,8 @@ A DOCX is a zip file containing XML parts:
    - Runs left with no text and no other content after merging are removed; a `<w:t>` that gains leading/trailing whitespace gets `xml:space="preserve"`.
    - Do not touch runs with `<w:fldChar>`/`<w:instrText>` (fields) unless the tag lies entirely in displayed text.
 3. **Tokenize + parse** tags into an AST per `04-template-syntax.md`.
-4. **Determine the scope** of each block (inline/paragraph/row/table/section) from the common ancestor XML node of its opening and closing tags. Content controls (`w:sdt`/`w:sdtContent`) are transparent for the ancestor search: pass through them, never treat them as a boundary.
-5. **Build the IR**: a sequence of static XML *segments* interleaved with *dynamic nodes* (variables, loop blocks, condition blocks, images). Static segments are stored as bytes so rendering is just concatenation.
+4. **Determine the scope** of each block (inline/paragraph/row/table/section) from the common ancestor XML node of its opening and closing tags. Content controls (`w:sdt`/`w:sdtContent`) are transparent for the ancestor search: pass through them, never treat them as a boundary. Common ancestor `p` → inline; `tc`/`tr` → that row; `tbl` → the rows from the opening row to the closing row; anything else → the sibling paragraphs (or content controls, tables) from the opening one to the closing one. A unit holding only control tags is dropped and the block starts after it/ends before it (`04-template-syntax.md` §3).
+5. **Build the IR**: a sequence of static XML *segments* interleaved with *dynamic nodes* (variables, loop blocks, condition blocks, images). Static segments are stored as bytes so rendering is just concatenation. Every `<w:t>` holding a tag gets `xml:space="preserve"` at compile time. The IR is serializable (`CompiledTemplate`, serde) for caching.
 6. **Lint + generate the schema** from the IR.
 7. **Cache** the IR by `sha256(template bytes) + engine version + configuration`.
 

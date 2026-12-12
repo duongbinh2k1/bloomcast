@@ -2,8 +2,10 @@
 
 use std::fmt;
 
+use serde::{Deserialize, Serialize};
+
 /// A table cell, 1-based. `table` counts tables in document order within the part.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TableCell {
     pub table: usize,
     pub row: usize,
@@ -11,7 +13,7 @@ pub struct TableCell {
 }
 
 /// Where something is in a template.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Location {
     /// Part name, e.g. `word/document.xml`.
     pub part: String,
@@ -38,7 +40,7 @@ impl fmt::Display for Location {
 }
 
 /// An error (`E…`) or warning (`W…`) found in a template.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Diagnostic {
     pub code: &'static str,
     pub message: String,
@@ -54,5 +56,43 @@ impl Diagnostic {
 impl fmt::Display for Diagnostic {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{} {} — {}", self.code, self.message, self.location)
+    }
+}
+
+/// Every diagnostic code docgen emits (`docs/04-template-syntax.md` §9).
+pub const CODES: &[&str] = &[
+    "E001", "E002", "E003", "E004", "E005", "E006", "E007", "E008", "E009", "E010", "E999", "W101",
+    "W103", "W104", "W201",
+];
+
+/// Deserialized form of [`Diagnostic`]: the code is matched against [`CODES`].
+#[derive(Deserialize)]
+struct StoredDiagnostic {
+    code: String,
+    message: String,
+    location: Location,
+}
+
+impl<'de> Deserialize<'de> for Diagnostic {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Self::try_from(StoredDiagnostic::deserialize(deserializer)?)
+            .map_err(serde::de::Error::custom)
+    }
+}
+
+impl TryFrom<StoredDiagnostic> for Diagnostic {
+    type Error = String;
+
+    fn try_from(stored: StoredDiagnostic) -> Result<Self, Self::Error> {
+        let code = CODES
+            .iter()
+            .find(|known| **known == stored.code)
+            .copied()
+            .ok_or_else(|| format!("unknown diagnostic code {:?}", stored.code))?;
+        Ok(Self {
+            code,
+            message: stored.message,
+            location: stored.location,
+        })
     }
 }

@@ -3,12 +3,15 @@
 //! This crate must stay free of file and network I/O so it compiles to `wasm32`.
 //! Compilation and rendering land in later sprints (see `docs/12-development-plan.md`).
 
+mod compile;
 mod diagnostic;
 mod error;
+pub mod ir;
 pub mod normalize;
 pub mod syntax;
 
-pub use diagnostic::{Diagnostic, Location, TableCell};
+pub use compile::{CompiledPart, CompiledTemplate, Engine, Options};
+pub use diagnostic::{CODES, Diagnostic, Location, TableCell};
 pub use docgen_ooxml as ooxml;
 pub use error::CoreError;
 

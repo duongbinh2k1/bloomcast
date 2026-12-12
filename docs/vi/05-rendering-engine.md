@@ -23,8 +23,8 @@ DOCX là file zip chứa các part XML:
    - Run không còn chữ và không còn nội dung nào khác sau khi gộp thì bị xóa; `<w:t>` có khoảng trắng ở đầu/cuối thì được thêm `xml:space="preserve"`.
    - Không đụng tới run có `<w:fldChar>`/`<w:instrText>` (field) trừ khi tag nằm hoàn toàn trong text hiển thị.
 3. **Tokenize + parse** tag thành AST theo `04-template-syntax.md`.
-4. **Xác định scope** của khối (inline/đoạn/hàng/bảng/section) dựa vào vị trí node XML tổ tiên chung của tag mở và đóng. Content control (`w:sdt`/`w:sdtContent`) trong suốt với việc tìm tổ tiên: đi xuyên qua, không coi là ranh giới.
-5. **Dựng IR**: chuỗi các *segment* XML tĩnh xen kẽ *node động* (biến, khối lặp, khối điều kiện, ảnh). Segment tĩnh lưu dưới dạng bytes để render chỉ là nối chuỗi.
+4. **Xác định scope** của khối (inline/đoạn/hàng/bảng/section) dựa vào vị trí node XML tổ tiên chung của tag mở và đóng. Content control (`w:sdt`/`w:sdtContent`) trong suốt với việc tìm tổ tiên: đi xuyên qua, không coi là ranh giới. Tổ tiên chung là `p` → inline; `tc`/`tr` → hàng đó; `tbl` → các hàng từ hàng có tag mở đến hàng có tag đóng; còn lại → các đoạn (hoặc content control, bảng) anh em từ cái chứa tag mở đến cái chứa tag đóng. Đơn vị chỉ chứa tag điều khiển bị bỏ, khối bắt đầu sau nó/kết thúc trước nó (`04-template-syntax.md` §3).
+5. **Dựng IR**: chuỗi các *segment* XML tĩnh xen kẽ *node động* (biến, khối lặp, khối điều kiện, ảnh). Segment tĩnh lưu dưới dạng bytes để render chỉ là nối chuỗi. Mọi `<w:t>` chứa tag được thêm `xml:space="preserve"` lúc compile. IR serialize được (`CompiledTemplate`, serde) để cache.
 6. **Lint + sinh schema** trên IR.
 7. **Cache** IR theo `sha256(template bytes) + phiên bản engine + cấu hình`.
 

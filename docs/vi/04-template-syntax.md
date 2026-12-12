@@ -44,10 +44,19 @@ Engine xác định **đơn vị được nhân bản** dựa vào vị trí tag
 | Cùng một hàng bảng (ô đầu và ô cuối, hoặc cùng ô) | **Hàng bảng** |
 | Ở hai hàng khác nhau của cùng bảng | Các hàng từ hàng mở đến hàng đóng |
 | Bao quanh cả bảng | Cả bảng |
-| Đánh dấu tường minh | `{{#each items scope="row"}}`, `"paragraph"`, `"table"`, `"inline"`, `"section"` |
+| Đánh dấu tường minh | `{{#each items scope="row"}}`, `"paragraph"`, `"table"`, `"inline"` (`"section"`: dự kiến, hiện báo E005) |
 
 Bộ dò scope đi xuyên content control (`w:sdt`/`w:sdtContent`, kể cả loại bị khóa do Google Docs sinh).
 Đoạn văn/hàng chỉ chứa tag điều khiển (không có nội dung khác) sẽ bị **xóa** sau khi render để không để lại dòng trống.
+
+Chi tiết:
+- "Tag điều khiển" là tag khối (`#each`, `#if`, `#unless`, `else`, `/…`) và comment `{{! }}`. Đoạn chỉ chứa comment cũng bị xóa.
+- Tag mở hoặc đóng nằm chung đoạn/hàng với nội dung khác thì giữ nguyên chỗ: đoạn/hàng đó thuộc đơn vị được lặp, chỉ bỏ tag.
+- Ô bảng luôn giữ lại đoạn cuối cùng (Word bắt buộc), kể cả khi đoạn đó chỉ chứa tag điều khiển.
+- Trong khối theo đoạn hoặc theo hàng, `{{else}}`/`{{else if}}` phải nằm riêng một đoạn hoặc một hàng (nếu không: E005); khối inline thì `{{else}}` đặt ở đâu trong đoạn cũng được.
+- Khối inline cần mọi tag của nó nằm dưới cùng loại phần tử: không được một tag trong hyperlink, tag kia ở ngoài (E005).
+- Các khối dùng chung một đoạn đánh dấu (`{{/if}}{{#if b}}`, hoặc `{{#if a}}{{#each items}}`) vẫn chạy đúng: thứ tự lồng nhau theo thứ tự tag.
+- `scope=` chỉ là tùy chọn của `#each`.
 
 ## 4. Điều kiện
 ```

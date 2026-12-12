@@ -1,0 +1,252 @@
+//! Intermediate representation (compile steps 4–5, `docs/05-rendering-engine.md`):
+//! static XML byte segments interleaved with dynamic nodes, with each block's
+//! scope (inline, paragraph, row, table) already resolved.
+
+mod assemble;
+mod scope;
+mod tree;
+
+use std::fmt::Write as _;
+use std::ops::Range;
+
+use serde::{Deserialize, Serialize};
+
+use crate::Diagnostic;
+use crate::normalize::{NormalizedPart, SpanKind};
+use crate::syntax::{Expr, Filter, ParsedPart, Path, Tag, TagOption};
+
+/// The unit a block repeats or shows/hides.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Scope {
+    Inline,
+    Paragraph,
+    Row,
+    Table,
+}
+
+impl Scope {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Inline => "inline",
+            Self::Paragraph => "paragraph",
+            Self::Row => "row",
+            Self::Table => "table",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Branch {
+    pub cond: Expr,
+    pub body: Vec<Node>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum Node {
+    /// XML copied to the output as is.
+    Static(Vec<u8>),
+    /// A value written inside a `<w:t>` (XML-escaped at render time).
+    Output {
+        expr: Expr,
+        filters: Vec<Filter>,
+    },
+    Each {
+        list: Expr,
+        item: Option<String>,
+        index: Option<String>,
+        scope: Scope,
+        body: Vec<Node>,
+        /// Rendered when the list is empty (`{{else}}` in `#each`).
+        empty: Vec<Node>,
+    },
+    /// `#if`/`else if`/`else`; `#unless x` is `#if (not x)`.
+    If {
+        scope: Scope,
+        branches: Vec<Branch>,
+        otherwise: Vec<Node>,
+    },
+    Image {
+        path: Path,
+        options: Vec<TagOption>,
+    },
+    RichText(Path),
+}
+
+/// Raw material for assembling the IR, in byte coordinates of the normalized XML.
+#[derive(Debug, Clone)]
+pub(crate) enum Event {
+    /// Drop these bytes (control tags, marker paragraphs/rows).
+    Skip(Range<usize>),
+    /// Replace these bytes (e.g. add `xml:space="preserve"`).
+    Patch(Range<usize>, Vec<u8>),
+    /// Replace these bytes with a dynamic node.
+    Leaf(Range<usize>, Node),
+}
+
+/// Builds the IR of one normalized, parsed part. Returns E005 diagnostics when
+/// a block's tags cannot be turned into a valid scope.
+pub fn build_part(
+    normalized: &NormalizedPart,
+    parsed: &ParsedPart,
+) -> Result<Vec<Node>, Vec<Diagnostic>> {
+    let xml = normalized.xml.as_slice();
+    let tree = tree::scan(&normalized.part, xml).map_err(|err| {
+        vec![Diagnostic {
+            code: err.code(),
+            message: err.to_string(),
+            location: crate::Location {
+                part: normalized.part.clone(),
+                paragraph: 0,
+                table: None,
+                snippet: String::new(),
+            },
+        }]
+    })?;
+    let resolver = scope::Resolver::new(xml, &tree, &parsed.tags);
+    let (blocks, mut events) = resolver.blocks()?;
+    events.extend(resolver.paragraph_skips());
+    for tag in &parsed.tags {
+        let range = tag.range.clone();
+        events.push(match &tag.tag {
+            Tag::Output { expr, filters } => Event::Leaf(
+                range,
+                Node::Output {
+                    expr: expr.clone(),
+                    filters: filters.clone(),
+                },
+            ),
+            Tag::Image { path, options } => Event::Leaf(
+                range,
+                Node::Image {
+                    path: path.clone(),
+                    options: options.clone(),
+                },
+            ),
+            Tag::RichText(path) => Event::Leaf(range, Node::RichText(path.clone())),
+            _ => Event::Skip(range),
+        });
+    }
+    for span in normalized
+        .spans
+        .iter()
+        .filter(|s| s.kind == SpanKind::Escape)
+    {
+        events.push(Event::Skip(span.range.start..span.range.start + 1)); // the backslash
+    }
+    events.extend(preserve_patches(
+        xml,
+        &tree,
+        &normalized
+            .spans
+            .iter()
+            .map(|s| s.range.clone())
+            .collect::<Vec<_>>(),
+    ));
+    assemble::assemble(xml, events, blocks)
+}
+
+/// `xml:space="preserve"` on every `<w:t>` holding a tag: values and removed
+/// tags change the text, and Word trims edge spaces without it.
+fn preserve_patches(xml: &[u8], tree: &tree::Tree, spans: &[Range<usize>]) -> Vec<Event> {
+    tree.texts
+        .iter()
+        .filter(|(_, content)| {
+            spans
+                .iter()
+                .any(|s| content.start <= s.start && s.end <= content.end)
+        })
+        .filter_map(|&(t, _)| {
+            let element = &tree.elements[t];
+            let tag = &xml[element.start..element.open_end];
+            if tag.windows(9).any(|w| w == b"xml:space") {
+                return None;
+            }
+            let body = tag.strip_suffix(b">")?;
+            Some(Event::Patch(
+                element.start..element.open_end,
+                [body, b" xml:space=\"preserve\">"].concat(),
+            ))
+        })
+        .collect()
+}
+
+/// Human-readable dump of an IR, for tests and debugging.
+pub fn dump(nodes: &[Node]) -> String {
+    let mut out = String::new();
+    dump_into(&mut out, nodes, 0);
+    out
+}
+
+fn dump_into(out: &mut String, nodes: &[Node], depth: usize) {
+    let pad = "  ".repeat(depth);
+    for node in nodes {
+        match node {
+            Node::Static(bytes) => {
+                let _ = writeln!(out, "{pad}S {:?}", String::from_utf8_lossy(bytes));
+            }
+            Node::Output { expr, filters } => {
+                let _ = writeln!(
+                    out,
+                    "{pad}= {}",
+                    Tag::Output {
+                        expr: expr.clone(),
+                        filters: filters.clone()
+                    }
+                );
+            }
+            Node::Image { path, options } => {
+                let _ = writeln!(
+                    out,
+                    "{pad}{}",
+                    Tag::Image {
+                        path: path.clone(),
+                        options: options.clone()
+                    }
+                );
+            }
+            Node::RichText(path) => {
+                let _ = writeln!(out, "{pad}~{path}");
+            }
+            Node::Each {
+                list,
+                item,
+                index,
+                scope,
+                body,
+                empty,
+            } => {
+                let alias = match (item, index) {
+                    (Some(i), Some(n)) => format!(" as |{i} {n}|"),
+                    (Some(i), None) => format!(" as |{i}|"),
+                    _ => String::new(),
+                };
+                let _ = writeln!(out, "{pad}#each {list}{alias} [{}]", scope.name());
+                dump_into(out, body, depth + 1);
+                if !empty.is_empty() {
+                    let _ = writeln!(out, "{pad}else");
+                    dump_into(out, empty, depth + 1);
+                }
+                let _ = writeln!(out, "{pad}/each");
+            }
+            Node::If {
+                scope,
+                branches,
+                otherwise,
+            } => {
+                for (i, branch) in branches.iter().enumerate() {
+                    let _ = if i == 0 {
+                        writeln!(out, "{pad}#if {} [{}]", branch.cond, scope.name())
+                    } else {
+                        writeln!(out, "{pad}elif {}", branch.cond)
+                    };
+                    dump_into(out, &branch.body, depth + 1);
+                }
+                if !otherwise.is_empty() {
+                    let _ = writeln!(out, "{pad}else");
+                    dump_into(out, otherwise, depth + 1);
+                }
+                let _ = writeln!(out, "{pad}/if");
+            }
+        }
+    }
+}
