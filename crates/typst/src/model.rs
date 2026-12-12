@@ -79,6 +79,8 @@ pub struct PageSetup {
     pub even_and_odd: bool,
     /// `w:pgNumType/@w:start`.
     pub number_start: Option<i64>,
+    /// `w:defaultTabStop` (settings): the interval of the default stops.
+    pub default_tab: f64,
 }
 
 /// One kind of header (or footer) per page type; `None` where the document
@@ -120,6 +122,7 @@ impl Default for PageSetup {
             title_page: false,
             even_and_odd: false,
             number_start: None,
+            default_tab: 36.0,
         }
     }
 }
@@ -173,7 +176,8 @@ pub enum Inline {
         text: String,
         props: RunProps,
     },
-    Tab,
+    /// A tab character, in its run's formatting (for the leader).
+    Tab(RunProps),
     LineBreak,
     /// A footnote: its reference mark goes here, its paragraphs at the
     /// bottom of the page.
@@ -360,8 +364,10 @@ pub enum LineStyle {
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TabStop {
+    /// From the left margin (the text column's left edge), in points.
     pub position: f64,
     pub kind: TabKind,
+    pub leader: TabLeader,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -369,6 +375,39 @@ pub enum TabKind {
     Left,
     Center,
     Right,
+    /// Aligns the number's decimal point; drawn as a right stop.
+    Decimal,
+    /// Removes an inherited stop at this position.
+    Clear,
+}
+
+/// What fills the space a tab leaves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TabLeader {
+    #[default]
+    None,
+    Dot,
+    Hyphen,
+    Underscore,
+    MiddleDot,
+}
+
+/// Inherited stops with `over`'s merged in: a stop of `over` replaces the
+/// one at its position, a clear stop removes it.
+pub fn merge_tabs(base: Option<&[TabStop]>, over: Option<&[TabStop]>) -> Option<Vec<TabStop>> {
+    let Some(over) = over else {
+        return base.map(<[TabStop]>::to_vec);
+    };
+    let same = |a: &TabStop, b: &TabStop| (a.position - b.position).abs() < 0.01;
+    let mut merged: Vec<TabStop> = base
+        .unwrap_or_default()
+        .iter()
+        .filter(|b| !over.iter().any(|o| same(o, b)))
+        .copied()
+        .collect();
+    merged.extend(over.iter().copied());
+    merged.sort_by(|a, b| a.position.total_cmp(&b.position));
+    Some(merged)
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -405,7 +444,7 @@ macro_rules! overlay {
 impl ParagraphProps {
     /// `over` wins where it says something.
     pub fn overlay(&self, over: &Self) -> Self {
-        overlay!(
+        let merged = overlay!(
             self,
             over,
             [
@@ -420,11 +459,14 @@ impl ParagraphProps {
                 keep_next,
                 keep_lines,
                 widow_control,
-                tabs,
                 borders,
                 shading
             ]
-        )
+        );
+        Self {
+            tabs: merge_tabs(self.tabs.as_deref(), over.tabs.as_deref()),
+            ..merged
+        }
     }
 }
 

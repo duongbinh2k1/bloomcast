@@ -493,3 +493,50 @@ fn columns_follow_their_section() {
             .contains("unequal-columns")
     );
 }
+
+#[test]
+fn tab_stops_align_text_with_leaders() {
+    let body = r#"<w:p><w:pPr><w:tabs><w:tab w:val="center" w:pos="2400"/><w:tab w:val="right" w:leader="dot" w:pos="9638"/></w:tabs></w:pPr>
+<w:r><w:t>Name</w:t></w:r><w:r><w:tab/></w:r><w:r><w:t>Middle</w:t></w:r><w:r><w:tab/></w:r><w:r><w:t>End</w:t></w:r></w:p>
+<w:p><w:r><w:t>Plain</w:t></w:r><w:r><w:tab/></w:r><w:r><w:t>default stop</w:t></w:r></w:p>"#;
+    let docx = docx_with_body(body);
+    let strict = Options {
+        mode: Mode::Strict,
+        ..BEST_EFFORT
+    };
+    let rendered = convert(&docx, &fonts(), strict).unwrap();
+    let source = &rendered.source;
+    assert!(
+        source.contains(r#"let stops = ((120pt, "center", none), (481.9pt, "right", "."))"#),
+        "{source}"
+    );
+    assert!(source.contains("let stops = ()"), "{source}");
+    assert_eq!(source.matches("docgen-tab(pen, w, stops, 36pt)").count(), 3);
+    assert!(
+        rendered.approximations.is_empty(),
+        "{:?}",
+        rendered.approximations
+    );
+}
+
+#[test]
+fn paragraph_stops_merge_with_style_stops() {
+    use docgen_typst::model::{TabKind, TabLeader, TabStop, merge_tabs};
+    let stop = |position, kind| TabStop {
+        position,
+        kind,
+        leader: TabLeader::None,
+    };
+    let style = [stop(36.0, TabKind::Left), stop(200.0, TabKind::Right)];
+    let paragraph = [stop(36.0, TabKind::Clear), stop(100.0, TabKind::Center)];
+    let merged = merge_tabs(Some(&style), Some(&paragraph)).unwrap();
+    let kinds: Vec<_> = merged.iter().map(|s| (s.position, s.kind)).collect();
+    assert_eq!(
+        kinds,
+        [
+            (36.0, TabKind::Clear),
+            (100.0, TabKind::Center),
+            (200.0, TabKind::Right)
+        ]
+    );
+}

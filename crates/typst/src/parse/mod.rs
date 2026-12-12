@@ -62,9 +62,16 @@ pub fn read(docx: &[u8]) -> Result<Document, Error> {
         .and_then(|p| p.child_val("numStart"))
         .and_then(|v| v.parse().ok())
         .unwrap_or(1);
+    let default_tab = settings
+        .as_ref()
+        .and_then(|s| s.child_val("defaultTabStop"))
+        .and_then(twips)
+        .filter(|t| *t > 0.0)
+        .unwrap_or(PageSetup::default().default_tab);
     let mut document = reader.document(&document)?;
     for section in &mut document.sections {
         section.page.even_and_odd = even_and_odd;
+        section.page.default_tab = default_tab;
     }
     Ok(document)
 }
@@ -474,7 +481,7 @@ impl<'a> Reader<'a> {
             }
             match child.name.as_str() {
                 "t" => push_text(current, &child.text(), &props),
-                "tab" | "ptab" => current.inlines.push(Inline::Tab),
+                "tab" | "ptab" => current.inlines.push(Inline::Tab(props.clone())),
                 "br" | "cr" => match child.attr("type") {
                     Some(kind @ ("page" | "column")) => {
                         let rest = Paragraph {

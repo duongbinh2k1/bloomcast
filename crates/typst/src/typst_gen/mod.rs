@@ -11,10 +11,11 @@ use crate::fonts::FontSet;
 mod decoration;
 mod page;
 mod table;
+mod tabs;
 
 use crate::model::{
     Align, Block, Document, FieldKind, Inline, Label, LabelSuffix, LineSpacing, PageSetup,
-    Paragraph, RunProps, SectionStart, TabKind, VerticalAlign,
+    Paragraph, RunProps, SectionStart, VerticalAlign,
 };
 use decoration::Frame;
 use page::{anchor_code, image_call};
@@ -142,6 +143,7 @@ impl Generator<'_> {
             "#set par(spacing: 0pt, leading: 0pt, justify: false)\n#set block(spacing: 0pt)\n\
              #set footnote.entry(separator: line(length: 144pt, stroke: 0.5pt), clearance: 12pt, gap: 2pt, indent: 0pt)\n",
         );
+        self.out.push_str(tabs::HELPERS);
     }
 
     fn blocks(&mut self, blocks: &[Block], top_level: bool) {
@@ -345,34 +347,39 @@ impl Generator<'_> {
 
     /// A paragraph's runs, tabs, breaks and footnotes.
     fn inlines(&mut self, paragraph: &Paragraph) {
-        let mut tabs = paragraph.props.tabs.as_deref().unwrap_or(&[]).iter();
+        if paragraph
+            .inlines
+            .iter()
+            .any(|i| matches!(i, Inline::Tab(_)))
+        {
+            self.tabbed_inlines(paragraph);
+            return;
+        }
         for inline in &paragraph.inlines {
-            match inline {
-                Inline::Text { text, props } => self.text_run(text, props),
-                Inline::Footnote(blocks) => self.footnote(blocks),
-                Inline::Field { kind, props } => {
-                    let (family, _) = self.fonts.resolve(props.font.as_deref());
-                    let body = match kind {
-                        FieldKind::Page => "#context counter(page).display()",
-                        FieldKind::NumPages => "#context counter(page).final().first()",
-                    };
-                    self.styled(props, &family, body);
-                }
-                Inline::Image(image) => {
-                    let _ = write!(self.out, "#box({})", image_call(image));
-                }
-                Inline::LineBreak => self.out.push_str("#linebreak()"),
-                Inline::Tab => {
-                    // Typst has no tab stops: right/center stops push the rest
-                    // to the far side, other tabs advance a default stop.
-                    match tabs.next().map(|t| t.kind) {
-                        Some(TabKind::Right | TabKind::Center) => self.out.push_str("#h(1fr)"),
-                        _ => {
-                            self.approximations.insert("tab-stops");
-                            let _ = write!(self.out, "#h({})", pt(DEFAULT_TAB));
-                        }
-                    }
-                }
+            self.inline(inline);
+        }
+    }
+
+    /// One run, field, picture, footnote or line break (tabs are laid out
+    /// by `tabbed_inlines`; one reaching here is a plain gap).
+    fn inline(&mut self, inline: &Inline) {
+        match inline {
+            Inline::Text { text, props } => self.text_run(text, props),
+            Inline::Footnote(blocks) => self.footnote(blocks),
+            Inline::Field { kind, props } => {
+                let (family, _) = self.fonts.resolve(props.font.as_deref());
+                let body = match kind {
+                    FieldKind::Page => "#context counter(page).display()",
+                    FieldKind::NumPages => "#context counter(page).final().first()",
+                };
+                self.styled(props, &family, body);
+            }
+            Inline::Image(image) => {
+                let _ = write!(self.out, "#box({})", image_call(image));
+            }
+            Inline::LineBreak => self.out.push_str("#linebreak()"),
+            Inline::Tab(_) => {
+                let _ = write!(self.out, "#h({})", pt(self.page.default_tab));
             }
         }
     }
@@ -406,7 +413,11 @@ impl Generator<'_> {
     fn label(&mut self, label: &Label, hanging: f64) {
         match label.suffix {
             LabelSuffix::Tab => {
-                let stop = if hanging > 0.0 { hanging } else { DEFAULT_TAB };
+                let stop = if hanging > 0.0 {
+                    hanging
+                } else {
+                    self.page.default_tab
+                };
                 let _ = write!(self.out, "#context {{ let l = [");
                 self.text_run(&label.text, &label.props);
                 let _ = write!(
@@ -493,9 +504,6 @@ impl Generator<'_> {
         }
     }
 }
-
-/// Word's default tab stop interval (0.5").
-const DEFAULT_TAB: f64 = 36.0;
 
 /// Space after a label wider than its hanging indent.
 const LABEL_GAP: f64 = 6.0;

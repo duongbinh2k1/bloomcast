@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use crate::model::{
     Align, BorderLine, CellBorders, LineSpacing, LineStyle, MarginSides, ParagraphBorders,
-    ParagraphProps, RunProps, TabKind, TabStop, TableBorders, VerticalAlign,
+    ParagraphProps, RunProps, TabKind, TabLeader, TabStop, TableBorders, VerticalAlign,
 };
 use crate::numbering::NumberRef;
 use crate::xml::Element;
@@ -328,12 +328,23 @@ pub fn paragraph_props(ppr: &Element) -> ParagraphProps {
                         let kind = match t.attr("val") {
                             Some("center") => TabKind::Center,
                             Some("right" | "end") => TabKind::Right,
-                            Some("clear") => return None,
+                            Some("decimal") => TabKind::Decimal,
+                            Some("clear") => TabKind::Clear,
+                            // A bar tab draws a line and stops nothing.
+                            Some("bar") => return None,
                             _ => TabKind::Left,
+                        };
+                        let leader = match t.attr("leader") {
+                            Some("dot") => TabLeader::Dot,
+                            Some("hyphen") => TabLeader::Hyphen,
+                            Some("underscore" | "heavy") => TabLeader::Underscore,
+                            Some("middleDot") => TabLeader::MiddleDot,
+                            _ => TabLeader::None,
                         };
                         Some(TabStop {
                             position: t.attr("pos").and_then(twips)?,
                             kind,
+                            leader,
                         })
                     })
                     .collect();
@@ -587,8 +598,10 @@ mod tests {
         assert_eq!(p.first_line, Some(-18.0));
         assert_eq!(p.line, Some(LineSpacing::Exact(15.0)));
         let tabs = p.tabs.unwrap();
-        assert_eq!(tabs.len(), 2);
-        assert_eq!(tabs[0].kind, TabKind::Center);
-        assert_eq!(tabs[1].position, 450.0);
+        // Clear stops stay until styles are merged.
+        assert_eq!(tabs.len(), 3);
+        assert_eq!(tabs[0].kind, TabKind::Clear);
+        assert_eq!(tabs[1].kind, TabKind::Center);
+        assert_eq!(tabs[2].position, 450.0);
     }
 }
