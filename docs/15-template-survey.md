@@ -58,6 +58,12 @@ Authors often **color tags** to make them easy to spot, so the output keeps that
 - **Internal comments** in a template can leak into documents sent out → **W104** + render option `strip_comments`.
 - **Paper size:** Google Docs files are often Letter instead of A4 → informational lint.
 - No track changes, field codes or nested tables were seen → **not enough to check G1**.
+- **Fonts:** mostly Times New Roman (→ Liberation Serif in the Gotenberg image, same metrics). Also seen: a legacy **TCVN3 font (`.VnTime`)**, whose text is stored in an old 8-bit encoding and only reads correctly with that font installed; and Tahoma, Segoe UI, Georgia, MS Gothic, which are not in the image and get substituted (different widths → line breaks may move). The linter should warn about fonts missing from the `FontSet`, and about TCVN3 fonts in particular.
+
+### 2.5 PDF through LibreOffice (Gotenberg, run with podman)
+- All sample templates convert (2–8 pages each); the 9 public fixtures convert in about 2.5 s in total, PDF/A included.
+- Kept: character/paragraph formatting, tables with merged cells, footnotes, inline images and logos, numbered lists, header row repeated on every page, PAGE/NUMPAGES fields.
+- **The anchored line under the national motto is shifted** and crosses the text: the risk noted in §3. To compare with PDFs printed from Word (G2) before deciding how much to trust LibreOffice for these documents.
 
 ## 3. Safe subset (Typst fast path)
 - Templates with only paragraphs, numbering, tabs, simple tables, headers/footers → can use the fast path. **Footnotes** are currently outside the subset (`06-converters.md`), so templates with footnotes still go through LibreOffice until the subset supports them; footnotes are fairly common in real templates, so do them early.
@@ -68,11 +74,11 @@ Authors often **color tags** to make them easy to spot, so the output keeps that
 | Gate | Result |
 |---|---|
 | G1 | A rough script finds every tag, including split ones. Needs more templates authored in Word with track changes/fields |
-| G2 | Not run (no LibreOffice/Docker yet) |
+| G2 | Half done: Gotenberg converts every sample (§2.5); comparison with PDFs printed from Word still needed |
 | G3 | Strengthened: row loops, warnings for differently formatted split tags, vi-VN checkbox/dates, comment removal |
 | G4 | Not done |
 
 ## 5. Next steps
 - Build 6–8 synthetic fixtures following §2.1–2.4. Use made-up data, never text or field names from the original files.
 - Spike M0.4 runs on this sample set (kept **outside the repo**).
-- Ask for more templates authored in Word to check G1; install LibreOffice or Docker for M0.2/M0.3.
+- Ask for more templates authored in Word to check G1, and for PDFs printed from Word of the samples to compare (G2). LibreOffice now runs through podman.

@@ -23,7 +23,7 @@
 - `POST /v1/lint` nhận template theo cùng các cách trên, trả `200 {"ok", "errors", "warnings"}`.
 - `GET /healthz` → `{"status": "ok", "pdf": ["libreoffice"]}` (không cần API key).
 - **Cấu hình** (biến môi trường): `DOCGEN_ADDR` (`0.0.0.0:8080`), `DOCGEN_GOTENBERG_URL` (không đặt: tắt PDF), `DOCGEN_MAX_BODY_MB` (50), `DOCGEN_TIMEOUT_SECS` (60), `DOCGEN_API_KEY` (không đặt: mở; có ghi cảnh báo vào log). Việc render chạy trên blocking pool, mỗi lúc tối đa một lượt mỗi CPU. Ảnh phải gửi kèm (`{"data": …}`): server chưa có image resolver.
-- `docker compose -f docker/compose.yaml up --build` chạy server và Gotenberg (có font Carlito, Caladea, Liberation, Noto); Gotenberg không mở ra ngoài mạng compose.
+- `docker compose -f docker/compose.yaml up --build` (hoặc `podman compose`) chạy server và Gotenberg (có font Carlito, Caladea, Liberation, Noto); Gotenberg không mở ra ngoài mạng compose.
 
 ### Template
 | Method | Path | Mô tả |

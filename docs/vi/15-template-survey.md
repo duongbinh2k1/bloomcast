@@ -58,6 +58,12 @@ Người soạn hay **tô màu tag** để dễ thấy, nên output giữ màu �
 - **Comment nội bộ** trong template có thể lộ ra văn bản gửi đi → **W104** + tùy chọn render `strip_comments`.
 - **Khổ giấy:** file từ Google Docs hay là Letter thay vì A4 → lint thông tin.
 - Không gặp track changes, field code, bảng lồng → **chưa đủ điều kiện kiểm G1**.
+- **Font:** chủ yếu Times New Roman (→ Liberation Serif trong image Gotenberg, cùng kích thước chữ). Còn gặp: font **TCVN3 cũ (`.VnTime`)**, chữ lưu theo bảng mã 8-bit cũ và chỉ đọc đúng khi có đúng font đó; và Tahoma, Segoe UI, Georgia, MS Gothic không có trong image nên bị thay (độ rộng khác → xuống dòng có thể lệch). Linter nên cảnh báo font không có trong `FontSet`, nhất là font TCVN3.
+
+### 2.5 PDF qua LibreOffice (Gotenberg, chạy bằng podman)
+- Mọi template mẫu đều chuyển được (mỗi file 2–8 trang); 9 fixture công khai chuyển hết trong khoảng 2,5 giây, kể cả PDF/A.
+- Giữ được: định dạng chữ/đoạn, bảng có ô gộp, chú thích cuối trang, ảnh inline và logo, danh sách đánh số, dòng tiêu đề bảng lặp lại mỗi trang, field PAGE/NUMPAGES.
+- **Đường kẻ neo dưới tiêu ngữ bị lệch**, đè lên chữ: đúng rủi ro đã ghi ở §3. Cần so với PDF in từ Word (G2) trước khi quyết định tin LibreOffice đến đâu với loại văn bản này.
 
 ## 3. Safe subset (Typst fast path)
 - Template chỉ có đoạn, numbering, tab, bảng đơn, header/footer → đi được fast path. **Footnote** hiện nằm ngoài subset (`06-converters.md`), nên template có footnote vẫn đi LibreOffice cho tới khi subset hỗ trợ; footnote khá phổ biến trong template thật nên nên làm sớm.
@@ -68,11 +74,11 @@ Người soạn hay **tô màu tag** để dễ thấy, nên output giữ màu �
 | Cổng | Kết quả |
 |---|---|
 | G1 | Script thô tìm đủ mọi tag, kể cả tag tách run. Cần thêm template soạn trong Word có track changes/field |
-| G2 | Chưa chạy (chưa có LibreOffice/Docker) |
+| G2 | Làm được một nửa: Gotenberg chuyển được mọi mẫu (§2.5); còn thiếu so sánh với PDF in từ Word |
 | G3 | Củng cố: vòng lặp hàng, cảnh báo định dạng tag tách run, checkbox/ngày vi-VN, xóa comment |
 | G4 | Chưa làm |
 
 ## 5. Việc tiếp
 - Dựng 6–8 fixture tổng hợp theo §2.1–2.4. Dùng dữ liệu tự đặt, không dùng chữ hay tên field của file gốc.
 - Spike M0.4 chạy trên bộ template mẫu này (giữ **ngoài repo**).
-- Xin thêm template soạn trong Word để kiểm G1; cài LibreOffice hoặc Docker cho M0.2/M0.3.
+- Xin thêm template soạn trong Word để kiểm G1; xin PDF in từ Word của các mẫu để so (G2). LibreOffice đã chạy được qua podman.
