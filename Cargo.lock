@@ -185,6 +185,7 @@ dependencies = [
  "clap",
  "docgen-core",
  "serde_json",
+ "zip",
 ]
 
 [[package]]

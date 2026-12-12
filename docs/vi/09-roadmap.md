@@ -16,7 +16,7 @@
 **Xong khi**: có báo cáo spike trong `10-open-questions.md`, cổng G1–G4 có kết quả.
 
 ## v0.1 — Dùng được
-- [ ] Workspace Rust: `ooxml`, `core`, `cli`.
+- [x] Workspace Rust: `ooxml`, `core`, `cli`.
 - [ ] Biến, `??`, each (inline/đoạn/hàng), if/else/unless, comment.
 - [x] Formatter: money, number, date, words (vi), upper/lower/title, default, checkbox.
 - [x] Ảnh (đoạn riêng + thay ảnh mẫu qua alt text).

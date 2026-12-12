@@ -14,9 +14,11 @@ fixtures/<tên-case>/
 └─ meta.toml             (mô tả, tính năng dùng, ngưỡng sai khác)
 ```
 Cách bố trí và công cụ hiện tại:
-- Fixture viết từ đầu với dữ liệu bịa. `src/document.xml` (cùng `src/header1.xml`, `src/footer1.xml`, `src/comments.xml` nếu có) là nguồn dễ đọc; `cargo run -p docgen-core --example build_fixture -- fixtures/<case>` đóng gói thành `template.docx`.
-- `meta.toml` còn đặt tùy chọn engine: `strict = true|false`, `strip_comments = true|false`.
-- `cargo test -p docgen-core --test fixtures` render mọi case, kiểm tra output ổn định (render hai lần ra cùng bytes), XML hợp lệ, không còn tag, và so **từng part theo từng byte** với `expected.docx`. `UPDATE_GOLDEN=1` ghi lại golden: duyệt diff trước khi commit. Khi golden đến từ Word sẽ cần so sánh đã chuẩn hóa (bỏ rsid, sắp xếp thuộc tính).
+- Fixture viết từ đầu với dữ liệu bịa. `src/document.xml` (cùng `src/header1.xml`, `src/footer1.xml`, `src/comments.xml`, `src/numbering.xml` nếu có, và ảnh trong `src/media/` được liên kết là `rIdMedia1`…) là nguồn dễ đọc; `cargo run -p docgen-core --example build_fixture -- fixtures/<case>` đóng gói thành `template.docx`.
+- `meta.toml` có `description` và `features` (có test kiểm tra) và đặt tùy chọn engine: `strict = true|false`, `strip_comments = true|false`. Fixture phải render không có cảnh báo.
+- `cargo test -p docgen-core --test fixtures` render mọi case, kiểm tra output ổn định (render hai lần ra cùng bytes), XML hợp lệ, không còn tag, và so từng part với `expected.docx`: part XML được **chuẩn hóa** (bỏ thuộc tính `rsid*`, sắp xếp thuộc tính), part khác so theo từng byte. Khi sai, liệt kê từng case, từng part kèm chỗ khác đầu tiên.
+- Cập nhật golden: `UPDATE_GOLDEN=1 cargo test -p docgen-core --test fixtures` chỉ ghi lại các case có output thay đổi và in tên chúng (`updated golden: <case> (<part> differs …)`); xem `git diff --stat fixtures/` và các part được liệt kê trước khi commit.
+- Các case hiện có: `invoice-basic` (biến, tag tách run, lặp dòng/đoạn, header/footer), `nested-loops-conditions`, `repeated-ids-empty-loops`, `comments-stripped`, `formatters-vi`, `images` (tag trong văn bản, header, vòng lặp, thay ảnh qua alt text), `table-loops-merged-cells` (mỗi mục hai dòng, vMerge/gridSpan, điều kiện theo dòng, bảng trong vòng lặp đoạn), `lists-vietnamese-text` (danh sách đánh số + gạch đầu dòng lồng nhau, NFD → NFC, tag tách run có rsid/proofErr, footer có field), `large-table` (1000 dòng).
 - Chưa có `reference-word.pdf` (CI không có Word); sẽ có cùng lớp kiểm tra hình ảnh.
 Nhóm case: biến, run bị tách, lặp inline/đoạn/hàng/bảng, lặp lồng, if/else, formatter VN, ảnh, header/footer, bảng gộp ô, danh sách đánh số, tiếng Việt có dấu, file lớn (1000+ hàng).
 

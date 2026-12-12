@@ -14,9 +14,11 @@ fixtures/<case-name>/
 └─ meta.toml             (description, features used, difference thresholds)
 ```
 Current layout and tools:
-- Fixtures are written from scratch with made-up data. `src/document.xml` (plus optional `src/header1.xml`, `src/footer1.xml`, `src/comments.xml`) is the readable source; `cargo run -p docgen-core --example build_fixture -- fixtures/<case>` packs it into `template.docx`.
-- `meta.toml` also sets engine options: `strict = true|false`, `strip_comments = true|false`.
-- `cargo test -p docgen-core --test fixtures` renders every case, checks the output is deterministic, well-formed and free of tags, and compares **every part byte for byte** with `expected.docx`. `UPDATE_GOLDEN=1` rewrites the goldens: review the diff before committing. Normalized comparison (rsids stripped, attributes sorted) will be needed once goldens come from Word.
+- Fixtures are written from scratch with made-up data. `src/document.xml` (plus optional `src/header1.xml`, `src/footer1.xml`, `src/comments.xml`, `src/numbering.xml`, and images in `src/media/` linked as `rIdMedia1`…) is the readable source; `cargo run -p docgen-core --example build_fixture -- fixtures/<case>` packs it into `template.docx`.
+- `meta.toml` has `description` and `features` (checked by a test) and sets engine options: `strict = true|false`, `strip_comments = true|false`. A fixture must render without warnings.
+- `cargo test -p docgen-core --test fixtures` renders every case, checks the output is deterministic (byte-identical twice), well-formed and free of tags, and compares every part with `expected.docx`: XML parts **normalized** (`rsid*` attributes dropped, attributes sorted), other parts byte for byte. Failures list each case and part with the first difference.
+- Updating goldens: `UPDATE_GOLDEN=1 cargo test -p docgen-core --test fixtures` rewrites only the cases whose output changed and prints them (`updated golden: <case> (<part> differs …)`); review `git diff --stat fixtures/` and the listed parts before committing.
+- Current cases: `invoice-basic` (variables, split runs, row/paragraph loops, header/footer), `nested-loops-conditions`, `repeated-ids-empty-loops`, `comments-stripped`, `formatters-vi`, `images` (text tag, header, loop, alt-text swap), `table-loops-merged-cells` (two-row items, vMerge/gridSpan, row condition, table inside a paragraph loop), `lists-vietnamese-text` (numbered + bullet loops, NFD → NFC, rsid/proofErr split tag, footer with fields), `large-table` (1000 rows).
 - `reference-word.pdf` is not there yet (no Word in CI); it arrives with the visual layer.
 Case groups: variables, split runs, inline/paragraph/row/table loops, nested loops, if/else, Vietnamese formatters, images, headers/footers, merged table cells, numbered lists, Vietnamese diacritics, large files (1000+ rows).
 

@@ -1,0 +1,3 @@
+description = "Row loop spanning two rows per item with a vertically merged first cell and a gridSpan cell; a row hidden by a condition across cells; a paragraph loop repeating a heading + table with a nested row loop and an inline @last condition"
+features = ["rows-loop", "merged-cells", "row-condition", "nested-loops", "table-in-paragraph-loop"]
+strict = true

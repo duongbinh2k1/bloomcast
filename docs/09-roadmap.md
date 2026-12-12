@@ -16,7 +16,7 @@
 **Done when**: a spike report exists in `10-open-questions.md` and gates G1–G4 have results.
 
 ## v0.1 — Usable
-- [ ] Rust workspace: `ooxml`, `core`, `cli`.
+- [x] Rust workspace: `ooxml`, `core`, `cli`.
 - [ ] Variables, `??`, each (inline/paragraph/row), if/else/unless, comments.
 - [x] Formatters: money, number, date, words (vi), upper/lower/title, default, checkbox.
 - [x] Images (own paragraph + replacing a sample image via alt text).

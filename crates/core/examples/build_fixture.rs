@@ -1,6 +1,6 @@
 //! Dev tool: `cargo run -p docgen-core --example build_fixture -- fixtures/<case> ...`
 //! Packs `src/document.xml` (and optional `src/header1.xml`, `src/footer1.xml`,
-//! `src/comments.xml`) of a fixture into a minimal `template.docx`. The document
+//! `src/comments.xml`, `src/numbering.xml`) of a fixture into a minimal `template.docx`. The document
 //! refers to them with relationship IDs `rIdHeader1`, `rIdFooter1`.
 
 use std::io::{Cursor, Write};
@@ -18,6 +18,12 @@ const OPTIONAL_PARTS: &[(&str, &str, &str, &str)] = &[
     ("header1.xml", "rIdHeader1", "header", "header+xml"),
     ("footer1.xml", "rIdFooter1", "footer", "footer+xml"),
     ("comments.xml", "rIdComments", "comments", "comments+xml"),
+    (
+        "numbering.xml",
+        "rIdNumbering",
+        "numbering",
+        "numbering+xml",
+    ),
 ];
 
 fn main() -> ExitCode {

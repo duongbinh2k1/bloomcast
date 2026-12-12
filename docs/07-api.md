@@ -73,8 +73,14 @@ byte[] pdf = client.render(RenderRequest.of("sales-contract", data, Format.PDF))
 
 ### CLI
 ```
-docgen lint contract.docx
-docgen schema contract.docx > schema.json
+docgen lint contract.docx                      # errors/warnings with locations; alias: check
+docgen lint --format json --deny-warnings contract.docx
 docgen render -t contract.docx -d data.json -o out.docx
-docgen render -t contract.docx -d data.json -o out.pdf --engine typst
+cat data.json | docgen render -t contract.docx -d - -o - > out.docx
+docgen render -t contract.docx -d data.json -o out.docx --strict --locale en-US --image-dir ./images --keep-comments
+docgen schema contract.docx > schema.json      # planned
+docgen render -t contract.docx -d data.json -o out.pdf --engine typst   # planned (PDF output is refused for now)
 ```
+- `-` reads data from standard input / writes the document to standard output. Warnings go to standard error; on failure no output file is written.
+- `lint --format json` prints `{"template", "ok", "errors": [...], "warnings": [...]}`, each diagnostic with `code`, `message` and `location` (`part`, `paragraph`, `table`, `snippet`).
+- Exit codes: `0` success, `1` template/data/IO errors (or warnings with `--deny-warnings`), `2` invalid command line.

@@ -1,0 +1,3 @@
+description = "Numbered paragraph loop with a nested bullet loop (one empty), item aliases, a tag split over runs with rsids and proofErr, decomposed (NFD) Vietnamese data written as NFC, upper/title on Vietnamese, footer tag next to PAGE/NUMPAGES fields"
+features = ["numbered-lists", "nested-loops", "split-runs", "vietnamese-nfc", "footer", "fields"]
+strict = true

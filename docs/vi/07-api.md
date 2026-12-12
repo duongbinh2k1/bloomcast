@@ -73,8 +73,14 @@ byte[] pdf = client.render(RenderRequest.of("hop-dong-mua-ban", data, Format.PDF
 
 ### CLI
 ```
-docgen lint hop-dong.docx
-docgen schema hop-dong.docx > schema.json
+docgen lint hop-dong.docx                      # lỗi/cảnh báo kèm vị trí; tên khác: check
+docgen lint --format json --deny-warnings hop-dong.docx
 docgen render -t hop-dong.docx -d data.json -o out.docx
-docgen render -t hop-dong.docx -d data.json -o out.pdf --engine typst
+cat data.json | docgen render -t hop-dong.docx -d - -o - > out.docx
+docgen render -t hop-dong.docx -d data.json -o out.docx --strict --locale en-US --image-dir ./images --keep-comments
+docgen schema hop-dong.docx > schema.json      # dự kiến
+docgen render -t hop-dong.docx -d data.json -o out.pdf --engine typst   # dự kiến (hiện từ chối xuất PDF)
 ```
+- `-` đọc dữ liệu từ standard input / ghi tài liệu ra standard output. Cảnh báo in ra standard error; khi lỗi thì không ghi file output.
+- `lint --format json` in `{"template", "ok", "errors": [...], "warnings": [...]}`, mỗi chẩn đoán có `code`, `message` và `location` (`part`, `paragraph`, `table`, `snippet`).
+- Mã thoát: `0` thành công, `1` lỗi template/dữ liệu/IO (hoặc có cảnh báo khi dùng `--deny-warnings`), `2` dòng lệnh sai.

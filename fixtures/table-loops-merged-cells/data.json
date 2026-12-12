@@ -1,0 +1,13 @@
+{
+  "orders": [
+    {"code": "ĐH-0001", "date": "2026-11-02", "note": "Giao trong giờ hành chính"},
+    {"code": "ĐH-0002", "date": "2026-11-15", "note": null},
+    {"code": "ĐH-0003", "date": "2026-12-01", "note": "Khách tự đến lấy"}
+  ],
+  "discount": 0,
+  "total": 18750000,
+  "departments": [
+    {"name": "Kế toán", "staff": [{"name": "Đỗ Thị Hoa", "role": "Kế toán viên"}, {"name": "Vũ Minh Khang", "role": "Kế toán trưởng"}]},
+    {"name": "Kinh doanh", "staff": [{"name": "Hoàng Gia Linh", "role": "Trưởng phòng"}]}
+  ]
+}

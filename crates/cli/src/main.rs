@@ -1,10 +1,17 @@
-//! `docgen` command-line interface.
+//! `docgen` command-line interface (`docs/07-api.md` §CLI).
+//!
+//! Exit codes: 0 success, 1 template/data/IO error (or warnings with
+//! `--deny-warnings`), 2 invalid command line.
 
+use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
 
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand, ValueEnum};
 use docgen_core::{CoreError, Diagnostic, Engine, Options};
+
+/// Path meaning standard input/output.
+const STDIO: &str = "-";
 
 #[derive(Parser)]
 #[command(name = "docgen", version, about = "Fill JSON data into DOCX templates")]
@@ -20,13 +27,13 @@ enum Command {
         /// Template (.docx).
         #[arg(short, long)]
         template: PathBuf,
-        /// Data (.json).
+        /// Data (.json), or "-" for standard input.
         #[arg(short, long)]
         data: PathBuf,
-        /// Output (.docx).
+        /// Output (.docx), or "-" for standard output.
         #[arg(short, long)]
         out: PathBuf,
-        /// Fail on missing data instead of warning.
+        /// Fail on missing or wrong data instead of warning.
         #[arg(long)]
         strict: bool,
         /// Keep the template's comments (review notes) in the output.
@@ -35,17 +42,33 @@ enum Command {
         /// Folder for `{"ref": "logo.png"}` images (only files inside it are read).
         #[arg(long)]
         image_dir: Option<PathBuf>,
+        /// Number, money and date conventions (vi-VN, en-US).
+        #[arg(long, default_value = "vi-VN")]
+        locale: String,
     },
-    /// Compile a template and report errors and warnings.
-    Check {
+    /// Check a template: syntax, block structure and scope errors, warnings.
+    #[command(visible_alias = "check")]
+    Lint {
         /// Template (.docx).
         template: PathBuf,
+        #[arg(long, value_enum, default_value_t = Format::Text)]
+        format: Format,
+        /// Fail (exit 1) on warnings too.
+        #[arg(long)]
+        deny_warnings: bool,
     },
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum Format {
+    Text,
+    Json,
 }
 
 fn main() -> ExitCode {
     match run(Cli::parse().command) {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(true) => ExitCode::SUCCESS,
+        Ok(false) => ExitCode::FAILURE,
         Err(message) => {
             eprintln!("{message}");
             ExitCode::FAILURE
@@ -53,7 +76,8 @@ fn main() -> ExitCode {
     }
 }
 
-fn run(command: Command) -> Result<(), String> {
+/// `Ok(passed)`, or a message for standard error.
+fn run(command: Command) -> Result<bool, String> {
     match command {
         Command::Render {
             template,
@@ -62,10 +86,12 @@ fn run(command: Command) -> Result<(), String> {
             strict,
             keep_comments,
             image_dir,
+            locale,
         } => {
             let mut options = Options {
                 strict,
                 strip_comments: !keep_comments,
+                locale,
                 ..Options::default()
             };
             if let Some(dir) = image_dir {
@@ -75,31 +101,111 @@ fn run(command: Command) -> Result<(), String> {
                 options = options
                     .with_image_resolver(move |reference: &str| read_image(&root, reference));
             }
-            let engine = Engine::new(options);
-            let bytes = read(&template)?;
-            let data: serde_json::Value = serde_json::from_slice(&read(&data)?)
-                .map_err(|e| format!("{}: invalid JSON: {e}", data.display()))?;
-            let compiled = engine.compile(&bytes).map_err(report)?;
-            print_all(&compiled.diagnostics);
-            let rendered = engine.render(&compiled, &data).map_err(report)?;
-            print_all(&rendered.diagnostics);
-            std::fs::write(&out, rendered.docx).map_err(|e| format!("{}: {e}", out.display()))
+            render(&Engine::new(options), &template, &data, &out).map(|()| true)
         }
-        Command::Check { template } => {
-            let compiled = Engine::default()
-                .compile(&read(&template)?)
-                .map_err(report)?;
-            print_all(&compiled.diagnostics);
-            Ok(())
-        }
+        Command::Lint {
+            template,
+            format,
+            deny_warnings,
+        } => lint(&template, format, deny_warnings),
     }
 }
 
-fn read(path: &PathBuf) -> Result<Vec<u8>, String> {
+fn render(engine: &Engine, template: &Path, data: &Path, out: &Path) -> Result<(), String> {
+    let is_pdf = out
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
+    if is_pdf {
+        return Err(format!(
+            "{}: PDF output is not available yet; render to .docx (PDF converters come with the server)",
+            out.display()
+        ));
+    }
+    let bytes = read(template)?;
+    let data: serde_json::Value = serde_json::from_slice(&read(data)?)
+        .map_err(|e| format!("{}: invalid JSON: {e}", name(data)))?;
+    let compiled = engine.compile(&bytes).map_err(report)?;
+    print_to_stderr(&compiled.diagnostics);
+    let rendered = engine.render(&compiled, &data).map_err(report)?;
+    print_to_stderr(&rendered.diagnostics);
+    write(out, &rendered.docx)
+}
+
+fn lint(template: &Path, format: Format, deny_warnings: bool) -> Result<bool, String> {
+    let diagnostics = match Engine::default().compile(&read(template)?) {
+        Ok(compiled) => compiled.diagnostics,
+        Err(CoreError::Template(diagnostics)) => diagnostics,
+        Err(other) => return Err(report(other)),
+    };
+    let (errors, warnings): (Vec<&Diagnostic>, Vec<&Diagnostic>) =
+        diagnostics.iter().partition(|d| d.is_error());
+    let passed = errors.is_empty() && !(deny_warnings && !warnings.is_empty());
+    let output = match format {
+        Format::Text => {
+            let mut lines: Vec<String> = diagnostics.iter().map(ToString::to_string).collect();
+            lines.push(format!(
+                "{}: {}, {}",
+                template.display(),
+                count(errors.len(), "error"),
+                count(warnings.len(), "warning")
+            ));
+            lines.join("\n") + "\n"
+        }
+        Format::Json => {
+            let report = serde_json::json!({
+                "template": template.display().to_string(),
+                "ok": passed,
+                "errors": errors,
+                "warnings": warnings,
+            });
+            serde_json::to_string_pretty(&report).map_err(|e| e.to_string())? + "\n"
+        }
+    };
+    std::io::stdout()
+        .write_all(output.as_bytes())
+        .map_err(|e| format!("standard output: {e}"))?;
+    Ok(passed)
+}
+
+fn count(n: usize, noun: &str) -> String {
+    if n == 1 {
+        format!("1 {noun}")
+    } else {
+        format!("{n} {noun}s")
+    }
+}
+
+fn name(path: &Path) -> String {
+    if path.as_os_str() == STDIO {
+        "standard input".to_string()
+    } else {
+        path.display().to_string()
+    }
+}
+
+fn read(path: &Path) -> Result<Vec<u8>, String> {
+    if path.as_os_str() == STDIO {
+        let mut bytes = Vec::new();
+        std::io::stdin()
+            .read_to_end(&mut bytes)
+            .map_err(|e| format!("standard input: {e}"))?;
+        return Ok(bytes);
+    }
     std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-fn print_all(diagnostics: &[Diagnostic]) {
+fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    if path.as_os_str() == STDIO {
+        let mut stdout = std::io::stdout().lock();
+        return stdout
+            .write_all(bytes)
+            .and_then(|()| stdout.flush())
+            .map_err(|e| format!("standard output: {e}"));
+    }
+    std::fs::write(path, bytes).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+fn print_to_stderr(diagnostics: &[Diagnostic]) {
     for diagnostic in diagnostics {
         eprintln!("{diagnostic}");
     }
