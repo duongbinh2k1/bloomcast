@@ -73,13 +73,23 @@ pub fn parse_part(
 ) -> ParsedPart {
     let mut tags = Vec::new();
     let mut diagnostics = Vec::new();
-    for span in part.spans.iter().filter(|s| s.kind == SpanKind::Tag) {
+    for span in part.spans.iter().filter(|s| s.kind != SpanKind::Escape) {
         let inner = span
             .text
             .strip_prefix(delimiters.open())
             .and_then(|t| t.strip_suffix(delimiters.close()))
             .unwrap_or(&span.text);
         match parse_tag(inner) {
+            Ok(tag) if span.kind == SpanKind::AltText && !matches!(tag, Tag::Image { .. }) => {
+                diagnostics.push(Diagnostic {
+                    code: "E001",
+                    message: format!(
+                        "Invalid tag {}: only image tags ({{{{%…}}}}) can go in a picture's alt text",
+                        span.text
+                    ),
+                    location: span.location.clone(),
+                });
+            }
             Ok(tag) => {
                 diagnostics.extend(unknown_formatters(
                     &tag,

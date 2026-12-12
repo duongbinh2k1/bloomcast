@@ -209,6 +209,9 @@ impl Parser {
     fn image(mut self) -> Result<Tag, SyntaxError> {
         let path = self.path()?;
         let options = self.options(IMAGE_OPTIONS)?;
+        if let Err(message) = crate::image::Size::from_options(&options) {
+            return self.fail(message);
+        }
         self.finish(Tag::Image { path, options })
     }
 

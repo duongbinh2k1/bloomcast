@@ -1,0 +1,3 @@
+description = "Images: {{%tag}} in text with width/height, a header image, images repeated in table rows (one media part per distinct image), and a sample picture swapped through its alt text"
+features = ["images", "header", "alt-text-swap", "each-row"]
+strict = true

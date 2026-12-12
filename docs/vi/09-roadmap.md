@@ -19,8 +19,8 @@
 - [ ] Workspace Rust: `ooxml`, `core`, `cli`.
 - [ ] Biến, `??`, each (inline/đoạn/hàng), if/else/unless, comment.
 - [x] Formatter: money, number, date, words (vi), upper/lower/title, default, checkbox.
-- [ ] Ảnh (đoạn riêng + thay ảnh mẫu qua alt text).
-- [ ] Header/footer.
+- [x] Ảnh (đoạn riêng + thay ảnh mẫu qua alt text).
+- [x] Header/footer.
 - [x] Cảnh báo W103 (tag tách run khác định dạng), W104 + `strip_comments`.
 - [ ] Lỗi có vị trí.
 - [ ] Binding Node (napi-rs).

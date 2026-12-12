@@ -386,3 +386,66 @@ fn delete_part_leaves_untouched_parts_byte_identical() {
             && rels.contains(r#"Id="rId3""#)
     );
 }
+
+#[test]
+fn add_relationship_appends_and_rejects_duplicate_ids() {
+    let mut package = read(&common::build_zip(&common::minimal_docx_entries())).unwrap();
+    package
+        .add_relationship(
+            "word/document.xml",
+            "rIdNew",
+            "http://example.com/image",
+            "media/new.png",
+        )
+        .unwrap();
+    let rels = package.relationships_of("word/document.xml").unwrap();
+    let new = rels.iter().find(|r| r.id == "rIdNew").unwrap();
+    assert_eq!(new.target, "word/media/new.png");
+    assert_eq!(rels.len(), 4);
+    assert!(
+        package
+            .add_relationship("word/document.xml", "rId1", "t", "x.png")
+            .is_err()
+    );
+}
+
+#[test]
+fn add_relationship_creates_a_missing_rels_part() {
+    let mut package = read(&common::build_zip(&common::minimal_docx_entries())).unwrap();
+    package
+        .add_relationship(
+            "word/footer1.xml",
+            "rId1",
+            "http://example.com/image",
+            "media/f.png",
+        )
+        .unwrap();
+    let rels = package.relationships_of("word/footer1.xml").unwrap();
+    assert_eq!(rels[0].target, "word/media/f.png");
+    assert!(package.part("word/_rels/footer1.xml.rels").is_some());
+}
+
+#[test]
+fn ensure_default_content_type_adds_once() {
+    let mut package = read(&common::build_zip(&common::minimal_docx_entries())).unwrap();
+    package
+        .ensure_default_content_type("png", "image/png")
+        .unwrap();
+    assert_eq!(
+        package.part("[Content_Types].xml"),
+        Some(common::CONTENT_TYPES.as_bytes()),
+        "PNG already there (any case)"
+    );
+    package
+        .ensure_default_content_type("jpeg", "image/jpeg")
+        .unwrap();
+    package
+        .ensure_default_content_type("jpeg", "image/jpeg")
+        .unwrap();
+    let types = String::from_utf8(package.part("[Content_Types].xml").unwrap().to_vec()).unwrap();
+    assert_eq!(types.matches(r#"Extension="jpeg""#).count(), 1);
+    assert_eq!(
+        package.content_types().unwrap().of("word/media/a.jpeg"),
+        Some("image/jpeg")
+    );
+}

@@ -1,6 +1,6 @@
 //! `docgen` command-line interface.
 
-use std::path::PathBuf;
+use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
@@ -32,6 +32,9 @@ enum Command {
         /// Keep the template's comments (review notes) in the output.
         #[arg(long)]
         keep_comments: bool,
+        /// Folder for `{"ref": "logo.png"}` images (only files inside it are read).
+        #[arg(long)]
+        image_dir: Option<PathBuf>,
     },
     /// Compile a template and report errors and warnings.
     Check {
@@ -58,12 +61,21 @@ fn run(command: Command) -> Result<(), String> {
             out,
             strict,
             keep_comments,
+            image_dir,
         } => {
-            let engine = Engine::new(Options {
+            let mut options = Options {
                 strict,
                 strip_comments: !keep_comments,
                 ..Options::default()
-            });
+            };
+            if let Some(dir) = image_dir {
+                let root = dir
+                    .canonicalize()
+                    .map_err(|e| format!("{}: {e}", dir.display()))?;
+                options = options
+                    .with_image_resolver(move |reference: &str| read_image(&root, reference));
+            }
+            let engine = Engine::new(options);
             let bytes = read(&template)?;
             let data: serde_json::Value = serde_json::from_slice(&read(&data)?)
                 .map_err(|e| format!("{}: invalid JSON: {e}", data.display()))?;
@@ -102,4 +114,24 @@ fn report(error: CoreError) -> String {
             .join("\n"),
         other => format!("{} {other}", other.code()),
     }
+}
+
+/// Reads `reference` inside `root`, refusing paths that leave it (`..`,
+/// absolute paths, symlinks pointing elsewhere).
+fn read_image(root: &Path, reference: &str) -> Result<Vec<u8>, String> {
+    let relative = Path::new(reference);
+    if !relative
+        .components()
+        .all(|c| matches!(c, Component::Normal(_)))
+    {
+        return Err("must be a file name or relative path inside the image folder".to_string());
+    }
+    let path = root
+        .join(relative)
+        .canonicalize()
+        .map_err(|e| format!("cannot open: {e}"))?;
+    if !path.starts_with(root) {
+        return Err("points outside the image folder".to_string());
+    }
+    std::fs::read(&path).map_err(|e| format!("cannot read: {e}"))
 }

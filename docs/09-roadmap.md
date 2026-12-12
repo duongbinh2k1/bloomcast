@@ -19,8 +19,8 @@
 - [ ] Rust workspace: `ooxml`, `core`, `cli`.
 - [ ] Variables, `??`, each (inline/paragraph/row), if/else/unless, comments.
 - [x] Formatters: money, number, date, words (vi), upper/lower/title, default, checkbox.
-- [ ] Images (own paragraph + replacing a sample image via alt text).
-- [ ] Headers/footers.
+- [x] Images (own paragraph + replacing a sample image via alt text).
+- [x] Headers/footers.
 - [x] Warnings W103 (tag split across differently formatted runs), W104 + `strip_comments`.
 - [ ] Errors with locations.
 - [ ] Node binding (napi-rs).

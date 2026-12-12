@@ -54,9 +54,36 @@ fn build(dir: &Path) -> Result<(), String> {
             parts.push((format!("word/{file}"), data));
         }
     }
+    let mut media: Vec<_> = std::fs::read_dir(dir.join("src/media"))
+        .map(|entries| entries.flatten().map(|e| e.path()).collect())
+        .unwrap_or_default();
+    media.sort();
+    let mut defaults = String::new();
+    for (n, path) in media.iter().enumerate() {
+        let file = path
+            .file_name()
+            .and_then(|f| f.to_str())
+            .ok_or("bad media name")?;
+        let extension = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or_default();
+        let tag = format!(r#"Extension="{extension}""#);
+        if !defaults.contains(&tag) {
+            defaults.push_str(&format!(
+                r#"<Default {tag} ContentType="image/{extension}"/>"#
+            ));
+        }
+        relationships.push_str(&format!(
+            r#"<Relationship Id="rIdMedia{}" Type="{REL}/image" Target="media/{file}"/>"#,
+            n + 1
+        ));
+        let data = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        parts.push((format!("word/media/{file}"), data));
+    }
     let content_types = format!(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>{overrides}</Types>"#
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>{defaults}{overrides}</Types>"#
     );
     let root_rels = format!(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>

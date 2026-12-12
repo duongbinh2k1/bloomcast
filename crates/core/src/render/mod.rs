@@ -14,19 +14,38 @@ use serde_json::Value;
 
 use crate::Options;
 use crate::format::{self, Formatters, Locale};
+use crate::image::{self, Media, Sample, Size};
 use crate::ir::Node;
-use crate::syntax::{Expr, Filter};
+use crate::syntax::{Expr, Filter, Path, TagOption};
 use crate::{Diagnostic, Location};
 use eval::{Frame, Scope};
 use filters::FilterError;
 
-/// Renders one part. `Ok` holds the XML and warnings; `Err` the errors
-/// (unsupported features, and data problems in strict mode).
+/// Renders one part on its own. `Ok` holds the XML and warnings; `Err` the
+/// errors (unsupported features, and data problems in strict mode). Images
+/// need the package (media parts, relationships): use `Engine::render`.
 pub fn render_part(
     part: &str,
     nodes: &[Node],
     data: &Value,
     options: &Options,
+) -> Result<(Vec<u8>, Vec<Diagnostic>), Vec<Diagnostic>> {
+    let mut media = Media::default();
+    let rendered = render_part_with(part, nodes, data, options, &mut media)?;
+    if media.has_links() {
+        let message = "images can only be rendered with Engine::render".to_string();
+        return Err(vec![data_diagnostic(part, "E999", message)]);
+    }
+    Ok(rendered)
+}
+
+/// [`render_part`], collecting the images it shows into `media`.
+pub(crate) fn render_part_with(
+    part: &str,
+    nodes: &[Node],
+    data: &Value,
+    options: &Options,
+    media: &mut Media,
 ) -> Result<(Vec<u8>, Vec<Diagnostic>), Vec<Diagnostic>> {
     let locale = Locale::from_tag(&options.locale).ok_or_else(|| {
         let message = format!("unknown locale \"{}\"", options.locale);
@@ -37,6 +56,7 @@ pub fn render_part(
         strict: options.strict,
         formatters: &options.formatters,
         locale,
+        media,
         scope: Scope {
             root: data,
             frames: Vec::new(),
@@ -81,6 +101,7 @@ struct Renderer<'a, 'd> {
     strict: bool,
     formatters: &'a Formatters,
     locale: Locale,
+    media: &'a mut Media,
     scope: Scope<'d>,
     out: Vec<u8>,
     diagnostics: Vec<Diagnostic>,
@@ -131,7 +152,11 @@ impl<'d> Renderer<'_, 'd> {
                 Some(branch) => self.nodes(&branch.body),
                 None => self.nodes(otherwise),
             },
-            Node::Image { .. } => self.unsupported("image tags ({{%…}}) are not implemented yet"),
+            Node::Image {
+                path,
+                options,
+                sample,
+            } => self.image(path, options, sample.as_ref()),
             Node::RichText(_) => {
                 self.unsupported("rich text tags ({{~…}}) are not implemented yet")
             }
@@ -175,6 +200,52 @@ impl<'d> Renderer<'_, 'd> {
             None => String::new(),
         };
         text::write_text(&mut self.out, &text);
+    }
+
+    /// A picture in place of the tag (closing and reopening the `<w:t>` around
+    /// it), or the sample picture with its image swapped. When the image is
+    /// missing or unusable, the sample stays as it is and a tag prints nothing.
+    fn image(&mut self, path: &Path, options: &[TagOption], sample: Option<&Sample>) {
+        let expr = Expr::Path(path.clone());
+        let keep_sample = |out: &mut Vec<u8>| {
+            if let Some(sample) = sample {
+                out.extend_from_slice(&sample.xml);
+            }
+        };
+        let Some(value) = self.scope.eval(&expr).map(Cow::into_owned) else {
+            self.missing(&expr);
+            return keep_sample(&mut self.out);
+        };
+        if value.is_null() {
+            return keep_sample(&mut self.out); // no image, like null text prints nothing
+        }
+        let index = match self.media.load(&value) {
+            Ok(index) => index,
+            Err(message) => {
+                self.data_problem("W102", format!("{{{{%{path}}}}}: {message}"));
+                return keep_sample(&mut self.out);
+            }
+        };
+        let size = Size::from_options(options).unwrap_or_default(); // checked when compiling
+        let rel_id = self.media.link(self.part, index);
+        let image = self.media.image(index);
+        let extent = size.fit(image.pixels, sample.map(|s| s.size));
+        match sample {
+            Some(sample) => self.out.extend_from_slice(&sample.render(&rel_id, extent)),
+            None => {
+                let name = image
+                    .name
+                    .rsplit('/')
+                    .next()
+                    .unwrap_or_default()
+                    .to_string();
+                let id = self.media.next_drawing_id();
+                let drawing = image::inline(&rel_id, extent, &name, id);
+                self.out.extend_from_slice(b"</w:t>");
+                self.out.extend_from_slice(drawing.as_bytes());
+                self.out.extend_from_slice(br#"<w:t xml:space="preserve">"#);
+            }
+        }
     }
 
     fn list(&mut self, expr: &Expr) -> &'d [Value] {

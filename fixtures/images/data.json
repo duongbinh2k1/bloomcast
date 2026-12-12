@@ -1,0 +1,30 @@
+{
+  "company": "Công ty TNHH Mẫu Thử",
+  "logo": {
+    "data": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAABCAIAAAB2XpiaAAAADUlEQVR4nGMQsVkARwAWPQPBvOmG3QAAAABJRU5ErkJggg=="
+  },
+  "signature": {
+    "data": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAMAAAABCAIAAACUgoPjAAAAC0lEQVR4nGPgggEAAcwAWx0E1dAAAAAASUVORK5CYII="
+  },
+  "signer": "Nguyễn Văn An",
+  "staff": [
+    {
+      "name": "Lê Thị Bình",
+      "photo": {
+        "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGM4IScHAAK2AQU0pnWqAAAAAElFTkSuQmCC"
+      }
+    },
+    {
+      "name": "Phạm Minh Châu",
+      "photo": {
+        "data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGOQW2ADRAwQCgAa7gPphziBgAAAAABJRU5ErkJggg=="
+      }
+    },
+    {
+      "name": "Trần Quốc Dũng",
+      "photo": {
+        "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGM4IScHAAK2AQU0pnWqAAAAAElFTkSuQmCC"
+      }
+    }
+  ]
+}

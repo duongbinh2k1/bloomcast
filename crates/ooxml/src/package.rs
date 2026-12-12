@@ -183,6 +183,68 @@ impl Package {
         Ok(true)
     }
 
+    /// Adds relationship `id` from `source_part` to `target` (relative to the
+    /// source part's folder, as written in `.rels` files), creating the
+    /// relationships part if needed. Fails if `id` is already used.
+    pub fn add_relationship(
+        &mut self,
+        source_part: &str,
+        id: &str,
+        rel_type: &str,
+        target: &str,
+    ) -> Result<(), PackageError> {
+        let source = source_part.trim_start_matches('/');
+        let rels_part = relationships::rels_part_for(source);
+        if self.relationships_of(source)?.iter().any(|r| r.id == id) {
+            return Err(PackageError::InvalidXml {
+                part: rels_part,
+                message: format!("relationship id {id:?} is already used"),
+            });
+        }
+        let element = format!(
+            r#"<Relationship Id="{}" Type="{}" Target="{}"/>"#,
+            xml::escape_attribute(id),
+            xml::escape_attribute(rel_type),
+            xml::escape_attribute(target)
+        );
+        let data = match self.part(&rels_part) {
+            Some(existing) => xml::append_to_root(&rels_part, existing, &element)?,
+            None => format!(
+                r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{element}</Relationships>"#
+            )
+            .into_bytes(),
+        };
+        self.set_part(&rels_part, data)
+    }
+
+    /// Declares `content_type` for files with extension `extension` unless a
+    /// `Default` for it exists already (case-insensitive).
+    pub fn ensure_default_content_type(
+        &mut self,
+        extension: &str,
+        content_type: &str,
+    ) -> Result<(), PackageError> {
+        let types = self
+            .part(CONTENT_TYPES_PART)
+            .ok_or_else(|| PackageError::MissingPart(CONTENT_TYPES_PART.to_string()))?;
+        let exists = xml::elements(CONTENT_TYPES_PART, types)?.iter().any(|e| {
+            e.name == "Default"
+                && e.attr("Extension")
+                    .is_some_and(|x| x.eq_ignore_ascii_case(extension))
+        });
+        if exists {
+            return Ok(());
+        }
+        let element = format!(
+            r#"<Default Extension="{}" ContentType="{}"/>"#,
+            xml::escape_attribute(extension),
+            xml::escape_attribute(content_type)
+        );
+        let data = xml::append_to_root(CONTENT_TYPES_PART, types, &element)?;
+        self.set_part(CONTENT_TYPES_PART, data)
+    }
+
     /// Parsed `[Content_Types].xml`.
     pub fn content_types(&self) -> Result<ContentTypes, PackageError> {
         let xml = self

@@ -105,9 +105,12 @@ Details:
 {{%logo}}
 {{%signature width="4cm" height="auto"}}
 ```
-- Placed in its own paragraph or in a table cell.
-- Data: `{ "data": "<base64>" }` or `{ "ref": "id" }` resolved by the host. **Core never fetches URLs**; the server may fetch URLs if enabled in configuration with an allowlist.
-- Replacing an existing image: put the tag in the sample image's *alt text* → the sample image's size/border/position are kept.
+- **In text**: the picture is placed inline where the tag is, with the run's paragraph formatting (alignment, spacing). Usually the tag is alone in its paragraph or table cell. Works in headers and footers and inside loops.
+- **Replacing a sample picture**: put the tag in the picture's *alt text* (Word: right-click → Edit Alt Text). The picture keeps its size, border, wrapping and position; only the image changes, and the tag is removed from the alt text (other words stay). Only image tags may go in alt text (E001), and only on a picture (not a shape or text box).
+- **Size**: `width`, `height` in `cm`, `mm`, `in`, `pt`, `px` (96 dpi) or `auto`. One side given → the other follows the image's aspect ratio. Neither → the image's natural size at 96 dpi for a tag in text, the sample's size for a sample picture. Invalid sizes and both `auto` → E001 at compile time.
+- **Data**: `{ "data": "<base64>" }` (a `data:image/png;base64,…` URL works too) or `{ "ref": "id" }` resolved by the host (`Options::with_image_resolver`; CLI: `--image-dir`, which only reads files inside that folder). **Core never fetches URLs**; the server may fetch URLs if enabled in configuration with an allowlist.
+- Formats: PNG, JPEG, GIF, BMP, detected from the bytes (not the claimed type); at most 32 MiB each. The same image used several times is stored once.
+- Missing field → W101; `null` → no image, no warning; anything unusable (not base64, not an image, no resolver, resolver error) → W102. In all three cases a tag in text prints nothing and a sample picture stays as it is. Strict mode: E011.
 
 ## 7. Rich text / HTML (v1)
 ```
@@ -144,7 +147,7 @@ Example: `E002 Tag {{#each items}} is not closed — document.xml, table 1, row 
 | E011 | Data error in `strict` mode: a field is missing (W101) or has the wrong type (W102) |
 | E999 | Internal error (a docgen bug), or a feature not implemented yet |
 | W101 | Field missing from data (lenient) |
-| W102 | Value has the wrong type: printing a list/object, looping over a non-list, a value a formatter cannot use (lenient) |
+| W102 | Value has the wrong type: printing a list/object, looping over a non-list, a value a formatter cannot use, unusable image data (lenient) |
 | W103 | Tag spans runs with different formatting → output takes the first run's formatting; reports both `rPr` so the author can fix it |
 | W104 | Template contains comments and `strip_comments` is off → internal notes stay in every generated document. `strip_comments` (on by default) removes the comment parts, their relationships and content types, and the comment markers |
 | W201 | Uses a feature outside the safe subset → PDF goes through LibreOffice |

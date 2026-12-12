@@ -12,6 +12,7 @@ use std::ops::Range;
 use serde::{Deserialize, Serialize};
 
 use crate::Diagnostic;
+use crate::image::Sample;
 use crate::normalize::{NormalizedPart, SpanKind};
 use crate::syntax::{Expr, Filter, ParsedPart, Path, Tag, TagOption};
 
@@ -68,6 +69,8 @@ pub enum Node {
     Image {
         path: Path,
         options: Vec<TagOption>,
+        /// The sample picture whose alt text held the tag; `None` for a tag in text.
+        sample: Option<Sample>,
     },
     RichText(Path),
 }
@@ -105,8 +108,28 @@ pub fn build_part(
     let resolver = scope::Resolver::new(xml, &tree, &parsed.tags);
     let (blocks, mut events) = resolver.blocks()?;
     events.extend(resolver.paragraph_skips());
+    let mut errors = Vec::new();
     for tag in &parsed.tags {
         let range = tag.range.clone();
+        let alt_text = normalized
+            .spans
+            .iter()
+            .any(|s| s.kind == SpanKind::AltText && s.range == range);
+        let sample = if alt_text {
+            match Sample::read(&xml[range.clone()], &tag.text) {
+                Ok(sample) => Some(sample),
+                Err(message) => {
+                    errors.push(Diagnostic {
+                        code: "E001",
+                        message: format!("Invalid tag {}: {message}", tag.text),
+                        location: tag.location.clone(),
+                    });
+                    continue;
+                }
+            }
+        } else {
+            None
+        };
         events.push(match &tag.tag {
             Tag::Output { expr, filters } => Event::Leaf(
                 range,
@@ -120,11 +143,15 @@ pub fn build_part(
                 Node::Image {
                     path: path.clone(),
                     options: options.clone(),
+                    sample,
                 },
             ),
             Tag::RichText(path) => Event::Leaf(range, Node::RichText(path.clone())),
             _ => Event::Skip(range),
         });
+    }
+    if !errors.is_empty() {
+        return Err(errors);
     }
     for span in normalized
         .spans
@@ -194,15 +221,17 @@ fn dump_into(out: &mut String, nodes: &[Node], depth: usize) {
                     }
                 );
             }
-            Node::Image { path, options } => {
-                let _ = writeln!(
-                    out,
-                    "{pad}{}",
-                    Tag::Image {
-                        path: path.clone(),
-                        options: options.clone()
-                    }
-                );
+            Node::Image {
+                path,
+                options,
+                sample,
+            } => {
+                let tag = Tag::Image {
+                    path: path.clone(),
+                    options: options.clone(),
+                };
+                let place = if sample.is_some() { " (alt text)" } else { "" };
+                let _ = writeln!(out, "{pad}{tag}{place}");
             }
             Node::RichText(path) => {
                 let _ = writeln!(out, "{pad}~{path}");

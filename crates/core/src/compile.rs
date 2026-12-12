@@ -1,13 +1,16 @@
 //! The compile pipeline: package → normalized parts → parsed tags → IR.
 
+use std::sync::Arc;
+
 use docgen_ooxml::{Limits, Package};
 use serde::{Deserialize, Serialize};
 
 use crate::comments;
 use crate::format::{Formatters, Locale};
+use crate::image::{ImageResolver, Media};
 use crate::ir::{Node, build_part};
 use crate::normalize::{Delimiters, normalize_package, template_parts};
-use crate::render::render_part;
+use crate::render::render_part_with;
 use crate::syntax::{BUILTIN_FORMATTERS, parse_part};
 use crate::{CoreError, Diagnostic, ENGINE_VERSION};
 
@@ -24,6 +27,9 @@ pub struct Options {
     /// Remove comments (internal review notes) from the output (default). When
     /// false, a template with comments gets W104.
     pub strip_comments: bool,
+    /// Supplies the bytes of `{"ref": "…"}` images; without one such images
+    /// get W102 (E011 in strict mode).
+    pub image_resolver: Option<Arc<dyn ImageResolver>>,
 }
 
 impl Default for Options {
@@ -35,6 +41,7 @@ impl Default for Options {
             locale: Locale::default().tag().to_string(),
             strict: false,
             strip_comments: true,
+            image_resolver: None,
         }
     }
 }
@@ -54,6 +61,14 @@ impl Options {
         + 'static,
     ) -> Self {
         self.formatters.insert(name, formatter);
+        self
+    }
+
+    /// Sets the resolver for `{"ref": "…"}` images (a closure
+    /// `|reference: &str| -> Result<Vec<u8>, String>` works).
+    #[must_use]
+    pub fn with_image_resolver(mut self, resolver: impl ImageResolver + 'static) -> Self {
+        self.image_resolver = Some(Arc::new(resolver));
         self
     }
 }
@@ -168,10 +183,12 @@ impl Engine {
         data: &serde_json::Value,
     ) -> Result<Rendered, CoreError> {
         let mut package = Package::read(&compiled.template, &self.options.limits)?;
+        let part_names: Vec<String> = compiled.parts.iter().map(|p| p.name.clone()).collect();
+        let mut media = Media::new(self.options.image_resolver.clone(), &package, &part_names)?;
         let mut errors = Vec::new();
         let mut warnings = Vec::new();
         for part in &compiled.parts {
-            match render_part(&part.name, &part.nodes, data, &self.options) {
+            match render_part_with(&part.name, &part.nodes, data, &self.options, &mut media) {
                 Ok((xml, part_warnings)) => {
                     package.set_part(&part.name, xml)?;
                     warnings.extend(part_warnings);
@@ -184,6 +201,7 @@ impl Engine {
                 errors.into_iter().chain(warnings).collect(),
             ));
         }
+        media.apply(&mut package)?;
         if self.options.strip_comments {
             let story_parts = template_parts(&package)?;
             comments::strip(&mut package, &story_parts)?;

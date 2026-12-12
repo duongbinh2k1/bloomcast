@@ -105,9 +105,12 @@ Chi tiết:
 {{%logo}}
 {{%chu_ky width="4cm" height="auto"}}
 ```
-- Đặt trong đoạn riêng hoặc trong ô bảng.
-- Dữ liệu: `{ "data": "<base64>" }` hoặc `{ "ref": "id" }` do host phân giải. **Core không tự tải URL**; server có thể tải URL nếu bật cấu hình và có allowlist.
-- Thay thế ảnh có sẵn: đặt tag vào *alt text* của ảnh mẫu → giữ kích thước/viền/vị trí của ảnh mẫu.
+- **Trong văn bản**: ảnh được chèn inline ngay vị trí tag, theo định dạng đoạn chứa nó (căn lề, giãn dòng). Thường tag đứng riêng trong một đoạn hoặc ô bảng. Dùng được trong header/footer và trong vòng lặp.
+- **Thay ảnh mẫu**: đặt tag vào *alt text* của ảnh (Word: chuột phải → Edit Alt Text). Ảnh giữ nguyên kích thước, viền, kiểu bao chữ và vị trí; chỉ thay nội dung ảnh, tag được xóa khỏi alt text (các chữ khác giữ lại). Trong alt text chỉ được đặt tag ảnh (E001), và chỉ trên ảnh (không phải shape hay text box).
+- **Kích thước**: `width`, `height` theo `cm`, `mm`, `in`, `pt`, `px` (96 dpi) hoặc `auto`. Ghi một chiều thì chiều kia theo tỷ lệ ảnh. Không ghi chiều nào: tag trong văn bản dùng kích thước gốc của ảnh ở 96 dpi, ảnh mẫu giữ kích thước của ảnh mẫu. Kích thước sai hoặc cả hai `auto` → E001 lúc compile.
+- **Dữ liệu**: `{ "data": "<base64>" }` (cũng nhận URL dạng `data:image/png;base64,…`) hoặc `{ "ref": "id" }` do host phân giải (`Options::with_image_resolver`; CLI: `--image-dir`, chỉ đọc file nằm trong thư mục đó). **Core không tự tải URL**; server có thể tải URL nếu bật cấu hình và có allowlist.
+- Định dạng: PNG, JPEG, GIF, BMP, nhận diện theo nội dung byte (không theo loại khai báo); tối đa 32 MiB mỗi ảnh. Một ảnh dùng nhiều lần chỉ lưu một lần.
+- Thiếu field → W101; `null` → không có ảnh, không cảnh báo; dữ liệu không dùng được (không phải base64, không phải ảnh, không có resolver, resolver báo lỗi) → W102. Cả ba trường hợp: tag trong văn bản không in gì, ảnh mẫu giữ nguyên. Chế độ strict: E011.
 
 ## 7. Rich text / HTML (v1)
 ```
@@ -144,7 +147,7 @@ Ví dụ: `E002 Tag {{#each items}} chưa được đóng — document.xml, bả
 | E011 | Lỗi dữ liệu ở chế độ `strict`: thiếu field (W101) hoặc sai kiểu (W102) |
 | E999 | Lỗi nội bộ (bug của docgen), hoặc tính năng chưa cài đặt |
 | W101 | Field không có trong dữ liệu (lenient) |
-| W102 | Giá trị sai kiểu: in một mảng/object, lặp qua thứ không phải mảng, giá trị formatter không dùng được (lenient) |
+| W102 | Giá trị sai kiểu: in một mảng/object, lặp qua thứ không phải mảng, giá trị formatter không dùng được, dữ liệu ảnh không dùng được (lenient) |
 | W103 | Tag trải qua nhiều run khác định dạng → output lấy định dạng của run đầu; báo hai `rPr` khác nhau để người soạn sửa |
 | W104 | Template có comment mà `strip_comments` bị tắt → ghi chú nội bộ nằm trong mọi văn bản sinh ra. `strip_comments` (bật mặc định) xóa part comment, relationship, content type và các dấu comment |
 | W201 | Dùng tính năng ngoài safe subset → PDF sẽ đi LibreOffice |

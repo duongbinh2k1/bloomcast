@@ -35,7 +35,7 @@ DOCX là file zip chứa các part XML:
    - Lặp: render nội dung khối N lần với context con.
    - Điều kiện: chọn nhánh.
    - Đoạn/hàng chỉ còn tag điều khiển → bỏ.
-3. **Ảnh**: thêm file vào `word/media/`, thêm relationship mới (id duy nhất), tạo `<w:drawing>` với kích thước EMU (1 cm = 360000 EMU); khi thay ảnh mẫu thì giữ `wp:extent`/`a:ext` trừ khi chỉ định.
+3. **Ảnh**: thêm file vào `word/media/` (mỗi ảnh khác nhau một part, `docgen-imageN.ext`), khai báo `Default` content type cho phần mở rộng, và relationship từ mỗi part hiển thị ảnh (`rIdDocgenImageN`, chưa dùng trong part đó); tạo `<w:drawing>` với kích thước EMU (1 cm = 360000 EMU), namespace khai báo ngay trên drawing, id của `wp:docPr` bắt đầu từ 100001 để header và thân văn bản không trùng. Tag trong văn bản: đóng `<w:t>`, ghi drawing trong cùng run rồi mở lại `<w:t>`. Ảnh mẫu (tag trong alt text) được compile thành node ảnh chứa `<w:drawing>` của nó cùng vị trí byte của `r:embed` và mọi `cx`/`cy`; lúc render thay id relationship và, chỉ khi có ghi kích thước, thay extent.
 4. **ID duy nhất**: khi nhân bản nội dung có `w14:paraId`, `wp:docPr id`, bookmark… phải sinh lại ID để tránh Word báo file lỗi. Làm bằng một lượt quét trên từng part đã render: lần xuất hiện đầu giữ nguyên giá trị; các lần sau được cấp `w14:paraId`/`w14:textId` mới (8 chữ số hex, nhỏ hơn `80000000`), `wp:docPr id` và `w:id` của bookmark (max + 1, mỗi `bookmarkEnd` đi theo start gần nhất có cùng ID cũ) và tên bookmark (`name_2`, `name_3`…).
    Sau đó **sửa cấu trúc**: bảng không còn hàng nào thì bị xóa; `w:tc` hoặc `w:txbxContent` không còn đoạn văn, hoặc kết thúc bằng một bảng, được thêm `<w:p/>` rỗng.
 5. Zip lại (giữ thứ tự `[Content_Types].xml` đầu tiên, nén deflate).
@@ -77,5 +77,5 @@ impl CompiledTemplate {
     pub fn render(&self, data: &serde_json::Value, ctx: &RenderContext) -> Result<Vec<u8>, RenderError>;
 }
 
-pub trait ImageResolver { fn resolve(&self, r: &ImageRef) -> Result<ImageData, RenderError>; }
+pub trait ImageResolver: Send + Sync { fn resolve(&self, reference: &str) -> Result<Vec<u8>, String>; } // closures work too
 ```

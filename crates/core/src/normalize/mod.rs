@@ -5,6 +5,7 @@
 //! keeping that run's formatting, and reports where every tag ended up. Everything
 //! that holds no split tag stays byte-identical.
 
+mod alt_text;
 mod plan;
 mod rpr;
 mod scan;
@@ -83,6 +84,8 @@ pub enum SpanKind {
     Tag,
     /// `\{{`: prints the opening delimiter literally (the backslash must be dropped).
     Escape,
+    /// An image tag in a picture's alt text; the range covers the `<w:drawing>`.
+    AltText,
 }
 
 /// A tag or escape, now entirely inside one `<w:t>` of the normalized XML.
@@ -128,6 +131,9 @@ pub fn normalize_part(
         .into_iter()
         .map(|p| place(p, &edits, &shifts))
         .collect();
+    let (alt_spans, alt_diagnostics) = alt_text::spans(part, &output, delimiters, &spans)?;
+    spans.extend(alt_spans);
+    diagnostics.extend(alt_diagnostics);
     spans.sort_by_key(|s| s.range.start);
     diagnostics.sort_by_key(|d| d.location.paragraph);
     Ok(NormalizedPart {
