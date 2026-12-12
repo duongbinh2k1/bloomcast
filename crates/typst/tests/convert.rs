@@ -339,3 +339,20 @@ fn paragraph_borders_and_shading_share_one_frame() {
         rendered.approximations
     );
 }
+
+#[test]
+fn lone_lines_are_allowed_unless_widow_control_is_on() {
+    let body = r#"<w:p><w:r><w:t>Default</w:t></w:r></w:p><w:p><w:pPr><w:widowControl/><w:keepLines/></w:pPr><w:r><w:t>Guarded</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val="0"/></w:pPr><w:r><w:t>Off</w:t></w:r></w:p>"#;
+    let source = typst_source(&docx_with_body(body), &fonts()).unwrap();
+    let paragraphs: Vec<&str> = source
+        .lines()
+        .filter(|l| l.starts_with("#block("))
+        .collect();
+    assert_eq!(paragraphs.len(), 3, "{source}");
+    // The property is off unless turned on: Typst's own guard is lifted.
+    assert!(paragraphs[0].contains("costs: (widow: 0%, orphan: 0%)"));
+    assert!(paragraphs[0].contains("breakable: true"));
+    assert!(!paragraphs[1].contains("costs:"));
+    assert!(paragraphs[1].contains("breakable: false"));
+    assert!(paragraphs[2].contains("costs: (widow: 0%, orphan: 0%)"));
+}

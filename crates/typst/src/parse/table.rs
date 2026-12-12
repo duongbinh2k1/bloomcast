@@ -1,12 +1,9 @@
 //! Tables: grid, borders, indent, cell merges and shading.
 
 use super::Reader;
-use crate::model::{Align, Cell, CellAlign, Row, Table};
-use crate::styles::{cell_borders, table_borders, toggle, twips};
+use crate::model::{Align, Cell, CellAlign, Margins, Row, Table};
+use crate::styles::{cell_borders, margin_sides, table_borders, toggle, twips};
 use crate::xml::Element;
-
-/// Word's default left/right cell margin (0.08").
-const DEFAULT_CELL_PADDING: f64 = 5.4;
 
 impl Reader<'_> {
     pub(super) fn table(&mut self, tbl: &Element) -> Table {
@@ -27,12 +24,14 @@ impl Reader<'_> {
                 .sheet
                 .table_borders(tblpr.and_then(|p| p.child_val("tblStyle"))),
         };
-        let cell_padding = tblpr
+        let style_margins = self
+            .sheet
+            .table_cell_margins(tblpr.and_then(|p| p.child_val("tblStyle")));
+        let direct_margins = tblpr
             .and_then(|p| p.child("tblCellMar"))
-            .and_then(|m| m.child("left").or_else(|| m.child("start")))
-            .and_then(|l| l.attr("w"))
-            .and_then(twips)
-            .unwrap_or(DEFAULT_CELL_PADDING);
+            .map(margin_sides)
+            .unwrap_or_default();
+        let cell_margins = Margins::WORD.with(style_margins.overlay(direct_margins));
         let align = match tblpr.and_then(|p| p.child_val("jc")) {
             Some("center") => Align::Center,
             Some("right" | "end") => Align::Right,
@@ -119,6 +118,11 @@ impl Reader<'_> {
                         .and_then(|p| p.child("tcBorders"))
                         .map(cell_borders)
                         .unwrap_or_default(),
+                    margins: cell_margins.with(
+                        tcpr.and_then(|p| p.child("tcMar"))
+                            .map(margin_sides)
+                            .unwrap_or_default(),
+                    ),
                     blocks,
                 });
                 grid += span;
@@ -131,7 +135,7 @@ impl Reader<'_> {
             header_rows,
             indent,
             borders,
-            cell_padding,
+            cell_margins,
             align,
         }
     }

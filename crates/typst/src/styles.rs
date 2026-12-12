@@ -6,8 +6,8 @@
 use std::collections::HashMap;
 
 use crate::model::{
-    Align, BorderLine, CellBorders, LineSpacing, LineStyle, ParagraphBorders, ParagraphProps,
-    RunProps, TabKind, TabStop, TableBorders, VerticalAlign,
+    Align, BorderLine, CellBorders, LineSpacing, LineStyle, MarginSides, ParagraphBorders,
+    ParagraphProps, RunProps, TabKind, TabStop, TableBorders, VerticalAlign,
 };
 use crate::numbering::NumberRef;
 use crate::xml::Element;
@@ -29,6 +29,8 @@ struct Style {
     run: RunProps,
     /// Table styles: the lines `w:tblPr/w:tblBorders` draws.
     borders: Option<TableBorders>,
+    /// Table styles: `w:tblPr/w:tblCellMar`.
+    cell_margins: MarginSides,
     /// Paragraph styles: list numbering (`w:pPr/w:numPr`).
     number: Option<NumberRef>,
 }
@@ -110,6 +112,11 @@ impl StyleSheet {
                     .child("tblPr")
                     .and_then(|p| p.child("tblBorders"))
                     .map(table_borders),
+                cell_margins: style
+                    .child("tblPr")
+                    .and_then(|p| p.child("tblCellMar"))
+                    .map(margin_sides)
+                    .unwrap_or_default(),
                 number: style
                     .child("pPr")
                     .and_then(|p| p.child("numPr"))
@@ -169,6 +176,17 @@ impl StyleSheet {
             .iter()
             .find_map(|style| style.borders)
             .unwrap_or_default()
+    }
+
+    /// Cell margins a table style chain sets, side by side (the nearest
+    /// style that names a side wins).
+    pub fn table_cell_margins(&self, id: Option<&str>) -> MarginSides {
+        chain(&self.table_styles, id)
+            .iter()
+            .rev()
+            .fold(MarginSides::default(), |sides, style| {
+                sides.overlay(style.cell_margins)
+            })
     }
 
     /// Run properties of a character style chain.
@@ -300,6 +318,8 @@ pub fn paragraph_props(ppr: &Element) -> ParagraphProps {
             }
             "pageBreakBefore" => props.page_break_before = Some(toggle(child)),
             "keepNext" => props.keep_next = Some(toggle(child)),
+            "keepLines" => props.keep_lines = Some(toggle(child)),
+            "widowControl" => props.widow_control = Some(toggle(child)),
             "tabs" => {
                 let mut stops: Vec<TabStop> = child
                     .elements()
@@ -383,6 +403,30 @@ fn shading(shd: &Element) -> String {
         shd.attr("fill").and_then(hex_color)
     };
     fill.unwrap_or_default()
+}
+
+/// The sides a `w:tblCellMar` or `w:tcMar` sets; widths other than
+/// twips (`pct`, `auto`) are left to the table's default.
+pub fn margin_sides(margins: &Element) -> MarginSides {
+    let get = |names: &[&str]| {
+        names
+            .iter()
+            .find_map(|n| margins.child(n))
+            .filter(|m| matches!(m.attr("type"), None | Some("dxa" | "nil")))
+            .and_then(|m| {
+                if m.attr("type") == Some("nil") {
+                    Some(0.0)
+                } else {
+                    m.attr("w").and_then(twips)
+                }
+            })
+    };
+    MarginSides {
+        top: get(&["top"]),
+        left: get(&["left", "start"]),
+        bottom: get(&["bottom"]),
+        right: get(&["right", "end"]),
+    }
 }
 
 /// Whether one border element (`w:top`, `w:insideH`…) draws a line.

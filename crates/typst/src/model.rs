@@ -238,6 +238,12 @@ pub struct ParagraphProps {
     pub line: Option<LineSpacing>,
     pub page_break_before: Option<bool>,
     pub keep_next: Option<bool>,
+    /// `w:keepLines`: the paragraph is not split across pages.
+    pub keep_lines: Option<bool>,
+    /// `w:widowControl`: no lone first or last line at a page edge. Off
+    /// unless a style or the paragraph turns it on (Word's Normal template
+    /// does, but the property's default is off).
+    pub widow_control: Option<bool>,
     /// Tab stop positions from the left indent, in points (clear stops removed).
     pub tabs: Option<Vec<TabStop>>,
     /// `w:pBdr` (all sides `None` when it clears a style's borders).
@@ -355,6 +361,8 @@ impl ParagraphProps {
                 line,
                 page_break_before,
                 keep_next,
+                keep_lines,
+                widow_control,
                 tabs,
                 borders,
                 shading
@@ -392,8 +400,8 @@ pub struct Table {
     pub header_rows: usize,
     /// Lines drawn by the table (`w:tblBorders`, direct or from its style).
     pub borders: TableBorders,
-    /// Left/right cell padding, in points.
-    pub cell_padding: f64,
+    /// Default cell margins (`w:tblCellMar`, direct or from the style).
+    pub cell_margins: Margins,
     pub align: Align,
     /// `w:tblInd`: distance from the left margin to the table's left edge,
     /// in points; negative pulls the table into the margin.
@@ -452,7 +460,59 @@ pub struct Cell {
     pub fill: Option<String>,
     pub valign: CellAlign,
     pub borders: CellBorders,
+    /// The table's margins with this cell's `w:tcMar` over them.
+    pub margins: Margins,
     pub blocks: Vec<Block>,
+}
+
+/// Cell margins in points.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Margins {
+    pub top: f64,
+    pub left: f64,
+    pub bottom: f64,
+    pub right: f64,
+}
+
+impl Margins {
+    /// Word's default cell margins: 0.08" left and right, none above and below.
+    pub const WORD: Self = Self {
+        top: 0.0,
+        left: 5.4,
+        bottom: 0.0,
+        right: 5.4,
+    };
+
+    /// These margins with the sides `over` names replaced.
+    pub fn with(self, over: MarginSides) -> Self {
+        Self {
+            top: over.top.unwrap_or(self.top),
+            left: over.left.unwrap_or(self.left),
+            bottom: over.bottom.unwrap_or(self.bottom),
+            right: over.right.unwrap_or(self.right),
+        }
+    }
+}
+
+/// The sides a `w:tblCellMar`/`w:tcMar` sets.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct MarginSides {
+    pub top: Option<f64>,
+    pub left: Option<f64>,
+    pub bottom: Option<f64>,
+    pub right: Option<f64>,
+}
+
+impl MarginSides {
+    /// `over` wins where it says something.
+    pub fn overlay(self, over: Self) -> Self {
+        Self {
+            top: over.top.or(self.top),
+            left: over.left.or(self.left),
+            bottom: over.bottom.or(self.bottom),
+            right: over.right.or(self.right),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

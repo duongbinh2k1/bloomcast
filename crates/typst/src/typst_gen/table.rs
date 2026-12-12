@@ -4,7 +4,7 @@
 use std::fmt::Write;
 
 use super::{Generator, pt};
-use crate::model::{Align, Cell, CellAlign, Table, TableBorders};
+use crate::model::{Align, Cell, CellAlign, Margins, Table, TableBorders};
 
 impl Generator<'_> {
     pub(super) fn table(&mut self, table: &Table) {
@@ -27,13 +27,13 @@ impl Generator<'_> {
         };
         let _ = writeln!(
             self.out,
-            "#pad(left: {})[#align({align})[#table(columns: {columns}, stroke: none, inset: (x: {}, y: 0pt), align: left + top,",
+            "#pad(left: {})[#align({align})[#table(columns: {columns}, stroke: none, inset: {}, align: left + top,",
             pt(if table.align == Align::Left {
                 table.indent
             } else {
                 0.0
             }),
-            pt(table.cell_padding),
+            inset(table.cell_margins),
         );
         let grid_width = table.columns.len().max(
             table
@@ -61,9 +61,11 @@ impl Generator<'_> {
                     .skip(cell.column)
                     .take(cell.col_span)
                     .sum::<f64>()
-                    - 2.0 * table.cell_padding;
+                    - cell.margins.left
+                    - cell.margins.right;
                 let outer = self.cell_width.replace(width);
-                self.cell(cell, cell_stroke(&table.borders, cell, edges));
+                let own_inset = (cell.margins != table.cell_margins).then_some(cell.margins);
+                self.cell(cell, cell_stroke(&table.borders, cell, edges), own_inset);
                 self.cell_width = outer;
             }
             if header && index + 1 == table.header_rows {
@@ -73,7 +75,7 @@ impl Generator<'_> {
         self.out.push_str(")]]\n");
     }
 
-    fn cell(&mut self, cell: &Cell, stroke: String) {
+    fn cell(&mut self, cell: &Cell, stroke: String, own_inset: Option<Margins>) {
         let _ = write!(
             self.out,
             "table.cell(colspan: {}, rowspan: {}, align: left + {}",
@@ -89,28 +91,62 @@ impl Generator<'_> {
             let _ = write!(self.out, ", fill: rgb(\"#{fill}\")");
         }
         let _ = write!(self.out, ", stroke: {stroke}");
+        if let Some(margins) = own_inset {
+            let _ = write!(self.out, ", inset: {}", inset(margins));
+        }
         self.out.push_str(")[\n");
         self.blocks(&cell.blocks, false);
         self.out.push_str("],\n");
     }
 }
 
-/// Word breaks a word that is wider than its line between any two
-/// letters; Typst would let it overflow. Words too wide for the cell get a
-/// zero-width space between letters (not before combining marks).
+/// A Typst `inset` for cell margins.
+fn inset(m: Margins) -> String {
+    format!(
+        "(top: {}, left: {}, bottom: {}, right: {})",
+        pt(m.top),
+        pt(m.left),
+        pt(m.bottom),
+        pt(m.right)
+    )
+}
+
+/// Word moves a word wider than its line to a line of its own and breaks
+/// it there between any two letters, at the line's edge; Typst would let it
+/// overflow. A word too wide for the cell gets a forced break before it
+/// (U+2028, a mandatory break, in place of the space); it then breaks after
+/// a slash or hyphen inside it, and only the pieces still too wide get a
+/// zero-width space between their letters (not before combining marks).
 pub(super) fn breakable_words(text: &str, too_wide: impl Fn(&str) -> bool) -> String {
     if !text.split_whitespace().any(&too_wide) {
         return text.to_string();
     }
     let mut out = String::with_capacity(text.len() * 2);
     let mut word = String::new();
-    let flush = |word: &mut String, out: &mut String| {
-        if too_wide(word) {
-            for (i, c) in word.chars().enumerate() {
-                if i > 0 && !is_combining(c) {
+    let mut space = String::new();
+    let flush = |word: &mut String, space: &mut String, out: &mut String| {
+        let wide = !word.is_empty() && too_wide(word);
+        if wide && !out.is_empty() && !space.is_empty() {
+            out.push(LINE_SEPARATOR);
+        } else {
+            out.push_str(space);
+        }
+        space.clear();
+        if wide {
+            for (index, piece) in word.split_inclusive(['/', '-']).enumerate() {
+                if index > 0 {
                     out.push('\u{200B}');
                 }
-                out.push(c);
+                if too_wide(piece) {
+                    for (i, c) in piece.chars().enumerate() {
+                        if i > 0 && !is_combining(c) {
+                            out.push('\u{200B}');
+                        }
+                        out.push(c);
+                    }
+                } else {
+                    out.push_str(piece);
+                }
             }
         } else {
             out.push_str(word);
@@ -119,15 +155,20 @@ pub(super) fn breakable_words(text: &str, too_wide: impl Fn(&str) -> bool) -> St
     };
     for c in text.chars() {
         if c.is_whitespace() {
-            flush(&mut word, &mut out);
-            out.push(c);
+            if !word.is_empty() {
+                flush(&mut word, &mut space, &mut out);
+            }
+            space.push(c);
         } else {
             word.push(c);
         }
     }
-    flush(&mut word, &mut out);
+    flush(&mut word, &mut space, &mut out);
     out
 }
+
+/// A mandatory line break inside a Typst string.
+const LINE_SEPARATOR: char = '\u{2028}';
 
 fn is_combining(c: char) -> bool {
     matches!(u32::from(c), 0x0300..=0x036F | 0x1AB0..=0x1AFF | 0x1DC0..=0x1DFF | 0x20D0..=0x20FF | 0xFE20..=0xFE2F)
@@ -176,11 +217,26 @@ mod tests {
         assert_eq!(breakable_words("short words", wide), "short words");
         assert_eq!(
             breakable_words("a longwords b", wide),
-            "a l\u{200B}o\u{200B}n\u{200B}g\u{200B}w\u{200B}o\u{200B}r\u{200B}d\u{200B}s b"
+            "a\u{2028}l\u{200B}o\u{200B}n\u{200B}g\u{200B}w\u{200B}o\u{200B}r\u{200B}d\u{200B}s b"
         );
         assert_eq!(
             breakable_words("e\u{301}e\u{301}e\u{301}", |_| true),
             "e\u{301}\u{200B}e\u{301}\u{200B}e\u{301}"
+        );
+        let wide = |w: &str| w.chars().count() > 2;
+        // A leading space stays (nothing before it on the line); each wide
+        // word after another starts its own line.
+        assert_eq!(breakable_words(" abc", wide), " a\u{200B}b\u{200B}c");
+        assert_eq!(
+            breakable_words("abc  abc ok", wide),
+            "a\u{200B}b\u{200B}c\u{2028}a\u{200B}b\u{200B}c ok"
+        );
+        // Slashes and hyphens first; only pieces still too wide by letter.
+        let wide = |w: &str| w.chars().count() > 3;
+        assert_eq!(breakable_words("ab/cd-e", wide), "ab/\u{200B}cd-\u{200B}e");
+        assert_eq!(
+            breakable_words("abcd/e", wide),
+            "a\u{200B}b\u{200B}c\u{200B}d\u{200B}/\u{200B}e"
         );
     }
 }

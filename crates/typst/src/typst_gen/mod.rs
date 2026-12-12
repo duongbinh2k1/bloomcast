@@ -244,8 +244,9 @@ impl Generator<'_> {
         }
         let _ = write!(
             self.out,
-            "#block(width: 100%, sticky: {})[{}#pad(left: {}, right: {})[{}#set text(top-edge: {}, bottom-edge: -{}); #set par(leading: 0pt, justify: {}, first-line-indent: (amount: {}, all: true), hanging-indent: {}); #set align({}); #par[",
+            "#block(width: 100%, sticky: {}, breakable: {})[{}#pad(left: {}, right: {})[{}#set text(top-edge: {}, bottom-edge: -{}{}); #set par(leading: 0pt, justify: {}, first-line-indent: (amount: {}, all: true), hanging-indent: {}); #set align({}); #par[",
             props.keep_next == Some(true),
+            props.keep_lines != Some(true),
             anchors,
             pt(pad_left),
             pt(right),
@@ -256,6 +257,12 @@ impl Generator<'_> {
             },
             pt(above),
             pt(below),
+            // Typst avoids lone lines by default; Word only with widow control.
+            if props.widow_control == Some(true) {
+                ""
+            } else {
+                ", costs: (widow: 0%, orphan: 0%)"
+            },
             align == Align::Justify,
             pt(first_line),
             pt(hanging),
