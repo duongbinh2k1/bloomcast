@@ -5,9 +5,6 @@ hero:
   name: Bloomcast
   text: Điền JSON vào template Office, giữ nguyên định dạng.
   tagline: Template do chính người phụ trách tài liệu soạn bằng Word, Excel hay PowerPoint. Dev chỉ gửi JSON. Kết quả là DOCX, XLSX, PPTX hoặc PDF trong vài mili giây.
-  image:
-    src: /logo-mark.svg
-    alt: Bloomcast
   actions:
     - theme: brand
       text: Bắt đầu nhanh

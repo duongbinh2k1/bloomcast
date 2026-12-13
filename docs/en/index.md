@@ -5,9 +5,6 @@ hero:
   name: Bloomcast
   text: Fill Office templates with JSON, formatting intact.
   tagline: Templates written in Word, Excel or PowerPoint by the people who own the documents. Developers send JSON. Out come DOCX, XLSX, PPTX or a PDF in milliseconds.
-  image:
-    src: /logo-mark.svg
-    alt: Bloomcast
   actions:
     - theme: brand
       text: Quickstart

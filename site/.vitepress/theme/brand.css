@@ -28,3 +28,10 @@
 }
 
 .VPHero .image-src, .VPHero .image-src img { max-width: 100%; border-radius: 12px; box-shadow: 0 24px 60px -20px rgb(0 0 0 / 0.5); }
+
+/* The home hero picture (HeroFlow.vue) is wider and taller than the
+   default square logo, so it gets its own room. */
+.VPHero .image-container { width: 100%; height: auto; transform: none; }
+@media (max-width: 959px) {
+  .VPHero .image { margin: 0 0 32px; }
+}
