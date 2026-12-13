@@ -111,7 +111,7 @@
 
 ## v0.3 — Stable fast path (outline)
 1. The router picks the backend from the lint report (W201 per the subset measured against office2pdf).
-2. Batch jobs + webhooks, IR cache and result cache.
+2. Batch jobs + webhooks (done: `/v1/jobs`, ADR-0007), IR cache (done) and result cache.
 3. Sub-templates `{{> }}`. **Done (`04-template-syntax.md` §6, fixture `sub-templates`).**
 
 ## Dependency order

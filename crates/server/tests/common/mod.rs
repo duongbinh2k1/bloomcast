@@ -54,6 +54,7 @@ pub fn config() -> Config {
         timeout: Duration::from_secs(5),
         api_key: None,
         template_dir: None,
+        ..Config::default()
     }
 }
 

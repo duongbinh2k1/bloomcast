@@ -52,7 +52,7 @@ Trait `Converter` + các backend (chi tiết ở `06-converters.md`). Bộ chọ
 
 ### 4. docgen-server (Rust + axum)
 - REST API (xem `07-api.md`): render, lint, schema, quản lý template có version.
-- Hàng đợi cho batch, webhook khi xong.
+- Batch job trong bộ nhớ (một instance), webhook khi xong tới host được phép (ADR-0007); hàng đợi dùng chung có thể thêm sau.
 - Lưu trữ template: filesystem/S3 (trait `TemplateStore`).
 - Cache IR, cache kết quả theo hash(template_version, data, output).
 - Gọi Gotenberg qua HTTP cho backend LibreOffice.

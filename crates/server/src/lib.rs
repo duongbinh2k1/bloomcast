@@ -2,13 +2,15 @@
 //! DOCX, or to PDF through a converter (Gotenberg in v0.1).
 //!
 //! Routes: `GET /healthz`, `GET /openapi.json`, `POST /v1/render`,
-//! `/v1/lint`, `/v1/schema`, and `/v1/templates` (stored, versioned
-//! templates, when `Config::template_dir` is set). Requests are JSON
+//! `/v1/lint`, `/v1/schema`, `/v1/templates` (stored, versioned
+//! templates, when `Config::template_dir` is set) and `/v1/jobs` (batches
+//! rendered in the background, ADR-0007). Requests are JSON
 //! (`template.inline` is base64, or `template.id`) or multipart.
 
 mod cache;
 mod error;
 mod handlers;
+mod jobs;
 mod request;
 mod store;
 mod templates;
@@ -39,6 +41,32 @@ pub struct Config {
     pub api_key: Option<String>,
     /// Folder of stored templates; `None` disables `/v1/templates` (501).
     pub template_dir: Option<PathBuf>,
+    /// How long a finished job and its files are kept.
+    pub job_ttl: Duration,
+    /// Most data items in one job.
+    pub max_job_items: usize,
+    /// Most jobs kept at once (running or not expired).
+    pub max_jobs: usize,
+    /// Hosts a job's webhook may call (`*`: any); empty turns webhooks off.
+    pub webhook_hosts: Vec<String>,
+    /// Signs webhook bodies (`X-Docgen-Signature: sha256=<HMAC>`).
+    pub webhook_secret: Option<String>,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            max_body_bytes: 50 * 1024 * 1024,
+            timeout: Duration::from_secs(60),
+            api_key: None,
+            template_dir: None,
+            job_ttl: Duration::from_secs(3600),
+            max_job_items: 1000,
+            max_jobs: 100,
+            webhook_hosts: Vec::new(),
+            webhook_secret: None,
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -50,6 +78,9 @@ struct AppState {
     renders: Semaphore,
     store: Option<Store>,
     cache: Mutex<Cache>,
+    jobs: jobs::Jobs,
+    /// Calls webhooks.
+    http: reqwest::Client,
 }
 
 impl AppState {
@@ -66,7 +97,14 @@ pub fn app(converters: Converters, config: Config) -> std::io::Result<axum::Rout
         .as_deref()
         .map(Store::open)
         .transpose()?;
+    let http = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(jobs::WEBHOOK_TIMEOUT)
+        .build()
+        .map_err(std::io::Error::other)?;
     let state = Arc::new(AppState {
+        jobs: jobs::Jobs::new(config.job_ttl, config.max_jobs),
+        http,
         config,
         converters,
         renders: Semaphore::new(parallel),
@@ -89,6 +127,10 @@ pub fn app(converters: Converters, config: Config) -> std::io::Result<axum::Rout
         )
         .route("/v1/templates/{id}/schema", get(templates::schema))
         .route("/v1/templates/{id}/file", get(templates::file))
+        .route("/v1/jobs", post(jobs::create))
+        .route("/v1/jobs/{id}", get(jobs::status).delete(jobs::delete))
+        .route("/v1/jobs/{id}/items/{index}", get(jobs::item))
+        .route("/v1/jobs/{id}/result", get(jobs::result))
         .route_layer(middleware::from_fn_with_state(
             Arc::clone(&state),
             authorize,

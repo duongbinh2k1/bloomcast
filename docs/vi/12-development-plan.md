@@ -111,7 +111,7 @@
 
 ## v0.3 — Đường nhanh ổn định (khung)
 1. Router tự chọn backend theo lint report (W201 theo subset đo được của office2pdf).
-2. Batch job + webhook, cache IR và cache kết quả.
+2. Batch job + webhook (xong: `/v1/jobs`, ADR-0007), cache IR (xong) và cache kết quả.
 3. Template con `{{> }}`. **Đã xong (`04-template-syntax.md` §6, fixture `sub-templates`).**
 
 ## Thứ tự phụ thuộc

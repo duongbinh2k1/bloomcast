@@ -10,6 +10,11 @@
 //! | `DOCGEN_TIMEOUT_SECS` | `60` | time limit per request |
 //! | `DOCGEN_API_KEY` | (none: open) | `Authorization: Bearer <key>` on `/v1/*` |
 //! | `DOCGEN_TEMPLATE_DIR` | (none) | folder of stored, versioned templates (`/v1/templates`) |
+//! | `DOCGEN_JOB_TTL_SECS` | `3600` | how long a finished batch job and its files are kept (`/v1/jobs`) |
+//! | `DOCGEN_JOB_MAX_ITEMS` | `1000` | most data items in one job |
+//! | `DOCGEN_JOB_MAX` | `100` | most jobs kept in memory at once |
+//! | `DOCGEN_WEBHOOK_HOSTS` | (none: webhooks off) | comma-separated hosts job webhooks may call, `*` for any |
+//! | `DOCGEN_WEBHOOK_SECRET` | (none) | signs webhook bodies: `X-Docgen-Signature: sha256=<HMAC-SHA256>` |
 
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -47,7 +52,26 @@ async fn run() -> Result<(), String> {
         timeout: Duration::from_secs(number("DOCGEN_TIMEOUT_SECS", 60)? as u64),
         api_key: env("DOCGEN_API_KEY"),
         template_dir: env("DOCGEN_TEMPLATE_DIR").map(std::path::PathBuf::from),
+        job_ttl: Duration::from_secs(number("DOCGEN_JOB_TTL_SECS", 3600)? as u64),
+        max_job_items: number("DOCGEN_JOB_MAX_ITEMS", 1000)?,
+        max_jobs: number("DOCGEN_JOB_MAX", 100)?,
+        webhook_hosts: env("DOCGEN_WEBHOOK_HOSTS")
+            .map(|hosts| {
+                hosts
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|h| !h.is_empty())
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default(),
+        webhook_secret: env("DOCGEN_WEBHOOK_SECRET"),
     };
+    if config.webhook_hosts.iter().any(|h| h == "*") {
+        tracing::warn!(
+            "DOCGEN_WEBHOOK_HOSTS=*: job webhooks may call any host, internal ones included"
+        );
+    }
     match &config.template_dir {
         Some(dir) => tracing::info!("stored templates in {}", dir.display()),
         None => tracing::info!("DOCGEN_TEMPLATE_DIR is not set: /v1/templates is disabled"),

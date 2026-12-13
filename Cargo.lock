@@ -729,6 +729,7 @@ dependencies = [
  "docgen-convert",
  "docgen-core",
  "docgen-typst",
+ "reqwest",
  "serde",
  "serde_json",
  "sha2",

@@ -5,7 +5,7 @@
 ## REST API (docgen-server)
 
 ### Available now (v0.1)
-`docgen-server` (crate `crates/server`) serves `GET /healthz`, `GET /openapi.json`, `POST /v1/render`, `POST /v1/lint`, `POST /v1/schema` and the stored-template routes below; batch jobs and metrics are still the target design.
+`docgen-server` (crate `crates/server`) serves `GET /healthz`, `GET /openapi.json`, `POST /v1/render`, `POST /v1/lint`, `POST /v1/schema`, the stored-template routes and the batch jobs below; metrics are still the target design.
 - **Request**: JSON with `template.inline` (base64 .docx), `data`, `output` (`docx` default, `pdf`, `pdfa` = PDF/A-2b) and `options` (`strict`, `locale`, `strip_comments`, `engine`: `auto` or `libreoffice`); or `multipart/form-data` with a `template` file and `data`, `output`, `options` text fields. Unknown fields → 400. A stored template is `template.id` (+ optional `template.version`, default the latest) in JSON, or `template_id`/`template_version` fields in multipart; send either it or an inline template.
 - **Success**: the file, with `Content-Type`, `Content-Disposition`, `X-Docgen-Engine` (`docgen` for DOCX, the converter's name for PDF), `X-Docgen-Warnings` (count) and `X-Docgen-Warning-Codes` (e.g. `W101,W102`), and `X-Docgen-Template: id@version` for a stored template.
 - **Errors**: JSON `{"code", "message", "errors"?, "warnings"?}`; template diagnostics carry their `location`.
@@ -66,12 +66,19 @@ Content-Type: application/json
 - Errors: `422` with a list of errors with locations (format in `04-template-syntax.md` §9).
 
 ### Batch / async
+Available (ADR-0007): one template, many data items, rendered in the background.
 ```http
 POST /v1/jobs
-{ "template": {...}, "items": [ {data...}, ... ], "output": "pdf",
-  "merge": false, "webhook": "https://..." }
+{ "template": {"inline": "<base64>"} | {"id": "...", "version": 2},
+  "items": [ {data...}, ... ], "output": "pdf",
+  "options": {...}, "webhook": "https://hooks.example.com/docgen" }
 ```
-→ `202 { "job_id": "..." }`; `GET /v1/jobs/{id}`; results via an expiring download link or a webhook.
+- The template is loaded and compiled before the answer: template errors (422), a bad engine, too many items or a webhook host that is not allowed (400) fail at once. Otherwise `202` with the job status and `Location: /v1/jobs/{id}`.
+- Items render one after another with the same render permits as `/v1/render`, each within the request time limit; a failed item (bad data in strict mode, a converter error) does not stop the others.
+- `GET /v1/jobs/{id}`: `status` (`running`/`done`), `total`, `succeeded`, `failed`, and per item `status`, `engine`, `warnings`, `url` or `error`; once done, `finished`, `expires`, `result_url`.
+- `GET /v1/jobs/{id}/items/{n}`: one file (409 while pending; a failed item answers its error). `GET /v1/jobs/{id}/result`: a ZIP of the files made (`0.pdf`, `1.pdf`…, zero-padded) and `job.json`. `DELETE /v1/jobs/{id}`: forget it (a running job stops after its current item).
+- Webhook: when the job ends, `POST` of the final status as JSON, with `X-Docgen-Job` and, if `DOCGEN_WEBHOOK_SECRET` is set, `X-Docgen-Signature: sha256=<hex HMAC-SHA256 of the body>`; up to 3 attempts, redirects not followed. Off unless `DOCGEN_WEBHOOK_HOSTS` lists the allowed hosts (`*` = any; beware of internal hosts).
+- Jobs live in memory: lost on restart, kept `DOCGEN_JOB_TTL_SECS` (1 h) after they end, at most `DOCGEN_JOB_MAX` (100, 429 beyond) jobs and `DOCGEN_JOB_MAX_ITEMS` (1000) items each. Merging the items into one PDF is not offered.
 
 ### Other
 - `GET /healthz`, `GET /metrics` (Prometheus).

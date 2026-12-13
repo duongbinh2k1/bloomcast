@@ -227,7 +227,7 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), ApiError> {
 }
 
 /// Now, as `YYYY-MM-DDTHH:MM:SSZ`.
-fn now_rfc3339() -> String {
+pub(crate) fn now_rfc3339() -> String {
     let secs = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());

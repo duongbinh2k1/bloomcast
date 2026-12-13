@@ -5,7 +5,7 @@
 ## REST API (docgen-server)
 
 ### Đã có (v0.1)
-`docgen-server` (crate `crates/server`) phục vụ `GET /healthz`, `GET /openapi.json`, `POST /v1/render`, `POST /v1/lint`, `POST /v1/schema` và các route lưu template bên dưới; batch job và metrics vẫn là thiết kế đích.
+`docgen-server` (crate `crates/server`) phục vụ `GET /healthz`, `GET /openapi.json`, `POST /v1/render`, `POST /v1/lint`, `POST /v1/schema`, các route lưu template và batch job bên dưới; metrics vẫn là thiết kế đích.
 - **Request**: JSON có `template.inline` (file .docx dạng base64), `data`, `output` (`docx` mặc định, `pdf`, `pdfa` = PDF/A-2b) và `options` (`strict`, `locale`, `strip_comments`, `engine`: `auto` hoặc `libreoffice`); hoặc `multipart/form-data` với file `template` và các trường text `data`, `output`, `options`. Trường lạ → 400. Template lưu sẵn là `template.id` (+ `template.version` tùy chọn, mặc định bản mới nhất) trong JSON, hoặc các trường `template_id`/`template_version` trong multipart; gửi hoặc nó, hoặc template kèm theo.
 - **Thành công**: trả file, kèm `Content-Type`, `Content-Disposition`, `X-Docgen-Engine` (`docgen` với DOCX, tên converter với PDF), `X-Docgen-Warnings` (số cảnh báo) và `X-Docgen-Warning-Codes` (vd. `W101,W102`), và `X-Docgen-Template: id@version` với template lưu sẵn.
 - **Lỗi**: JSON `{"code", "message", "errors"?, "warnings"?}`; chẩn đoán của template có `location`.
@@ -66,12 +66,19 @@ Content-Type: application/json
 - Lỗi: `422` kèm danh sách lỗi có vị trí (định dạng ở `04-template-syntax.md` §9).
 
 ### Batch / bất đồng bộ
+Đã có (ADR-0007): một template, nhiều mục dữ liệu, render ở nền.
 ```http
 POST /v1/jobs
-{ "template": {...}, "items": [ {data...}, ... ], "output": "pdf",
-  "merge": false, "webhook": "https://..." }
+{ "template": {"inline": "<base64>"} | {"id": "...", "version": 2},
+  "items": [ {data...}, ... ], "output": "pdf",
+  "options": {...}, "webhook": "https://hooks.example.com/docgen" }
 ```
-→ `202 { "job_id": "..." }`; `GET /v1/jobs/{id}`; kết quả tải qua link có hạn hoặc gửi webhook.
+- Template được tải và biên dịch trước khi trả lời: lỗi template (422), engine sai, quá nhiều mục hay host webhook không được phép (400) báo ngay. Nếu không thì `202` kèm trạng thái job và `Location: /v1/jobs/{id}`.
+- Các mục render lần lượt, dùng chung quyền render với `/v1/render`, mỗi mục trong giới hạn thời gian của request; một mục lỗi (dữ liệu sai ở chế độ strict, converter lỗi) không dừng các mục khác.
+- `GET /v1/jobs/{id}`: `status` (`running`/`done`), `total`, `succeeded`, `failed`, và từng mục có `status`, `engine`, `warnings`, `url` hoặc `error`; khi xong có thêm `finished`, `expires`, `result_url`.
+- `GET /v1/jobs/{id}/items/{n}`: một file (409 khi chưa xong; mục lỗi trả lại lỗi của nó). `GET /v1/jobs/{id}/result`: ZIP các file đã tạo (`0.pdf`, `1.pdf`…, thêm số 0 đằng trước) và `job.json`. `DELETE /v1/jobs/{id}`: xóa job (job đang chạy dừng sau mục hiện tại).
+- Webhook: khi job xong, `POST` trạng thái cuối dạng JSON, kèm `X-Docgen-Job` và, nếu đặt `DOCGEN_WEBHOOK_SECRET`, `X-Docgen-Signature: sha256=<HMAC-SHA256 hex của body>`; thử tối đa 3 lần, không đi theo chuyển hướng. Tắt cho tới khi `DOCGEN_WEBHOOK_HOSTS` liệt kê host được phép (`*` = mọi host; cẩn thận host nội bộ).
+- Job nằm trong bộ nhớ: mất khi khởi động lại, giữ `DOCGEN_JOB_TTL_SECS` (1 giờ) sau khi xong, tối đa `DOCGEN_JOB_MAX` (100, quá thì 429) job và `DOCGEN_JOB_MAX_ITEMS` (1000) mục mỗi job. Chưa có gộp các mục thành một PDF.
 
 ### Khác
 - `GET /healthz`, `GET /metrics` (Prometheus).

@@ -10,7 +10,7 @@ use serde_json::Value;
 
 use crate::ApiError;
 
-#[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, Deserialize, serde::Serialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Output {
     #[default]
@@ -59,7 +59,7 @@ fn auto() -> String {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct TemplateRef {
+pub(crate) struct TemplateRef {
     inline: Option<String>,
     id: Option<String>,
     version: Option<u64>,
@@ -75,6 +75,32 @@ struct JsonBody {
     output: Output,
     #[serde(default)]
     options: RenderOptions,
+}
+
+impl TemplateRef {
+    /// Where a JSON request's `template` points.
+    pub(crate) fn source(template: Option<Self>) -> Result<Source, ApiError> {
+        let template = template.ok_or_else(|| ApiError::bad_request("missing \"template\""))?;
+        Ok(match (template.inline, template.id, template.version) {
+            (Some(inline), None, None) => {
+                Source::Inline(decode_base64("template.inline", &inline)?)
+            }
+            (None, Some(id), version) => Source::Stored { id, version },
+            (None, None, Some(_)) => {
+                return Err(ApiError::bad_request("template.version needs template.id"));
+            }
+            (Some(_), _, _) => {
+                return Err(ApiError::bad_request(
+                    "send either template.inline or template.id, not both",
+                ));
+            }
+            (None, None, None) => {
+                return Err(ApiError::bad_request(
+                    "missing \"template.inline\" (base64 .docx) or \"template.id\"",
+                ));
+            }
+        })
+    }
 }
 
 /// Where the template comes from.
@@ -123,28 +149,7 @@ impl Job {
     fn from_json(body: &[u8]) -> Result<Self, ApiError> {
         let body: JsonBody = serde_json::from_slice(body)
             .map_err(|e| ApiError::bad_request(format!("invalid request: {e}")))?;
-        let template = body
-            .template
-            .ok_or_else(|| ApiError::bad_request("missing \"template\""))?;
-        let template = match (template.inline, template.id, template.version) {
-            (Some(inline), None, None) => {
-                Source::Inline(decode_base64("template.inline", &inline)?)
-            }
-            (None, Some(id), version) => Source::Stored { id, version },
-            (None, None, Some(_)) => {
-                return Err(ApiError::bad_request("template.version needs template.id"));
-            }
-            (Some(_), _, _) => {
-                return Err(ApiError::bad_request(
-                    "send either template.inline or template.id, not both",
-                ));
-            }
-            (None, None, None) => {
-                return Err(ApiError::bad_request(
-                    "missing \"template.inline\" (base64 .docx) or \"template.id\"",
-                ));
-            }
-        };
+        let template = TemplateRef::source(body.template)?;
         Ok(Self {
             template,
             data: body.data,

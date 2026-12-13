@@ -22,6 +22,11 @@ const ROUTES: &[&str] = &[
     "delete /v1/templates/{id}",
     "get /v1/templates/{id}/schema",
     "get /v1/templates/{id}/file",
+    "post /v1/jobs",
+    "get /v1/jobs/{id}",
+    "delete /v1/jobs/{id}",
+    "get /v1/jobs/{id}/items/{index}",
+    "get /v1/jobs/{id}/result",
 ];
 
 #[tokio::test]

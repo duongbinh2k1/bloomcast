@@ -11,11 +11,12 @@ use docgen_core::{CompiledTemplate, CoreError, Diagnostic, Engine, Options, Rend
 use serde_json::{Value, json};
 
 use crate::cache::Key;
-use crate::request::{Job, RenderOptions, Source};
+use crate::request::{Job, Output, RenderOptions, Source};
 use crate::store::sha256_hex;
 use crate::{ApiError, AppState};
 
-const DOCX_TYPE: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+pub(crate) const DOCX_TYPE: &str =
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
 pub(crate) async fn healthz(State(state): State<Arc<AppState>>) -> Json<Value> {
     Json(json!({"status": "ok", "pdf": state.converters.names()}))
@@ -130,27 +131,47 @@ fn current(state: &AppState, used: &[(String, String)]) -> bool {
     })
 }
 
-async fn render_job(state: &Arc<AppState>, request: Request) -> Result<Response, ApiError> {
-    let job = Job::read(request).await?;
-    // Check the engine first: a bad engine fails before any work.
-    if job.output.pdf().is_some() {
-        state
-            .converters
-            .pick(&job.options.engine)
-            .map_err(|e| match e {
-                docgen_convert::ConvertError::Unavailable(message)
-                    if !state.converters.is_empty() =>
-                {
-                    ApiError::bad_request(message)
-                }
-                other => other.into(),
-            })?;
+/// Fails at once when `engine` cannot make the PDF `output` asks for.
+pub(crate) fn check_engine(state: &AppState, output: Output, engine: &str) -> Result<(), ApiError> {
+    if output.pdf().is_none() {
+        return Ok(());
     }
-    let engine = Engine::new(options(&job.options));
-    let loaded = load(state, job.template).await?;
-    let data = job.data;
-    let _permit = state.renders.acquire().await.map_err(ApiError::internal)?;
-    let compiled = compile(state, &engine, &loaded).await?;
+    state
+        .converters
+        .pick(engine)
+        .map(|_| ())
+        .map_err(|e| match e {
+            docgen_convert::ConvertError::Unavailable(message) if !state.converters.is_empty() => {
+                ApiError::bad_request(message)
+            }
+            other => other.into(),
+        })
+}
+
+/// A rendered (and maybe converted) document.
+pub(crate) struct Produced {
+    pub body: Vec<u8>,
+    pub content_type: &'static str,
+    pub extension: &'static str,
+    /// The PDF backend, or `docgen` for DOCX.
+    pub engine: &'static str,
+    /// Why `engine=auto` moved past its first backend.
+    pub fallback: Option<String>,
+    /// The template's warnings, then the render's.
+    pub warnings: Vec<Diagnostic>,
+}
+
+/// Renders `data` and converts it when `output` is a PDF. Call it holding
+/// a render permit.
+pub(crate) async fn produce(
+    state: &AppState,
+    engine: &Engine,
+    compiled: &Arc<CompiledTemplate>,
+    data: Value,
+    output: Output,
+    engine_choice: &str,
+) -> Result<Produced, ApiError> {
+    let (engine, compiled) = (engine.clone(), Arc::clone(compiled));
     let rendered = tokio::task::spawn_blocking(move || -> Result<Rendered, CoreError> {
         let mut rendered = engine.render(&compiled, &data)?;
         let mut warnings = compiled.diagnostics.clone();
@@ -161,27 +182,59 @@ async fn render_job(state: &Arc<AppState>, request: Request) -> Result<Response,
     .await
     .map_err(ApiError::internal)??;
     let warnings = rendered.diagnostics;
-    let mut fallback = None;
-    let (body, content_type, file, engine_name) = match job.output.pdf() {
-        Some(output) => {
-            let request = ConvertRequest {
-                input: InputFormat::Docx,
-                output,
-            };
-            let converted = state
-                .converters
-                .convert(&job.options.engine, rendered.docx, request)
-                .await?;
-            fallback = converted.fallback;
-            (
-                converted.pdf,
-                "application/pdf",
-                "document.pdf",
-                converted.backend,
-            )
-        }
-        None => (rendered.docx, DOCX_TYPE, "document.docx", "docgen"),
+    let Some(pdf) = output.pdf() else {
+        return Ok(Produced {
+            body: rendered.docx,
+            content_type: DOCX_TYPE,
+            extension: "docx",
+            engine: "docgen",
+            fallback: None,
+            warnings,
+        });
     };
+    let request = ConvertRequest {
+        input: InputFormat::Docx,
+        output: pdf,
+    };
+    let converted = state
+        .converters
+        .convert(engine_choice, rendered.docx, request)
+        .await?;
+    Ok(Produced {
+        body: converted.pdf,
+        content_type: "application/pdf",
+        extension: "pdf",
+        engine: converted.backend,
+        fallback: converted.fallback,
+        warnings,
+    })
+}
+
+async fn render_job(state: &Arc<AppState>, request: Request) -> Result<Response, ApiError> {
+    let job = Job::read(request).await?;
+    // Check the engine first: a bad engine fails before any work.
+    check_engine(state, job.output, &job.options.engine)?;
+    let engine = Engine::new(options(&job.options));
+    let loaded = load(state, job.template).await?;
+    let _permit = state.renders.acquire().await.map_err(ApiError::internal)?;
+    let compiled = compile(state, &engine, &loaded).await?;
+    let produced = produce(
+        state,
+        &engine,
+        &compiled,
+        job.data,
+        job.output,
+        &job.options.engine,
+    )
+    .await?;
+    let (body, content_type, engine_name, fallback, warnings) = (
+        produced.body,
+        produced.content_type,
+        produced.engine,
+        produced.fallback,
+        produced.warnings,
+    );
+    let file = format!("document.{}", produced.extension);
     let mut response = body.into_response();
     let headers = response.headers_mut();
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));

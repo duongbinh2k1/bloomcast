@@ -38,7 +38,7 @@
 ## v0.3 — Đường nhanh
 - [x] `docgen-convert` + trait Converter + Router (làm sớm, ở S9/T6).
 - [ ] Router tự chọn backend; safe subset đo theo office2pdf; W201 trong linter. (Đã xong `engine=auto` lùi từ Typst sang backend sau và W201 trong `/v1/lint` của server; chưa đo subset theo office2pdf.)
-- [ ] Batch job + webhook.
+- [x] Batch job + webhook (`/v1/jobs`, trong bộ nhớ, ADR-0007).
 - [x] Template con (`{{> ten}}`, fixture `sub-templates`).
 
 ## v1.0

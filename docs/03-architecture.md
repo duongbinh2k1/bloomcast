@@ -52,7 +52,7 @@ The `Converter` trait + backends (details in `06-converters.md`). The router dec
 
 ### 4. docgen-server (Rust + axum)
 - REST API (see `07-api.md`): render, lint, schema, versioned template management.
-- Queue for batches, webhook on completion.
+- Batch jobs in memory (one instance), webhook on completion to allowed hosts (ADR-0007); a shared queue can come later.
 - Template storage: filesystem/S3 (`TemplateStore` trait).
 - IR cache, result cache by hash(template_version, data, output).
 - Calls Gotenberg over HTTP for the LibreOffice backend.

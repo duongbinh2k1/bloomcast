@@ -139,8 +139,13 @@ impl From<ConvertError> for ApiError {
     }
 }
 
-impl IntoResponse for ApiError {
-    fn into_response(self) -> Response {
+impl ApiError {
+    pub(crate) fn status(&self) -> StatusCode {
+        self.status
+    }
+
+    /// The answer's body: `{"code", "message", "errors"?, "warnings"?}`.
+    pub(crate) fn to_json(&self) -> serde_json::Value {
         let mut body = json!({"code": self.code, "message": self.message});
         if !self.diagnostics.is_empty() {
             let (errors, warnings): (Vec<&Diagnostic>, Vec<&Diagnostic>) =
@@ -148,6 +153,27 @@ impl IntoResponse for ApiError {
             body["errors"] = json!(errors);
             body["warnings"] = json!(warnings);
         }
+        body
+    }
+
+    pub(crate) fn conflict_state(message: impl Into<String>) -> Self {
+        Self::new(StatusCode::CONFLICT, "NOT_READY", message)
+    }
+
+    pub(crate) fn too_many_jobs(limit: usize) -> Self {
+        Self::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            "TOO_MANY_JOBS",
+            format!(
+                "the server already keeps {limit} jobs; fetch or delete finished ones, or wait until they expire"
+            ),
+        )
+    }
+}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        let body = self.to_json();
         (self.status, Json(body)).into_response()
     }
 }
