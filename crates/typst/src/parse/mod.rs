@@ -232,7 +232,17 @@ impl<'a> Reader<'a> {
                 blocks: frames::group(blocks),
             });
         }
+        let (props, mark) = self.sheet.paragraph_style(None);
+        let separator = Paragraph {
+            props,
+            mark,
+            label: None,
+            anchors: Vec::new(),
+            tallest_run: None,
+            inlines: Vec::new(),
+        };
         Ok(Document {
+            separator,
             sections,
             endnotes: frames::group(std::mem::take(&mut self.endnotes.blocks)),
             files: self.files,
@@ -398,6 +408,7 @@ impl<'a> Reader<'a> {
             mark,
             label,
             anchors: Vec::new(),
+            tallest_run: None,
             inlines: Vec::new(),
         };
         self.inlines(p, &style_run, &mut current, out);
@@ -460,6 +471,16 @@ impl<'a> Reader<'a> {
                 return;
             }
         }
+        // A run with nothing in it does not size the line.
+        let holds_something = r.elements().any(|e| e.name != "rPr");
+        let taller = holds_something
+            && current
+                .tallest_run
+                .as_ref()
+                .is_none_or(|t| props.size_or_default() > t.size_or_default());
+        if taller {
+            current.tallest_run = Some(props.clone());
+        }
         self.run_content(r, &props, current, out);
     }
 
@@ -490,6 +511,7 @@ impl<'a> Reader<'a> {
                             label: None,
                             anchors: Vec::new(),
                             inlines: Vec::new(),
+                            tallest_run: None,
                         };
                         let done = std::mem::replace(current, rest);
                         if !done.inlines.is_empty() {

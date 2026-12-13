@@ -68,6 +68,7 @@ impl Reader<'_> {
                 .and_then(|p| p.child("trHeight"))
                 .and_then(|h| h.attr("val"))
                 .and_then(twips);
+            let cant_split = trpr.and_then(|p| p.child("cantSplit")).is_some_and(toggle);
             let row_index = rows.len();
             let mut cells = Vec::new();
             let mut grid = 0;
@@ -127,7 +128,11 @@ impl Reader<'_> {
                 });
                 grid += span;
             }
-            rows.push(Row { cells, min_height });
+            rows.push(Row {
+                cells,
+                min_height,
+                cant_split,
+            });
         }
         Table {
             columns,

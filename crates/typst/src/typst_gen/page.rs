@@ -48,14 +48,26 @@ impl Generator<'_> {
         }
         let page = section.page;
         self.page = page;
+        // Word moves the text clear of a header or footer taller than its
+        // margin.
+        let margin_top = self
+            .stories_height(&section.headers)
+            .map_or(page.margin_top, |h| {
+                page.margin_top.max(page.header_distance + h)
+            });
+        let margin_bottom = self
+            .stories_height(&section.footers)
+            .map_or(page.margin_bottom, |h| {
+                page.margin_bottom.max(page.footer_distance + h)
+            });
         let _ = writeln!(
             self.out,
             "#set page(width: {}, height: {}, margin: (top: {}, right: {}, bottom: {}, left: {}), columns: {columns})",
             pt(page.width),
             pt(page.height),
-            pt(page.margin_top),
+            pt(margin_top),
             pt(page.margin_right),
-            pt(page.margin_bottom),
+            pt(margin_bottom),
             pt(page.margin_left),
         );
         if columns > 1 {
@@ -101,6 +113,35 @@ impl Generator<'_> {
             pt(top),
             pt(bottom),
         );
+    }
+
+    /// The height of the tallest of these stories, when all are made of
+    /// paragraphs (one line each, as headers and footers mostly are);
+    /// `None` when there is none or one holds something else.
+    fn stories_height(&self, stories: &HeaderFooters) -> Option<f64> {
+        [&stories.default, &stories.first, &stories.even]
+            .into_iter()
+            .flatten()
+            .map(|blocks| {
+                blocks.iter().try_fold(0.0, |height, block| match block {
+                    Block::Paragraph(paragraph) => {
+                        let (above, below) = self.line_box(paragraph);
+                        let props = &paragraph.props;
+                        Some(
+                            height
+                                + above
+                                + below
+                                + props.space_before.unwrap_or(0.0)
+                                + props.space_after.unwrap_or(0.0),
+                        )
+                    }
+                    _ => None,
+                })
+            })
+            .try_fold(None, |tallest: Option<f64>, height| {
+                height.map(|h| Some(tallest.map_or(h, |t| t.max(h))))
+            })
+            .flatten()
     }
 
     /// Code that picks the first, even or default story of a page; "first"

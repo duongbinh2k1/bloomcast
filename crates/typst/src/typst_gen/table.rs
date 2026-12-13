@@ -64,8 +64,19 @@ impl Generator<'_> {
                     - cell.margins.left
                     - cell.margins.right;
                 let outer = self.cell_width.replace(width);
-                let own_inset = (cell.margins != table.cell_margins).then_some(cell.margins);
-                self.cell(cell, cell_stroke(&table.borders, cell, edges), own_inset);
+                let sides = cell_sides(&table.borders, cell, edges);
+                // Word gives a row's border its own height above the text
+                // (and the table's last border below it); Typst draws
+                // strokes over the inset.
+                let mut margins = cell.margins;
+                if sides.top {
+                    margins.top += BORDER;
+                }
+                if edges.bottom && sides.bottom {
+                    margins.bottom += BORDER;
+                }
+                let own_inset = (margins != table.cell_margins).then_some(margins);
+                self.cell(cell, sides.stroke(), own_inset, !row.cant_split);
                 self.cell_width = outer;
             }
             if header && index + 1 == table.header_rows {
@@ -75,7 +86,7 @@ impl Generator<'_> {
         self.out.push_str(")]]\n");
     }
 
-    fn cell(&mut self, cell: &Cell, stroke: String, own_inset: Option<Margins>) {
+    fn cell(&mut self, cell: &Cell, stroke: String, own_inset: Option<Margins>, breakable: bool) {
         let _ = write!(
             self.out,
             "table.cell(colspan: {}, rowspan: {}, align: left + {}",
@@ -89,6 +100,9 @@ impl Generator<'_> {
         );
         if let Some(fill) = &cell.fill {
             let _ = write!(self.out, ", fill: rgb(\"#{fill}\")");
+        }
+        if !breakable {
+            self.out.push_str(", breakable: false");
         }
         let _ = write!(self.out, ", stroke: {stroke}");
         if let Some(margins) = own_inset {
@@ -216,26 +230,45 @@ struct Edges {
 /// Word's border for each side of a cell: the cell's own `tcBorders` side
 /// if it names one, else the table's outer line on an edge or its inside
 /// line between cells.
-fn cell_stroke(table: &TableBorders, cell: &Cell, edges: Edges) -> String {
+fn cell_sides(table: &TableBorders, cell: &Cell, edges: Edges) -> Sides {
     let side = |own: Option<bool>, edge: bool, outer: bool, inner: bool| {
-        if own.unwrap_or(if edge { outer } else { inner }) {
-            LINE
-        } else {
-            "none"
-        }
+        own.unwrap_or(if edge { outer } else { inner })
     };
     let own = cell.borders;
-    format!(
-        "(top: {}, left: {}, bottom: {}, right: {})",
-        side(own.top, edges.top, table.top, table.inside_h),
-        side(own.left, edges.left, table.left, table.inside_v),
-        side(own.bottom, edges.bottom, table.bottom, table.inside_h),
-        side(own.right, edges.right, table.right, table.inside_v),
-    )
+    Sides {
+        top: side(own.top, edges.top, table.top, table.inside_h),
+        left: side(own.left, edges.left, table.left, table.inside_v),
+        bottom: side(own.bottom, edges.bottom, table.bottom, table.inside_h),
+        right: side(own.right, edges.right, table.right, table.inside_v),
+    }
+}
+
+/// Which sides of a cell carry a border.
+struct Sides {
+    top: bool,
+    left: bool,
+    bottom: bool,
+    right: bool,
+}
+
+impl Sides {
+    /// The Typst `stroke` of the cell.
+    fn stroke(&self) -> String {
+        let line = |on: bool| if on { LINE } else { "none" };
+        format!(
+            "(top: {}, left: {}, bottom: {}, right: {})",
+            line(self.top),
+            line(self.left),
+            line(self.bottom),
+            line(self.right),
+        )
+    }
 }
 
 /// A single Word border (`sz` 4 = half a point).
 const LINE: &str = "0.5pt + black";
+/// Its width in points.
+const BORDER: f64 = 0.5;
 
 #[cfg(test)]
 mod tests {

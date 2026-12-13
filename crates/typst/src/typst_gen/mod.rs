@@ -55,7 +55,7 @@ pub fn generate(document: &Document, fonts: &FontSet) -> Generated {
         page_columns: 1,
         in_columns: false,
     };
-    generator.preamble();
+    generator.preamble(&document.separator);
     for (index, section) in document.sections.iter().enumerate() {
         let columns = section.columns;
         if columns.count > 1 {
@@ -151,16 +151,21 @@ fn string(text: &str) -> String {
 }
 
 impl Generator<'_> {
-    fn preamble(&mut self) {
+    fn preamble(&mut self, separator: &Paragraph) {
         let (default_font, _) = self.fonts.resolve(None);
         let _ = writeln!(
             self.out,
             "#set text(font: {}, size: 10pt, lang: \"vi\", hyphenate: false, top-edge: \"ascender\", bottom-edge: \"descender\")",
             string(&default_font)
         );
-        self.out.push_str(
+        // Word's separator is a 2" rule in a paragraph of its own between
+        // the text and the notes.
+        let (above, below) = self.line_box(separator);
+        let _ = writeln!(
+            self.out,
             "#set par(spacing: 0pt, leading: 0pt, justify: false)\n#set block(spacing: 0pt)\n\
-             #set footnote.entry(separator: line(length: 144pt, stroke: 0.5pt), clearance: 12pt, gap: 2pt, indent: 0pt)\n",
+             #set footnote.entry(separator: line(length: 144pt, stroke: 0.5pt), clearance: {}, gap: 0pt, indent: 0pt)",
+            pt(above + below),
         );
         self.out.push_str(tabs::HELPERS);
         self.out.push_str(wrap::HELPERS);
@@ -281,15 +286,17 @@ impl Generator<'_> {
     }
 
     /// The font family and size that set a paragraph's line height.
+    /// Without text, the larger of the mark and the paragraph's runs
+    /// (empty ones, or ones holding only a floating picture).
     fn line_props<'p>(&self, paragraph: &'p Paragraph) -> &'p RunProps {
-        paragraph
-            .inlines
-            .iter()
-            .find_map(|inline| match inline {
-                Inline::Text { props, .. } => Some(props),
-                _ => None,
-            })
-            .unwrap_or(&paragraph.mark)
+        let text = paragraph.inlines.iter().find_map(|inline| match inline {
+            Inline::Text { props, .. } => Some(props),
+            _ => None,
+        });
+        text.unwrap_or_else(|| match &paragraph.tallest_run {
+            Some(run) if run.size_or_default() > paragraph.mark.size_or_default() => run,
+            _ => &paragraph.mark,
+        })
     }
 
     /// Word gives *every* line of a paragraph the full line pitch, a
@@ -415,8 +422,16 @@ impl Generator<'_> {
             self.tabbed_inlines(paragraph);
             return;
         }
-        for inline in &paragraph.inlines {
-            self.inline(inline);
+        // Word lets spaces at the end of a line hang past the margin; Typst
+        // counts those at the end of a paragraph and wraps the line early.
+        let last = paragraph.inlines.len().saturating_sub(1);
+        for (index, inline) in paragraph.inlines.iter().enumerate() {
+            match inline {
+                Inline::Text { text, props } if index == last && props.underline != Some(true) => {
+                    self.text_run(text.trim_end_matches(' '), props)
+                }
+                _ => self.inline(inline),
+            }
         }
     }
 
@@ -457,7 +472,16 @@ impl Generator<'_> {
                         self.out.push_str("#linebreak()");
                     }
                     first = false;
+                    // Word's line pitch, as in body paragraphs.
+                    let (above, below) = self.line_box(paragraph);
+                    let _ = write!(
+                        self.out,
+                        "#[#set text(top-edge: {}, bottom-edge: -{});",
+                        pt(above),
+                        pt(below)
+                    );
                     self.inlines(paragraph);
+                    self.out.push(']');
                 }
                 Block::Table(_) | Block::PageBreak | Block::ColumnBreak | Block::Frame(_) => {
                     self.approximations.insert("footnote-content");

@@ -13,6 +13,9 @@ pub struct Document {
     pub files: BTreeMap<String, Vec<u8>>,
     /// Features outside the subset that were seen (and dropped or approximated).
     pub unsupported: BTreeSet<&'static str>,
+    /// An empty paragraph in the default style: Word draws the footnote
+    /// separator in one, so it sets the gap above the notes.
+    pub separator: Paragraph,
 }
 
 /// A Word section: its page setup, header/footer stories and content.
@@ -209,6 +212,9 @@ pub struct Paragraph {
     /// Floating images anchored to this paragraph (no text wrap).
     pub anchors: Vec<Anchor>,
     pub inlines: Vec<Inline>,
+    /// The run with the largest font, text or not: Word sizes the line of
+    /// a paragraph without text by its runs as well as its mark.
+    pub tallest_run: Option<RunProps>,
 }
 
 /// A list paragraph's label, already counted and formatted.
@@ -636,6 +642,8 @@ pub struct Row {
     pub cells: Vec<Cell>,
     /// Minimum height in points.
     pub min_height: Option<f64>,
+    /// `w:cantSplit`: the row moves to the next page whole.
+    pub cant_split: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]

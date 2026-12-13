@@ -192,7 +192,13 @@ fn footnotes_go_to_the_page_bottom() {
         .unwrap();
     let docx = package.write().unwrap();
     let source = typst_source(&docx, &fonts()).unwrap();
-    assert!(source.contains(r#"#footnote[#text("#), "{source}");
+    // Note lines get Word's line box, like body paragraphs.
+    assert!(
+        source.contains("#footnote[#[#set text(top-edge: "),
+        "{source}"
+    );
+    // The separator paragraph's height clears the text above the notes.
+    assert!(!source.contains("clearance: 12pt"), "{source}");
     assert!(source.contains("Ghi chú"), "{source}");
     convert(&docx, &fonts(), Options::default()).unwrap();
 }
@@ -678,4 +684,79 @@ fn a_word_wider_than_the_page_breaks_at_the_line_edge() {
     // Mandatory breaks split it into lines no wider than the column.
     let breaks = rendered.source.matches('\u{2028}').count();
     assert!(breaks >= 2, "{}", rendered.source);
+}
+
+#[test]
+fn a_paragraph_without_text_takes_its_tallest_run() {
+    let docx = docx_with_body(
+        r#"<w:p><w:pPr><w:rPr><w:sz w:val="20"/></w:rPr></w:pPr><w:r><w:rPr><w:sz w:val="48"/></w:rPr><w:tab/></w:r></w:p><w:p><w:pPr><w:rPr><w:sz w:val="20"/></w:rPr></w:pPr><w:r><w:rPr><w:sz w:val="48"/></w:rPr></w:r></w:p>"#,
+    );
+    let source = typst_source(&docx, &fonts()).unwrap();
+    let edges: Vec<f64> = source
+        .match_indices("top-edge: ")
+        .filter_map(|(i, _)| source[i + 10..].split("pt").next()?.parse().ok())
+        .collect();
+    // The 24pt run with a tab sizes the first line; the empty run does not.
+    assert_eq!(edges.len(), 2, "{source}");
+    assert!(edges[0] > 2.0 * edges[1], "{edges:?}");
+}
+
+#[test]
+fn rows_that_cannot_split_stay_whole_and_borders_take_room() {
+    let docx = docx_with_body(
+        r#"<w:tbl><w:tblPr><w:tblBorders><w:top w:val="single" w:sz="4"/><w:bottom w:val="single" w:sz="4"/><w:insideH w:val="single" w:sz="4"/></w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:trPr><w:cantSplit/></w:trPr><w:tc><w:p><w:r><w:t>A</w:t></w:r></w:p></w:tc></w:tr><w:tr><w:tc><w:p><w:r><w:t>B</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"#,
+    );
+    let source = typst_source(&docx, &fonts()).unwrap();
+    assert_eq!(
+        source.matches("top, breakable: false").count(),
+        1,
+        "{source}"
+    );
+    // Each row's top border, and the table's bottom one, add to the inset.
+    assert_eq!(source.matches("inset: (top: 0.5pt").count(), 2, "{source}");
+    assert!(source.contains("bottom: 0.5pt, right"), "{source}");
+}
+
+#[test]
+fn spaces_ending_a_paragraph_do_not_wrap_its_line() {
+    let docx = docx_with_body(r#"<w:p><w:r><w:t xml:space="preserve">Word   </w:t></w:r></w:p>"#);
+    let source = typst_source(&docx, &fonts()).unwrap();
+    assert!(source.contains(r#"#"Word""#), "{source}");
+}
+
+#[test]
+fn a_footer_taller_than_its_margin_pushes_the_text_up() {
+    let mut package =
+        docgen_ooxml::Package::read(&fixture("invoice-basic"), &Default::default()).unwrap();
+    let main = package.main_document().unwrap();
+    let w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    let r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    let body = format!(
+        r#"<w:document xmlns:w="{w}" xmlns:r="{r}"><w:body><w:p><w:r><w:t>Body</w:t></w:r></w:p><w:sectPr><w:footerReference w:type="default" r:id="rIdF"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:bottom="567" w:left="1134" w:right="1134" w:header="0" w:footer="0"/></w:sectPr></w:body></w:document>"#
+    );
+    package.set_part(&main, body.into_bytes()).unwrap();
+    let footer = format!(
+        r#"<w:ftr xmlns:w="{w}"><w:p><w:pPr><w:rPr><w:sz w:val="28"/></w:rPr></w:pPr><w:r><w:rPr><w:sz w:val="28"/></w:rPr><w:t>1</w:t></w:r></w:p><w:p><w:pPr><w:rPr><w:sz w:val="28"/></w:rPr></w:pPr></w:p></w:ftr>"#
+    );
+    package
+        .set_part("word/footer9.xml", footer.into_bytes())
+        .unwrap();
+    package
+        .add_relationship(
+            &main,
+            "rIdF",
+            "http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer",
+            "footer9.xml",
+        )
+        .unwrap();
+    let docx = package.write().unwrap();
+    let source = typst_source(&docx, &fonts()).unwrap();
+    // Two 14pt lines (~32pt) are taller than the 28.35pt bottom margin.
+    let bottom: f64 = source
+        .split("bottom: ")
+        .nth(1)
+        .and_then(|s| s.split("pt").next())
+        .and_then(|v| v.parse().ok())
+        .unwrap();
+    assert!(bottom > 30.0, "{source}");
 }
