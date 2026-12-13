@@ -1,6 +1,7 @@
-# ADR-0001: Write the core in Rust
+# 0001 — Write the core in Rust
 
-**Status:** Accepted · **Date:** 2026-12-12
+- Status: Accepted
+- Date: 2026-12-12
 
 ## Context
 We need one engine shared by Node, Python, Java, the browser and the server, with stable memory use under large batches. The real performance bottleneck is the PDF step, not data filling — so the main criterion is **portability**, not raw speed.

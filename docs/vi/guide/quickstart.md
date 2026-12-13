@@ -1,6 +1,4 @@
-# Bắt đầu
-
-> English (bản gốc): [../../en/guide/getting-started.md](../../en/guide/getting-started.md)
+# Bắt đầu nhanh
 
 Bloomcast chưa phát hành lên crates.io, npm hay PyPI. Trước bản phát hành đầu tiên, hãy build từ mã nguồn với Rust 1.89 trở lên.
 

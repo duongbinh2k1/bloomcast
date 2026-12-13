@@ -1,6 +1,4 @@
-# Real template survey (M0.1): general lessons
-
-> Tiếng Việt: [../../vi/notes/template-survey.md](../../vi/notes/template-survey.md)
+# Real templates: general lessons
 
 > Date: 2026-12-12. The user provided a set of sample business templates (DOCX) written in Bloomcast syntax.
 > **Rule:** the original files and anything specific to them (domain, form names, field names, text) are **not** put in the repo. This document records general lessons only. Examples here are made up. Public fixtures will be re-created from the patterns below.

@@ -1,6 +1,7 @@
-# ADR-0004: No layout engine of our own: pluggable PDF converters, with an in-house Typst fast path
+# 0004 — No layout engine of our own: pluggable PDF converters, with an in-house Typst fast path
 
-**Status:** Accepted · **Date:** 2026-12-12
+- Status: Accepted
+- Date: 2026-12-12
 
 ## Context
 Templates are written by users in Word, so we cannot control which features they use. LibreOffice converts almost anything, but it is heavy (an image of about 1 GB), slow (seconds per document, one at a time per instance) and sometimes lays a page out differently from Word. Writing a complete DOCX → PDF engine means rewriting Word's layout (shaping, line breaking, tables, pagination, fields): far too large, and not what Bloomcast is for.

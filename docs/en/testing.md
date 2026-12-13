@@ -1,6 +1,4 @@
-# Testing & fidelity
-
-> Tiếng Việt: [../vi/testing.md](../vi/testing.md)
+# Testing and fidelity
 
 Goal: **the filled file looks as if the author had typed into the template by hand; the PDF looks as it does when opened in Word.**
 

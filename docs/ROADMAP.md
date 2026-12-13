@@ -1,6 +1,6 @@
 # Roadmap
 
-Where Bloomcast stands and what comes next. Decisions already taken are in [`adr/`](adr/); design details are in the [docs](en/README.md).
+Where Bloomcast stands and what comes next. Decisions already taken are in [`adr/`](adr/index.md); design details are in the [docs](en/index.md).
 
 ## Done
 
@@ -57,7 +57,7 @@ The first public release waits on these checks on real templates (kept outside t
 
 | Question | Current thinking |
 |---|---|
-| Sustainability | Sponsorship, support and customization, or a hosted edition; never closed features ([ADR-0002](adr/0002-license-apache.md)) |
+| Sustainability | Sponsorship, support and customization, or a hosted edition; never closed features ([ADR 0002](adr/0002-license-apache.md)) |
 | Java | A REST client for v1; a WASM build through a pure-Java runtime (Chicory, now Endive) once its AOT mode is stable |
 | Content controls (`w:sdt`) as an alternative way to mark tags | Not planned; they are passed through transparently today |
 | Bundled fonts | Only fonts whose license allows redistribution (Carlito, Caladea, Liberation, Noto) |

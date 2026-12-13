@@ -42,7 +42,7 @@ First usable version: DOCX templates filled from JSON, output as DOCX or PDF.
 - Stored, versioned templates in `BLOOMCAST_TEMPLATE_DIR`: `GET/POST /v1/templates`, `GET/PUT/DELETE /v1/templates/{id}`, `…/schema`, `…/file`; render, lint and schema by `template.id` (+ `version`). Uploads with errors are refused; re-uploading the same bytes adds no version.
 - Compiled templates cached in memory by SHA-256 (inline ones too).
 - `GET /openapi.json` (OpenAPI 3.1).
-- Batch jobs (ADR-0006): `POST /v1/jobs` renders one template with many data items in the background; `GET /v1/jobs/{id}` (status per item), `…/items/{n}`, `…/result` (ZIP), `DELETE`. Webhook on completion, only to hosts in `BLOOMCAST_WEBHOOK_HOSTS`, signed with `BLOOMCAST_WEBHOOK_SECRET` (HMAC-SHA256). Jobs live in memory (`BLOOMCAST_JOB_TTL_SECS`, `BLOOMCAST_JOB_MAX`, `BLOOMCAST_JOB_MAX_ITEMS`).
+- Batch jobs (ADR 0006): `POST /v1/jobs` renders one template with many data items in the background; `GET /v1/jobs/{id}` (status per item), `…/items/{n}`, `…/result` (ZIP), `DELETE`. Webhook on completion, only to hosts in `BLOOMCAST_WEBHOOK_HOSTS`, signed with `BLOOMCAST_WEBHOOK_SECRET` (HMAC-SHA256). Jobs live in memory (`BLOOMCAST_JOB_TTL_SECS`, `BLOOMCAST_JOB_MAX`, `BLOOMCAST_JOB_MAX_ITEMS`).
 
 ### Bindings
 - Python (`bindings/python`, PyO3 + abi3 wheels): `Engine`, `compile`, `render`, `render_with_report`, `lint`, `schema`, `BloomcastError`; takes `bytes`, `Decimal` and `date` in data; renders without the GIL.

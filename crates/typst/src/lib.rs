@@ -1,4 +1,4 @@
-//! Fast PDF path (ADR-0004): rendered DOCX → DocModel (safe subset, styles
+//! Fast PDF path (ADR 0004): rendered DOCX → DocModel (safe subset, styles
 //! resolved) → Typst source → `typst` → PDF, in process.
 //!
 //! Written for bloomcast, using office2pdf (Apache-2.0) as a reading reference

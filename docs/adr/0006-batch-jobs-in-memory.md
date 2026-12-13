@@ -1,6 +1,7 @@
-# ADR-0006: Batch jobs kept in memory, webhooks only to allowed hosts
+# 0006 — Batch jobs kept in memory, webhooks only to allowed hosts
 
-**Status:** Accepted · **Date:** 2026-12-13
+- Status: Accepted
+- Date: 2026-12-13
 
 ## Context
 The [API](../en/guide/api.md) needed `POST /v1/jobs`: one template, many data items, results fetched later or announced by a webhook. Questions to settle: where jobs and results live, how a job shares the server with synchronous renders, and how to call a URL the client chose without letting the server be used to reach internal hosts (SSRF).

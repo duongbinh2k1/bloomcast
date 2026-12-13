@@ -1,7 +1,5 @@
 # docx-handlebars code reading notes
 
-> Tiếng Việt: [../../vi/notes/docx-handlebars.md](../../vi/notes/docx-handlebars.md)
-
 > Read on 2026-12-12, version **0.3.3** (source from the crates.io package, MIT). Purpose: learn how tags split across runs by Word are merged and how rendering works, in preparation for S2–S7 in `../../ROADMAP.md`. Read only, not built or run.
 > Source: <https://github.com/sail-sail/docx-handlebars>. The whole crate is only ~1,500 lines: `utils.rs` (run merging, row removal), `template.rs` (pipeline, image helper), `imagesize.rs`, `ole.rs`.
 

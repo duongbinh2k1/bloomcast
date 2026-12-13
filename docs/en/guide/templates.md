@@ -1,9 +1,7 @@
-# Template syntax spec (draft v0)
-
-> Tiếng Việt: [../../vi/guide/templates.md](../../vi/guide/templates.md)
+# Template syntax
 
 > This is the **source of truth** for the parser. Every change must update this file + the matching fixture.
-> The syntax is inspired by Handlebars (see [ADR-0003](../../adr/0003-handlebars-like-syntax.md)).
+> The syntax is inspired by Handlebars (see [ADR 0003](../../adr/0003-handlebars-like-syntax.md)).
 
 ## 1. Delimiters
 - Default: `{{` and `}}`. Configurable (e.g. `[[ ]]`).

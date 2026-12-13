@@ -1,9 +1,7 @@
-# Converter & PDF
-
-> English (bản gốc): [../../en/guide/pdf.md](../../en/guide/pdf.md)
+# Xuất PDF
 
 ## Nguyên tắc
-- **Không tự viết bộ dàn trang docx→PDF đầy đủ** ([ADR-0004](../../adr/0004-pdf-converters.md)). Đó là viết lại Word (shaping, ngắt dòng, bảng, ngắt trang, field…), quá lớn và không tạo khác biệt.
+- **Không tự viết bộ dàn trang docx→PDF đầy đủ** ([ADR 0004](../../adr/0004-pdf-converters.md)). Đó là viết lại Word (shaping, ngắt dòng, bảng, ngắt trang, field…), quá lớn và không tạo khác biệt.
 - PDF đi qua trait `Converter`, backend thay thế được.
 - **Đường nhanh**: chỉ hỗ trợ một *safe subset* các tính năng Word, dịch sang Typst. Ngoài subset → dự phòng LibreOffice.
 - Bảng tính và bài trình chiếu (`InputFormat::Xlsx`, `InputFormat::Pptx`) chỉ đi qua LibreOffice: backend Typst trả `Unsupported`, nên `engine=auto` chuyển tiếp.
@@ -53,7 +51,7 @@ DOCX đã render → crate ooxml (bloomcast) → DocModel (safe subset) → mã 
 - Server: `BLOOMCAST_FONT_DIR` bật backend dưới tên `engine=typst`. `engine=auto` (mặc định) thử lần lượt các backend trong `BLOOMCAST_AUTO_ORDER` (mặc định `typst,libreoffice`): Typst chuyển ở chế độ strict, văn bản nằm ngoài subset (`ConvertError::Unsupported`) hoặc lỗi của Typst được chuyển sang LibreOffice. Phản hồi ghi backend đã dùng trong `X-Bloomcast-Engine` và, khi phải chuyển, lý do trong `X-Bloomcast-Fallback`. Backend được gọi đích danh thì không chuyển: văn bản ngoài subset với `engine=typst` trả `422 UNSUPPORTED_BY_ENGINE`. Tối đa một lượt chuyển mỗi CPU; cache memo của Typst được dọn sau mỗi lần compile (tuổi 8).
 - Đo trong cùng máy ảo podman 4 CPU, mỗi request dữ liệu khác nhau: tài liệu nhỏ một trang **khoảng 936 PDF/giây, p50 16 ms** (LibreOffice: khoảng 12 PDF/giây, p50 0,6 s); bảng 1.000 dòng **khoảng 4,8 PDF/giây** (LibreOffice khoảng 1,7) — bảng lớn bị giới hạn bởi bước dựng bảng của Typst (khoảng 350 ms lần đầu, khoảng 200 MB trong lúc dựng). Bốn mẫu riêng chuyển trong 9–28 ms mỗi file (lần đầu, chế độ best-effort).
 - So với Word (12/2026, ba template thật điền dữ liệu mẫu, xuất PDF bằng Word 2016): cả ba cùng số trang, cùng từ và ký tự (Word ghi một số chữ hoa có dấu ở dạng tổ hợp, engine ở dạng NFC), dòng lệch ngang không quá 0,6pt và theo chiều dọc phần lớn trong 1pt (nhiều nhất ~3pt); mọi chỗ ngắt trang so được đều rơi đúng cùng một từ. Để được như vậy phải theo đúng quy tắc của Word về: chiều cao dòng không có chữ (theo run lớn nhất, run rỗng không tính), viền bảng chiếm chiều cao riêng (viền trên của mỗi hàng và viền dưới của bảng), dấu cách cuối đoạn được tràn qua lề, hàng `w:cantSplit`, đường phân cách chú thích là một dòng đoạn văn kiểu mặc định, dòng chú thích theo khoảng dòng của Word, và header/footer cao hơn lề thì đẩy phần thân ra. LibreOffice cũng không khớp hoàn toàn: trên cùng các file, nó ngắt sớm bảy từ ở một trang của template khác.
-- **Tự viết**, đọc code [office2pdf](https://github.com/developer0hye/office2pdf) (Apache-2.0, đã làm DOCX → Typst) làm tài liệu tham khảo — xem [ADR-0004](../../adr/0004-pdf-converters.md). Ghi chú học được ở `../notes/office2pdf.md` (viết trong M0).
+- **Tự viết**, đọc code [office2pdf](https://github.com/developer0hye/office2pdf) (Apache-2.0, đã làm DOCX → Typst) làm tài liệu tham khảo — xem [ADR 0004](../../adr/0004-pdf-converters.md). Ghi chú học được ở `../notes/office2pdf.md` (viết trong M0).
 - Dùng chung crate `ooxml` với core (không dùng `docx-rs`) → linter và converter nhận diện tính năng giống hệt nhau, W201 chính xác.
 - Tự implement trait `World` của Typst: font từ `FontSet`, không đọc file/mạng; pin `typst` + `typst-pdf` cùng phiên bản.
 - Sinh **mã Typst dạng văn bản** (dễ debug: dump được file `.typ` khi so fidelity). Text người dùng đưa vào dạng **chuỗi code-mode** (`#"..."`) thay vì markup để tránh cả lớp lỗi escape mà office2pdf gặp (xem `../notes/office2pdf.md` §5).

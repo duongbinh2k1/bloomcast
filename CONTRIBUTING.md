@@ -5,7 +5,7 @@ Thanks for helping. This page explains how to set up, what a good change looks l
 ## Before you start
 
 - For anything larger than a small fix, open an issue or a discussion first, so we can agree on the approach before you write code.
-- Read the [docs index](docs/en/README.md). The [template guide](docs/en/guide/templates.md) is the source of truth for syntax; [Design](docs/en/DESIGN.md) explains the pipeline and the OOXML pitfalls it handles.
+- Read the [docs index](docs/en/index.md). The [template guide](docs/en/guide/templates.md) is the source of truth for syntax; [Design](docs/en/DESIGN.md) explains the pipeline and the OOXML pitfalls it handles.
 - Settled decisions are in [`docs/adr/`](docs/adr/). To change one, propose a new ADR rather than editing the old one.
 
 ## Set up
@@ -30,6 +30,7 @@ Other useful commands:
 | `cd bindings/node && npm run build:debug && npm test` | Node binding |
 | `cd bindings/python && maturin develop && python -m unittest discover -s tests` | Python binding |
 | `podman compose -f docker/compose.yaml up -d --build` | Server and Gotenberg on :8080 |
+| `cd site && pnpm install && pnpm dev` | Docs site preview; `pnpm build` fails on a dead link |
 
 ## Making a change
 

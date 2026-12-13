@@ -1,7 +1,5 @@
 # Why Bloomcast, and how it compares
 
-> Tiếng Việt: [../vi/comparison.md](../vi/comparison.md)
-
 ## Problem
 Businesses need to generate documents in bulk from data: contracts, invoices, quotations, minutes, official letters, reports. The most common approach that business users can control themselves is to **author the template in Word**, while developers only send JSON data.
 
@@ -37,7 +35,7 @@ Current state:
 
 **Out of scope (at least until v1)**
 - A dedicated WYSIWYG editor (users use Word).
-- Writing a full docx→PDF layout engine ourselves (see ADR-0004).
+- Writing a full docx→PDF layout engine ourselves (see ADR 0004).
 - Digital signatures, approval workflows, e-sign (may integrate via plugins later).
 - Reading/extracting data from documents.
 
@@ -70,7 +68,7 @@ DocuGenerate, PDFMonkey, APITemplate, CraftMyPDF, PDF Generator API, DocRaptor�
 ## 5. Building blocks (not competitors — reuse)
 | Block | License | Role for Bloomcast |
 |---|---|---|
-| **office2pdf** | Apache-2.0 | Pure-Rust library converting DOCX/XLSX/PPTX → PDF **via Typst** (typst 0.15), no LibreOffice/Chromium/Docker; has WASM, PDF/A-2b, CLI. v0.11.1 (2026-11-23), ~21 releases since 02/2026. **Main reference** for our own Typst backend, and the comparison baseline in the spike — see [ADR-0004](../adr/0004-pdf-converters.md) |
+| **office2pdf** | Apache-2.0 | Pure-Rust library converting DOCX/XLSX/PPTX → PDF **via Typst** (typst 0.15), no LibreOffice/Chromium/Docker; has WASM, PDF/A-2b, CLI. v0.11.1 (2026-11-23), ~21 releases since 02/2026. **Main reference** for our own Typst backend, and the comparison baseline in the spike — see [ADR 0004](../adr/0004-pdf-converters.md) |
 | **Gotenberg** | MIT | Docker API wrapping Chromium + LibreOffice. 8.x (8.30.x); full image ~669 MiB, LibreOffice-only variant ~422 MiB. The official image is `gotenberg/gotenberg` (repo `thecodingmachine/gotenberg` is deprecated) → fallback converter |
 | **Typst** | Apache-2.0 | Rust typesetting engine usable as a library (implement the `World` trait, or via `typst-as-lib`). The API changes between versions → pin `typst`, `typst-pdf`, `typst-kit` to the same version |
 | **docx-rs** | MIT | High-level DOCX read/write; office2pdf uses a fork, `office2pdf-docx-rs` |
@@ -87,7 +85,7 @@ DocuGenerate, PDFMonkey, APITemplate, CraftMyPDF, PDF Generator API, DocRaptor�
 
 ## Positioning conclusion (after research, 12/2026)
 - The idea "Rust core + WASM + Handlebars for DOCX" is **no longer new** (docx-handlebars). The real difference is: **linter + JSON Schema + scope rules + Vietnamese formatters + complete server/PDF + public fidelity tests**.
-- The hardest technical problem (DOCX→PDF without LibreOffice) **has already been solved well under Apache-2.0** → Bloomcast writes its own but reads their code and follows it, rather than starting from scratch (ADR-0004).
+- The hardest technical problem (DOCX→PDF without LibreOffice) **has already been solved well under Apache-2.0** → Bloomcast writes its own but reads their code and follows it, rather than starting from scratch (ADR 0004).
 
 
 ## Sources

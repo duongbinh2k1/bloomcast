@@ -1,6 +1,4 @@
-# Getting started
-
-> Tiếng Việt: [../../vi/guide/getting-started.md](../../vi/guide/getting-started.md)
+# Quickstart
 
 Bloomcast is not published to crates.io, npm or PyPI yet. Until the first release, build it from source with Rust 1.89 or newer.
 

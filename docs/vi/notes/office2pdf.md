@@ -1,8 +1,6 @@
 # Ghi chú đọc code office2pdf
 
-> English (bản gốc): [../../en/notes/office2pdf.md](../../en/notes/office2pdf.md)
-
-> Đọc ngày 12/12/2026, bản **0.11.1** (mã nguồn từ gói crates.io). Mục đích: học cách làm DOCX → Typst → PDF để tự viết backend `typst` của Bloomcast ([ADR-0004](../../adr/0004-pdf-converters.md)). Chỉ đọc, không build/chạy.
+> Đọc ngày 12/12/2026, bản **0.11.1** (mã nguồn từ gói crates.io). Mục đích: học cách làm DOCX → Typst → PDF để tự viết backend `typst` của Bloomcast ([ADR 0004](../../adr/0004-pdf-converters.md)). Chỉ đọc, không build/chạy.
 > Nguồn: <https://github.com/developer0hye/office2pdf> (Apache-2.0). Đường dẫn file dưới đây tính từ `src/` của crate đó.
 
 ## 1. Quy mô — điều quan trọng nhất

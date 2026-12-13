@@ -1,6 +1,4 @@
-# Kiểm thử & độ trung thực
-
-> English (bản gốc): [../en/testing.md](../en/testing.md)
+# Kiểm thử và độ trung thực
 
 Mục tiêu: **file sau khi điền trông như người soạn gõ tay vào template; PDF trông như khi mở bằng Word.**
 

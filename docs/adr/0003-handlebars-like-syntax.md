@@ -1,6 +1,7 @@
-# ADR-0003: Handlebars-like syntax with `{{ }}`
+# 0003 — Handlebars-like syntax with `{{ }}`
 
-**Status:** Accepted (delimiter confirmed on real templates, 2026-12-12) · **Date:** 2026-12-12
+- Status: Accepted (delimiter confirmed on real templates, 2026-12-12)
+- Date: 2026-12-12
 
 ## Context
 Template authors are business users; developers need a familiar syntax. Single `{ }` easily collides with real content.

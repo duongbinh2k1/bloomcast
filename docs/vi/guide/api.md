@@ -1,6 +1,4 @@
-# API & SDK
-
-> English (bản gốc): [../../en/guide/api.md](../../en/guide/api.md)
+# API và SDK
 
 ## REST API (bloomcast-server)
 
@@ -66,7 +64,7 @@ Content-Type: application/json
 - Lỗi: `422` kèm danh sách lỗi có vị trí (định dạng ở `templates.md` §9).
 
 ### Batch / bất đồng bộ
-Đã có (ADR-0006): một template, nhiều mục dữ liệu, render ở nền.
+Đã có (ADR 0006): một template, nhiều mục dữ liệu, render ở nền.
 ```http
 POST /v1/jobs
 { "template": {"inline": "<base64>"} | {"id": "...", "version": 2},

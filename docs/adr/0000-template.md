@@ -1,15 +1,16 @@
-# ADR-NNNN: Short title in the imperative
+# NNNN — <Decision title>
 
-**Status:** Proposed | Accepted | Superseded by ADR-NNNN · **Date:** YYYY-MM-DD
+- Status: Proposed | Accepted | Superseded by NNNN
+- Date: YYYY-MM-DD
 
 ## Context
-What forces the decision: the problem, constraints and facts that matter.
+<Problem, constraints>
 
 ## Decision
-What we will do, stated plainly enough to check code against it.
+<What was chosen>
 
 ## Consequences
-What gets easier, what gets harder, and what we now have to look after.
+<What we gain, what we lose, follow-up work>
 
 ## Alternatives considered
-The other options and why they lost.
+<Other options and why they were not chosen>

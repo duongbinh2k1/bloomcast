@@ -1,6 +1,7 @@
-# ADR-0005: Our own OOXML layer on quick-xml
+# 0005 — Our own OOXML layer on quick-xml
 
-**Status:** Accepted · **Date:** 2026-12-12
+- Status: Accepted
+- Date: 2026-12-12
 
 ## Context
 Bloomcast must never lose template formatting. Most of a template (styles, numbering, themes, settings, unknown extensions) is never touched by rendering, and whatever we do not understand must survive. Templates are also untrusted input: zip bombs, zip slip, XML entity attacks.

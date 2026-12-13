@@ -1,7 +1,5 @@
 # Ghi chú đọc code docx-handlebars
 
-> English (bản gốc): [../../en/notes/docx-handlebars.md](../../en/notes/docx-handlebars.md)
-
 > Đọc ngày 12/12/2026, bản **0.3.3** (mã nguồn từ gói crates.io, MIT). Mục đích: học cách ghép tag bị Word tách run và cách render, chuẩn bị cho S2–S7 trong `../../ROADMAP.md`. Chỉ đọc, không build/chạy.
 > Nguồn: <https://github.com/sail-sail/docx-handlebars>. Toàn bộ crate chỉ ~1.500 dòng: `utils.rs` (ghép run, xóa hàng), `template.rs` (pipeline, helper ảnh), `imagesize.rs`, `ole.rs`.
 

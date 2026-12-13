@@ -1,7 +1,5 @@
 # Vì sao có Bloomcast, và so sánh
 
-> English (bản gốc): [../en/comparison.md](../en/comparison.md)
-
 ## Bài toán
 Doanh nghiệp cần sinh hàng loạt tài liệu từ dữ liệu: hợp đồng, hóa đơn, báo giá, biên bản, công văn, báo cáo. Cách phổ biến nhất mà người nghiệp vụ tự kiểm soát được là **soạn template trong Word**, dev chỉ gửi dữ liệu JSON.
 
@@ -37,7 +35,7 @@ Hiện trạng:
 
 **Ngoài phạm vi (ít nhất đến v1)**
 - Trình soạn thảo WYSIWYG riêng (người dùng dùng Word).
-- Tự viết bộ dàn trang docx→PDF đầy đủ (xem ADR-0004).
+- Tự viết bộ dàn trang docx→PDF đầy đủ (xem ADR 0004).
 - Chữ ký số, quy trình phê duyệt, e-sign (có thể tích hợp qua plugin sau).
 - Đọc/trích xuất dữ liệu từ tài liệu.
 
@@ -70,7 +68,7 @@ DocuGenerate, PDFMonkey, APITemplate, CraftMyPDF, PDF Generator API, DocRaptor�
 ## 5. Mảnh ghép (không phải đối thủ — dùng lại)
 | Mảnh | Giấy phép | Vai trò với Bloomcast |
 |---|---|---|
-| **office2pdf** | Apache-2.0 | Thư viện Rust thuần chuyển DOCX/XLSX/PPTX → PDF **qua Typst** (typst 0.15), không cần LibreOffice/Chromium/Docker; có WASM, PDF/A-2b, CLI. v0.11.1 (23/11/2026), ~21 bản phát hành từ 02/2026. **Tài liệu tham khảo chính** cho backend Typst tự viết, và chuẩn so sánh trong spike — xem [ADR-0004](../adr/0004-pdf-converters.md) |
+| **office2pdf** | Apache-2.0 | Thư viện Rust thuần chuyển DOCX/XLSX/PPTX → PDF **qua Typst** (typst 0.15), không cần LibreOffice/Chromium/Docker; có WASM, PDF/A-2b, CLI. v0.11.1 (23/11/2026), ~21 bản phát hành từ 02/2026. **Tài liệu tham khảo chính** cho backend Typst tự viết, và chuẩn so sánh trong spike — xem [ADR 0004](../adr/0004-pdf-converters.md) |
 | **Gotenberg** | MIT | API Docker bọc Chromium + LibreOffice. Bản 8.x (8.30.x); image đầy đủ ~669 MiB, biến thể chỉ LibreOffice ~422 MiB. Image chính thức là `gotenberg/gotenberg` (repo `thecodingmachine/gotenberg` đã deprecated) → converter dự phòng |
 | **Typst** | Apache-2.0 | Bộ dàn trang Rust, dùng được như thư viện (implement trait `World`, hoặc qua `typst-as-lib`). API đổi giữa các bản → phải pin `typst`, `typst-pdf`, `typst-kit` cùng phiên bản |
 | **docx-rs** | MIT | Đọc/ghi DOCX mức cao; office2pdf dùng bản fork `office2pdf-docx-rs` |
@@ -87,7 +85,7 @@ DocuGenerate, PDFMonkey, APITemplate, CraftMyPDF, PDF Generator API, DocRaptor�
 
 ## Kết luận định vị (sau research 12/2026)
 - Ý tưởng "lõi Rust + WASM + Handlebars cho DOCX" **không còn mới** (docx-handlebars). Khác biệt thật nằm ở: **linter + JSON Schema + quy tắc scope + formatter VN + server/PDF trọn gói + fidelity test công khai**.
-- Bài toán khó nhất về kỹ thuật (DOCX→PDF không LibreOffice) **đã có người làm tốt dưới Apache-2.0** → Bloomcast tự viết nhưng đọc code của họ để làm theo, không mò từ đầu (ADR-0004).
+- Bài toán khó nhất về kỹ thuật (DOCX→PDF không LibreOffice) **đã có người làm tốt dưới Apache-2.0** → Bloomcast tự viết nhưng đọc code của họ để làm theo, không mò từ đầu (ADR 0004).
 
 
 ## Nguồn

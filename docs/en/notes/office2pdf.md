@@ -1,8 +1,6 @@
 # office2pdf code reading notes
 
-> Tiếng Việt: [../../vi/notes/office2pdf.md](../../vi/notes/office2pdf.md)
-
-> Read on 2026-12-12, version **0.11.1** (source from the crates.io package). Purpose: learn how DOCX → Typst → PDF is done in order to write Bloomcast's own `typst` backend ([ADR-0004](../../adr/0004-pdf-converters.md)). Read only, not built or run.
+> Read on 2026-12-12, version **0.11.1** (source from the crates.io package). Purpose: learn how DOCX → Typst → PDF is done in order to write Bloomcast's own `typst` backend ([ADR 0004](../../adr/0004-pdf-converters.md)). Read only, not built or run.
 > Source: <https://github.com/developer0hye/office2pdf> (Apache-2.0). File paths below are relative to that crate's `src/`.
 
 ## 1. Size — the most important point

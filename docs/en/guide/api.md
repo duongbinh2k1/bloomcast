@@ -1,6 +1,4 @@
-# API & SDK
-
-> Tiếng Việt: [../../vi/guide/api.md](../../vi/guide/api.md)
+# API and SDKs
 
 ## REST API (bloomcast-server)
 
@@ -66,7 +64,7 @@ Content-Type: application/json
 - Errors: `422` with a list of errors with locations (format in `templates.md` §9).
 
 ### Batch / async
-Available (ADR-0006): one template, many data items, rendered in the background.
+Available (ADR 0006): one template, many data items, rendered in the background.
 ```http
 POST /v1/jobs
 { "template": {"inline": "<base64>"} | {"id": "...", "version": 2},

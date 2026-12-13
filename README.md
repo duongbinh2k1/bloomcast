@@ -2,7 +2,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
-  <img src="docs/assets/logo-light.svg" alt="Bloomcast" height="64">
+  <img alt="Bloomcast" src="docs/assets/logo-light.svg" height="64">
 </picture>
 
 ### Fill Office templates with JSON. Get DOCX, XLSX, PPTX or PDF back, formatting intact.
@@ -10,17 +10,17 @@
 Templates are written in Word, Excel or PowerPoint by the people who own the documents. Developers send JSON. Bloomcast fills the data in without touching anything else, and turns the result into a PDF in milliseconds when it can.
 
 [![CI](https://github.com/duongbinh2k1/bloomcast/actions/workflows/ci.yml/badge.svg)](https://github.com/duongbinh2k1/bloomcast/actions/workflows/ci.yml)
-[![Rust 1.89+](https://img.shields.io/badge/rust-1.89%2B-E8661A.svg)](https://www.rust-lang.org)
-[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
-[![Status: pre-release](https://img.shields.io/badge/status-pre--release-orange.svg)](docs/ROADMAP.md)
+[![Rust](https://img.shields.io/badge/rust-1.89%2B-CE422B?logo=rust&logoColor=white)](Cargo.toml)
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
+[![Status](https://img.shields.io/badge/status-pre--release-ff7a1a)](docs/ROADMAP.md)
 
-[Getting started](docs/en/guide/getting-started.md) · [Template syntax](docs/en/guide/templates.md) · [API](docs/en/guide/api.md) · [Design](docs/en/DESIGN.md) · [Tiếng Việt](docs/vi/README.md)
+[Documentation](https://duongbinh2k1.github.io/bloomcast/) · [Quickstart](docs/en/guide/quickstart.md) · [Template syntax](docs/en/guide/templates.md) · [How it compares](docs/en/comparison.md) · [Design](docs/en/DESIGN.md) · [Tiếng Việt](docs/vi/guide/quickstart.md)
 
 </div>
 
 ---
 
-## Why
+## Why Bloomcast
 
 Document generation engines that work well are usually open-core: images, tables, HTML or spreadsheets cost extra, or the license forbids running them as a service. The fully open ones are tied to one language. Most rely on LibreOffice for PDF, which is heavy and slow.
 
@@ -56,7 +56,7 @@ const tpl = new Engine({ locale: "vi-VN" }).compile(templateBytes); // compile o
 const docx = tpl.render({ customer: { name: "Ánh Dương" }, items });  // render many times
 ```
 
-## What a template looks like
+## A template
 
 ```
 Invoice {{invoice_no}}                          Date: {{issued | date:"DD/MM/YYYY"}}
@@ -100,22 +100,28 @@ A template is compiled once into an intermediate representation and cached; rend
 | `bloomcast-cli` | `render`, `lint`, `schema` |
 | `bindings/` | Node (napi-rs), Python (PyO3), WASM (wasm-bindgen) |
 
+## Deploy
+
+- **CLI:** one `bloomcast` binary for `render`, `lint` and `schema`; no runtime needed.
+- **Server:** `bloomcast-server` with Gotenberg for LibreOffice conversion. [docker/compose.yaml](docker/compose.yaml) starts both, with fonts for the Typst backend and a volume for stored templates. Settings are environment variables (`BLOOMCAST_*`), listed in the [API guide](docs/en/guide/api.md).
+- **In your app:** the Node, Python and WASM bindings render in process; PDF still needs the server or your own converter.
+
 ## Documentation
 
 | | English | Tiếng Việt |
 |---|---|---|
-| Getting started | [guide/getting-started.md](docs/en/guide/getting-started.md) | [guide/getting-started.md](docs/vi/guide/getting-started.md) |
-| Template syntax | [guide/templates.md](docs/en/guide/templates.md) | [guide/templates.md](docs/vi/guide/templates.md) |
-| API and SDKs | [guide/api.md](docs/en/guide/api.md) | [guide/api.md](docs/vi/guide/api.md) |
-| PDF output | [guide/pdf.md](docs/en/guide/pdf.md) | [guide/pdf.md](docs/vi/guide/pdf.md) |
+| Quickstart | [quickstart.md](docs/en/guide/quickstart.md) | [quickstart.md](docs/vi/guide/quickstart.md) |
+| Template syntax | [templates.md](docs/en/guide/templates.md) | [templates.md](docs/vi/guide/templates.md) |
+| API and SDKs | [api.md](docs/en/guide/api.md) | [api.md](docs/vi/guide/api.md) |
+| PDF output | [pdf.md](docs/en/guide/pdf.md) | [pdf.md](docs/vi/guide/pdf.md) |
 | Design | [DESIGN.md](docs/en/DESIGN.md) | [DESIGN.md](docs/vi/DESIGN.md) |
 | Testing and fidelity | [testing.md](docs/en/testing.md) | [testing.md](docs/vi/testing.md) |
-| Comparison | [comparison.md](docs/en/comparison.md) | [comparison.md](docs/vi/comparison.md) |
-| Roadmap · Decisions | [ROADMAP.md](docs/ROADMAP.md) · [adr/](docs/adr/) | (English only) |
+
+Also see: [architecture decisions](docs/adr/index.md), [comparison](docs/en/comparison.md), [changelog](CHANGELOG.md), [roadmap](docs/ROADMAP.md). The same pages are published at [duongbinh2k1.github.io/bloomcast](https://duongbinh2k1.github.io/bloomcast/).
 
 ## Status
 
-Pre-release. DOCX, XLSX and PPTX templates, the server, the three bindings and the Typst fast path all work and are tested (golden fixtures, visual scores against Word PDFs, fuzzing). Nothing is on crates.io, npm or PyPI yet, and the API may still change before 0.1.0. See the [roadmap](docs/ROADMAP.md).
+Pre-release. DOCX, XLSX and PPTX templates, the server, the three bindings and the Typst fast path all work and are tested (golden fixtures, visual scores against Word PDFs, fuzzing). Nothing is on crates.io, npm or PyPI yet, and the API may still change before 0.1.0. What has shipped is in the [changelog](CHANGELOG.md); planned work is in the [roadmap](docs/ROADMAP.md).
 
 ## Contributing
 

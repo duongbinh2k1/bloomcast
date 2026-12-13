@@ -1,6 +1,6 @@
 # Design
 
-> Tiếng Việt: [../vi/DESIGN.md](../vi/DESIGN.md)
+> **Canonical version.** Vietnamese translation: [`../vi/DESIGN.md`](../vi/DESIGN.md). Any change must update both files in the same commit.
 
 How Bloomcast is built: the layers, the compile and render pipelines, the OOXML pitfalls they handle and the safety limits. For template syntax see [the template guide](guide/templates.md); for PDF backends see [PDF output](guide/pdf.md).
 
@@ -54,7 +54,7 @@ The `Converter` trait + backends (details in `guide/pdf.md`). The router decides
 
 ### 4. bloomcast-server (Rust + axum)
 - REST API (see `guide/api.md`): render, lint, schema, versioned template management.
-- Batch jobs in memory (one instance), webhook on completion to allowed hosts (ADR-0006); a shared queue can come later.
+- Batch jobs in memory (one instance), webhook on completion to allowed hosts (ADR 0006); a shared queue can come later.
 - Template storage: filesystem/S3 (`TemplateStore` trait).
 - IR cache, result cache by hash(template_version, data, output).
 - Calls Gotenberg over HTTP for the LibreOffice backend.
@@ -85,7 +85,7 @@ bloomcast/
 │  ├─ ooxml/      package read/write, safety limits (zip, quick-xml)
 │  ├─ core/       normalize, syntax, ir, render, schema, format, image, richtext, sheet, slide
 │  ├─ convert/    Converter trait, router, Gotenberg backend
-│  ├─ typst/      DOCX → DocModel → Typst → PDF fast path (ADR-0004)
+│  ├─ typst/      DOCX → DocModel → Typst → PDF fast path (ADR 0004)
 │  ├─ fidelity/   PDF rasterizing and visual scores (dev tool)
 │  ├─ server/     axum API, template store, batch jobs
 │  └─ cli/        render, lint, schema
@@ -104,7 +104,7 @@ bloomcast/
 | Tag syntax parser | Hand-written (small grammar, precise error locations) |
 | Exact decimals | Our own scaled `i128` (`format/decimal.rs`) |
 | Server | `axum`, `tokio`, `tower` |
-| PDF fast path | In-house DOCX → DocModel → Typst on Bloomcast's `ooxml` crate, calling `typst` + `typst-pdf` directly (ADR-0004); EMF/WMF through `metafile` |
+| PDF fast path | In-house DOCX → DocModel → Typst on Bloomcast's `ooxml` crate, calling `typst` + `typst-pdf` directly (ADR 0004); EMF/WMF through `metafile` |
 | PDF fallback | Gotenberg 8 (`gotenberg/gotenberg`) over HTTP (`reqwest`) |
 | Visual tests | PDF → pixels in process with `hayro`, ink-density SSIM (`bloomcast-fidelity`) |
 

@@ -1,6 +1,7 @@
-# ADR-0002: Apache-2.0 license, no open-core
+# 0002 — Apache-2.0 license, no open-core
 
-**Status:** Accepted · **Date:** 2026-12-12
+- Status: Accepted
+- Date: 2026-12-12
 
 ## Context
 The main competitors use open-core or custom licenses that forbid SaaS. This is the users' biggest frustration and the reason this project exists.

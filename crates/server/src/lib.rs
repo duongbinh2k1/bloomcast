@@ -4,7 +4,7 @@
 //! Routes: `GET /healthz`, `GET /openapi.json`, `POST /v1/render`,
 //! `/v1/lint`, `/v1/schema`, `/v1/templates` (stored, versioned
 //! templates, when `Config::template_dir` is set) and `/v1/jobs` (batches
-//! rendered in the background, ADR-0006). Requests are JSON
+//! rendered in the background, ADR 0006). Requests are JSON
 //! (`template.inline` is base64, or `template.id`) or multipart.
 
 mod cache;

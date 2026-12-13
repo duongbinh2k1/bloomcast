@@ -1,6 +1,6 @@
 # Thiết kế
 
-> English (bản gốc): [../en/DESIGN.md](../en/DESIGN.md)
+> Bản dịch tiếng Việt. Bản gốc là tiếng Anh: [`../en/DESIGN.md`](../en/DESIGN.md); hai bản lệch nhau thì bản tiếng Anh đúng.
 
 Bloomcast được xây thế nào: các tầng, pipeline compile và render, các bẫy OOXML đã xử lý và giới hạn an toàn. Cú pháp template xem [hướng dẫn template](guide/templates.md); backend PDF xem [Xuất PDF](guide/pdf.md).
 
@@ -54,7 +54,7 @@ Trait `Converter` + các backend (chi tiết ở `guide/pdf.md`). Bộ chọn (r
 
 ### 4. bloomcast-server (Rust + axum)
 - REST API (xem `guide/api.md`): render, lint, schema, quản lý template có version.
-- Batch job trong bộ nhớ (một instance), webhook khi xong tới host được phép (ADR-0006); hàng đợi dùng chung có thể thêm sau.
+- Batch job trong bộ nhớ (một instance), webhook khi xong tới host được phép (ADR 0006); hàng đợi dùng chung có thể thêm sau.
 - Lưu trữ template: filesystem/S3 (trait `TemplateStore`).
 - Cache IR, cache kết quả theo hash(template_version, data, output).
 - Gọi Gotenberg qua HTTP cho backend LibreOffice.
@@ -85,7 +85,7 @@ bloomcast/
 │  ├─ ooxml/      đọc/ghi package, giới hạn an toàn (zip, quick-xml)
 │  ├─ core/       normalize, syntax, ir, render, schema, format, image, richtext, sheet, slide
 │  ├─ convert/    trait Converter, router, backend Gotenberg
-│  ├─ typst/      đường nhanh DOCX → DocModel → Typst → PDF (ADR-0004)
+│  ├─ typst/      đường nhanh DOCX → DocModel → Typst → PDF (ADR 0004)
 │  ├─ fidelity/   raster PDF và chấm điểm hình ảnh (công cụ dev)
 │  ├─ server/     API axum, kho template, batch job
 │  └─ cli/        render, lint, schema
@@ -104,7 +104,7 @@ bloomcast/
 | Parser cú pháp tag | Viết tay (ngữ pháp nhỏ, vị trí lỗi chính xác) |
 | Số thập phân chính xác | Tự cài bằng `i128` có thang (`format/decimal.rs`) |
 | Server | `axum`, `tokio`, `tower` |
-| PDF fast path | Tự viết DOCX → DocModel → Typst trên crate `ooxml` của Bloomcast, gọi `typst` + `typst-pdf` trực tiếp (ADR-0004); EMF/WMF qua `metafile` |
+| PDF fast path | Tự viết DOCX → DocModel → Typst trên crate `ooxml` của Bloomcast, gọi `typst` + `typst-pdf` trực tiếp (ADR 0004); EMF/WMF qua `metafile` |
 | PDF dự phòng | Gotenberg 8 (`gotenberg/gotenberg`) qua HTTP (`reqwest`) |
 | Test hình ảnh | PDF → pixel ngay trong tiến trình bằng `hayro`, SSIM mật độ mực (`bloomcast-fidelity`) |
 

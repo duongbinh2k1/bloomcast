@@ -1,6 +1,4 @@
-# Khảo sát template thật (M0.1): bài học tổng quát
-
-> English (bản gốc): [../../en/notes/template-survey.md](../../en/notes/template-survey.md)
+# Template thật: bài học tổng quát
 
 > Ngày: 2026-12-12. Người dùng cung cấp một bộ template mẫu nghiệp vụ (DOCX) viết theo cú pháp bloomcast.
 > **Quy tắc:** file gốc và mọi chi tiết riêng của chúng (lĩnh vực, tên mẫu, tên field, nội dung chữ) **không** đưa vào repo. Tài liệu này chỉ ghi bài học tổng quát. Ví dụ trong tài liệu là ví dụ tự đặt. Fixture công khai sẽ là bản tổng hợp lại theo các mẫu hình bên dưới.

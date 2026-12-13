@@ -1,9 +1,7 @@
-# Converters & PDF
-
-> Tiếng Việt: [../../vi/guide/pdf.md](../../vi/guide/pdf.md)
+# PDF output
 
 ## Principles
-- **Do not write a full docx→PDF layout engine** ([ADR-0004](../../adr/0004-pdf-converters.md)). That means rewriting Word (shaping, line breaking, tables, pagination, fields…): far too large, and not a differentiator.
+- **Do not write a full docx→PDF layout engine** ([ADR 0004](../../adr/0004-pdf-converters.md)). That means rewriting Word (shaping, line breaking, tables, pagination, fields…): far too large, and not a differentiator.
 - PDF goes through the `Converter` trait; backends are replaceable.
 - **Fast path**: supports only a *safe subset* of Word features, translated to Typst. Outside the subset → LibreOffice fallback.
 - Spreadsheets and presentations (`InputFormat::Xlsx`, `InputFormat::Pptx`) go to LibreOffice only: the Typst backend answers `Unsupported`, so `engine=auto` moves on.
@@ -53,7 +51,7 @@ Rendered DOCX → bloomcast ooxml crate → DocModel (safe subset) → Typst sou
 - Server: `BLOOMCAST_FONT_DIR` registers it as `engine=typst`. `engine=auto` (the default) tries the backends in `BLOOMCAST_AUTO_ORDER` (default `typst,libreoffice`): Typst converts in strict mode, and a document outside the subset (`ConvertError::Unsupported`) or a Typst failure passes to LibreOffice. The reply names the backend in `X-Bloomcast-Engine` and, after a fallback, the reason in `X-Bloomcast-Fallback`. A backend named explicitly gets no fallback: a document outside Typst's subset with `engine=typst` is `422 UNSUPPORTED_BY_ENGINE`. At most one conversion per CPU; Typst's memo cache is evicted after every compile (age 8).
 - Measured in the same 4-CPU podman VM, different data on every request: small one-page document **~936 PDF/s, p50 16 ms** (LibreOffice: ~12 PDF/s, p50 0.6 s); 1,000-row table **~4.8 PDF/s** (LibreOffice ~1.7) — large tables are bound by Typst's table layout (~350 ms cold, ~200 MB while laid out). Four private sample templates convert in 9–28 ms each (cold, best-effort mode).
 - Against Word (Dec 2026, three real templates filled with sample data and saved as PDF by Word 2016): the same page count on all three, the same words and characters (Word writes some capitals with combining accents, the engine NFC), lines within 0.6pt horizontally and, down the page, mostly within 1pt (at most ~3pt); every page break that can be matched falls on the same word. Getting there took Word's rules for: the height of a line without text (its tallest run, an empty run not counting), table borders taking height of their own (a row's top border, and the table's bottom one), spaces at the end of a paragraph hanging past the margin, `w:cantSplit` rows, the footnote separator as a paragraph line in the default style, footnote lines with Word's line pitch, and a header or footer taller than its margin pushing the text away. LibreOffice is not exact either: on the same files it breaks one page of another template seven words early.
-- **Written in-house**, reading the code of [office2pdf](https://github.com/developer0hye/office2pdf) (Apache-2.0, already does DOCX → Typst) as a reference — see [ADR-0004](../../adr/0004-pdf-converters.md). Lessons are in `../notes/office2pdf.md` (written during M0).
+- **Written in-house**, reading the code of [office2pdf](https://github.com/developer0hye/office2pdf) (Apache-2.0, already does DOCX → Typst) as a reference — see [ADR 0004](../../adr/0004-pdf-converters.md). Lessons are in `../notes/office2pdf.md` (written during M0).
 - Shares the `ooxml` crate with core (no `docx-rs`) → the linter and the converter detect features identically, so W201 is accurate.
 - Our own implementation of Typst's `World` trait: fonts from `FontSet`, no file/network reads; pin `typst` + `typst-pdf` to the same version.
 - Generates **Typst source text** (easy to debug: the `.typ` file can be dumped when comparing fidelity). User text goes in as **code-mode strings** (`#"..."`) instead of markup, avoiding a whole class of escaping bugs office2pdf hit (see `../notes/office2pdf.md` §5).

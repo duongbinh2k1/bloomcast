@@ -1,9 +1,7 @@
-# Đặc tả cú pháp template (bản nháp v0)
-
-> English (bản gốc): [../../en/guide/templates.md](../../en/guide/templates.md)
+# Cú pháp template
 
 > Đây là **nguồn sự thật** cho parser. Mọi thay đổi phải cập nhật file này + fixture tương ứng.
-> Cú pháp lấy cảm hứng từ Handlebars (xem [ADR-0003](../../adr/0003-handlebars-like-syntax.md)).
+> Cú pháp lấy cảm hứng từ Handlebars (xem [ADR 0003](../../adr/0003-handlebars-like-syntax.md)).
 
 ## 1. Dấu phân cách
 - Mặc định: `{{` và `}}`. Cấu hình được (vd. `[[ ]]`).

@@ -1088,7 +1088,7 @@
     },
     "/v1/jobs": {
       "post": {
-        "summary": "Start a batch: one template rendered with each item of `items` in the background (ADR-0006). The template is compiled before answering, so template errors come back at once.",
+        "summary": "Start a batch: one template rendered with each item of `items` in the background (ADR 0006). The template is compiled before answering, so template errors come back at once.",
         "requestBody": {
           "required": true,
           "content": {
