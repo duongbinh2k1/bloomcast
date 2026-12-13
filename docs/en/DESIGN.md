@@ -50,13 +50,13 @@ Requirements: no side effects, no file/network reads (images are passed in as by
 Bindings only output Office files. For PDF → call the server or run a converter yourself.
 
 ### 3. bloomcast-convert
-The `Converter` trait + backends (details in `guide/pdf.md`). The router decides from the linter report: template within the safe subset → Typst; otherwise → LibreOffice.
+The `Converter` trait + backends (details in `guide/pdf.md`). The router picks the backend named by `engine=`; `auto` tries the backends in `BLOOMCAST_AUTO_ORDER` (default Typst, then LibreOffice) and moves on when one answers `ConvertError::Unsupported`.
 
 ### 4. bloomcast-server (Rust + axum)
 - REST API (see `guide/api.md`): render, lint, schema, versioned template management.
 - Batch jobs in memory (one instance), webhook on completion to allowed hosts (ADR 0006); a shared queue can come later.
-- Template storage: filesystem/S3 (`TemplateStore` trait).
-- IR cache, result cache by hash(template_version, data, output).
+- Template storage: a folder (`BLOOMCAST_TEMPLATE_DIR`); an S3-style store is a later idea.
+- Compiled-template cache in memory; no cache of rendered results.
 - Calls Gotenberg over HTTP for the LibreOffice backend.
 
 ## Request flow
@@ -188,21 +188,20 @@ A DOCX is a zip file containing XML parts:
 - XLSX (done, `crates/core/src/sheet/`, syntax in `guide/templates.md` §11): cell text is read from shared or inline strings; a cell with tags is written as an inline string (or a typed number/boolean when a tag is alone), and its emptied shared strings are blanked. Compile splits the sheet XML at `<sheetData>` and turns rows into `RowItem`s (rows, gaps, row blocks); shared formulas are expanded first. Render numbers rows as it goes and records, per template row, where each copy went (`RowMap`, copies identified by block and copy index); formulas are written as marks and finished once every row has its number, so a reference resolves to the same copy, to all copies (ranges) or to the first one. The XML after `</sheetData>` (merges, conditional formats, validations, links, page breaks) and the workbook's defined names and tables are moved through the same map; `calcChain.xml` is removed and `fullCalcOnLoad` set, since cached results are dropped.
 - PPTX (done, `crates/core/src/slide.rs`, syntax in `guide/templates.md` §12): slides and their notes pages go through the Word pipeline, since DrawingML text (`a:p`/`a:r`/`a:t`) has the same shape: `normalize::drawingml(part)` switches off what is Word-only (`xml:space` on `a:t`, which the schema forbids; table and cell repairs, where an `a:tc` holds an `a:txBody`, not a paragraph; an empty text body gets an `<a:p/>`), run properties compare `a:rPr` attributes as well as children, and alt-text pictures are `p:pic` with `p:cNvPr`. A `scope="slide"` block is found after normalizing; its two tags are cut out (with their paragraph or shape when nothing else is left), the slide is normalized again and its IR wrapped in an `Each`/`If` node with `Scope::Slide`. Render produces one XML per copy; after the media are added, the first copy replaces the slide, others become new `slideN.xml` parts with the slide's relationships (not its notes), an `Override` content type, a presentation relationship and a `p:sldId` right after the original's; no copy deletes the slide, its notes and its `p:sldId`.
 
-## Internal API (Rust, sketch)
+## Internal API (Rust)
 ```rust
-pub struct Engine { formatters: FormatterRegistry, options: Options }
-
-impl Engine {
-    pub fn compile(&self, template: &[u8]) -> Result<CompiledTemplate, CompileError>;
-}
-
-pub struct CompiledTemplate { /* IR, lint report, schema */ }
-
-impl CompiledTemplate {
-    pub fn lint(&self) -> &LintReport;
-    pub fn schema(&self) -> &serde_json::Value;
-    pub fn render(&self, data: &serde_json::Value, ctx: &RenderContext) -> Result<Vec<u8>, RenderError>;
-}
-
-pub trait ImageResolver: Send + Sync { fn resolve(&self, reference: &str) -> Result<Vec<u8>, String>; } // closures work too
+let engine = Engine::new(
+    Options::default()
+        .with_formatter("upper", |v, _args| /* … */)
+        .with_image_resolver(|reference: &str| -> Result<Vec<u8>, String> { /* … */ })
+        .with_partials(|name: &str| -> Option<Vec<u8>> { /* … */ }),
+);
+let compiled: CompiledTemplate = engine.compile(&template_bytes)?; // Result<_, CoreError>
+compiled.diagnostics;                // lint: errors (E…) and warnings (W…)
+compiled.schema();                   // JSON Schema of the data it reads
+engine.validate(&compiled, &data);   // data checks without rendering
+let out: Rendered = engine.render(&compiled, &data)?;
+out.document;                        // DOCX, XLSX or PPTX, like the template
+out.diagnostics;                     // W101/W102 met while rendering
 ```
+`CompiledTemplate` is `Serialize`/`Deserialize`, so a host can cache it.

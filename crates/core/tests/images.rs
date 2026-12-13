@@ -135,7 +135,7 @@ fn run(engine: &Engine, body: &str, header: &str, data: Value) -> Result<Output,
         bloomcast_core::CoreError::Template(d) => d.iter().map(ToString::to_string).collect(),
         other => vec![other.to_string()],
     })?;
-    let package = Package::read(&rendered.docx, &Limits::default()).unwrap();
+    let package = Package::read(&rendered.document, &Limits::default()).unwrap();
     for name in package.part_names() {
         if name.ends_with(".xml") || name.ends_with(".rels") {
             let mut reader = quick_xml::NsReader::from_reader(package.part(name).unwrap());

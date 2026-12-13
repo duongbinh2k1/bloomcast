@@ -88,8 +88,8 @@ impl Options {
 /// A rendered document.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Rendered {
-    /// The output package, in the template's format (DOCX or XLSX).
-    pub docx: Vec<u8>,
+    /// The output package, in the template's format (DOCX, XLSX or PPTX).
+    pub document: Vec<u8>,
     /// Data warnings (W101, W102).
     pub diagnostics: Vec<Diagnostic>,
 }
@@ -329,7 +329,7 @@ impl Engine {
         strings.dedup();
         crate::sheet::finish(&mut package, &workbook, &rendered, &strings)?;
         Ok(Rendered {
-            docx: package.write()?,
+            document: package.write()?,
             diagnostics: warnings,
         })
     }
@@ -405,7 +405,7 @@ impl Engine {
             comments::strip(&mut package, &story_parts)?;
         }
         Ok(Rendered {
-            docx: package.write()?,
+            document: package.write()?,
             diagnostics: warnings,
         })
     }

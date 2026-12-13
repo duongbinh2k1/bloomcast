@@ -53,7 +53,7 @@ fn render_with(options: Options, body: &str, data: Value) -> Result<Output, Vec<
         bloomcast_core::CoreError::Template(d) => d.iter().map(ToString::to_string).collect(),
         other => vec![other.to_string()],
     })?;
-    let package = Package::read(&rendered.docx, &Limits::default()).unwrap();
+    let package = Package::read(&rendered.document, &Limits::default()).unwrap();
     let document = String::from_utf8(package.part("word/document.xml").unwrap().to_vec()).unwrap();
     // Well-formed, with every prefix declared.
     let mut reader = quick_xml::NsReader::from_reader(document.as_bytes());

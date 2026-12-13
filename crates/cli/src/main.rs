@@ -193,7 +193,7 @@ fn render(engine: &Engine, template: &Path, data: &Path, out: &Path) -> Result<(
     print_to_stderr(&compiled.diagnostics);
     let rendered = engine.render(&compiled, &data).map_err(report)?;
     print_to_stderr(&rendered.diagnostics);
-    write(out, &rendered.docx)
+    write(out, &rendered.document)
 }
 
 fn lint(

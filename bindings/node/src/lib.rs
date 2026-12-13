@@ -157,7 +157,7 @@ impl Task for RenderTask {
     fn compute(&mut self) -> napi::Result<Self::Output> {
         self.engine
             .render(&self.compiled, &self.data)
-            .map(|rendered| rendered.docx)
+            .map(|rendered| rendered.document)
             .map_err(core_error)
     }
 
@@ -185,7 +185,7 @@ fn render(
 ) -> napi::Result<(Vec<u8>, Vec<Diagnostic>)> {
     let data = checked(data)?;
     let rendered = engine.render(compiled, &data).map_err(core_error)?;
-    Ok((rendered.docx, rendered.diagnostics))
+    Ok((rendered.document, rendered.diagnostics))
 }
 
 fn to_json(diagnostic: &Diagnostic) -> Value {

@@ -8,17 +8,18 @@
 
 ## Trait
 ```rust
-// crates/convert (v0.1): object-safe without async_trait.
+// crates/convert: object-safe without async_trait.
 pub trait Converter: Send + Sync {
-    fn name(&self) -> &'static str;            // "libreoffice"; used by engine= and X-Bloomcast-Engine
+    fn name(&self) -> &'static str;   // "typst", "libreoffice"; used by engine= and X-Bloomcast-Engine
     fn convert(&self, input: Vec<u8>, request: ConvertRequest) -> ConvertFuture<'_>; // Result<Vec<u8>, ConvertError>
+    fn gaps(&self, docx: &[u8]) -> Vec<Gap> { Vec::new() } // features it cannot lay out (W201)
 }
 
 pub struct ConvertRequest {
-    pub input: InputFormat,      // Docx (later Xlsx, Pptx)
-    pub output: OutputFormat,    // Pdf, PdfA2b (later Png)
+    pub input: InputFormat,           // Docx, Xlsx, Pptx
+    pub output: OutputFormat,         // Pdf, PdfA2b
 }
-// Planned with the Typst backend: fn supports(&self, …, lint: &LintReport) -> Support, and a FontSet.
+// ConvertError: Unavailable, Timeout, Backend, Unsupported (auto moves on to the next backend).
 ```
 
 The `Router` tries the backends in the configured auto order and moves to the next when one reports `Unsupported` or fails; users can force a backend with the `engine=` parameter (no fallback then).

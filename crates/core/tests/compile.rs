@@ -105,7 +105,7 @@ fn custom_formatters_are_accepted() {
         .render(&compiled, &serde_json::json!({"x": "hi"}))
         .unwrap();
     let limits = bloomcast_core::ooxml::Limits::default();
-    let out = bloomcast_core::ooxml::Package::read(&rendered.docx, &limits).unwrap();
+    let out = bloomcast_core::ooxml::Package::read(&rendered.document, &limits).unwrap();
     let document = String::from_utf8(out.part("word/document.xml").unwrap().to_vec()).unwrap();
     assert!(document.contains(">HI!</w:t>"), "{document}");
 }
@@ -159,7 +159,7 @@ fn renders_end_to_end_and_keeps_other_parts() {
     let rendered = engine.render(&compiled, &data).unwrap();
     assert!(rendered.diagnostics.is_empty());
     let limits = bloomcast_core::ooxml::Limits::default();
-    let out = bloomcast_core::ooxml::Package::read(&rendered.docx, &limits).unwrap();
+    let out = bloomcast_core::ooxml::Package::read(&rendered.document, &limits).unwrap();
     let source = bloomcast_core::ooxml::Package::read(&template, &limits).unwrap();
     let document = String::from_utf8(out.part("word/document.xml").unwrap().to_vec()).unwrap();
     assert!(document.contains(">Hello An</w:t>"), "{document}");
@@ -257,7 +257,7 @@ fn comments_are_stripped_by_default() {
         .render(&compiled, &serde_json::json!({"name": "An"}))
         .unwrap();
     let limits = bloomcast_core::ooxml::Limits::default();
-    let out = bloomcast_core::ooxml::Package::read(&rendered.docx, &limits).unwrap();
+    let out = bloomcast_core::ooxml::Package::read(&rendered.document, &limits).unwrap();
     assert!(out.part("word/comments.xml").is_none());
     assert!(
         out.relationships_of("word/document.xml")
@@ -279,7 +279,7 @@ fn comments_can_be_kept() {
         .render(&compiled, &serde_json::json!({"name": "An"}))
         .unwrap();
     let limits = bloomcast_core::ooxml::Limits::default();
-    let out = bloomcast_core::ooxml::Package::read(&rendered.docx, &limits).unwrap();
+    let out = bloomcast_core::ooxml::Package::read(&rendered.document, &limits).unwrap();
     assert!(out.part("word/comments.xml").is_some());
     let document = String::from_utf8(out.part("word/document.xml").unwrap().to_vec()).unwrap();
     assert!(document.contains("commentReference"));

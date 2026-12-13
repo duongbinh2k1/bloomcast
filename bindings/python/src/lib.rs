@@ -152,7 +152,7 @@ impl Template {
         let rendered = py
             .detach(|| self.engine.render(&self.compiled, &data))
             .map_err(core_error)?;
-        Ok((rendered.docx, rendered.diagnostics))
+        Ok((rendered.document, rendered.diagnostics))
     }
 }
 

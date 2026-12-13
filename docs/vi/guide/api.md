@@ -3,8 +3,8 @@
 ## REST API (bloomcast-server)
 
 ### Đã có (v0.1)
-`bloomcast-server` (crate `crates/server`) phục vụ `GET /healthz`, `GET /openapi.json`, `POST /v1/render`, `POST /v1/lint`, `POST /v1/schema`, các route lưu template và batch job bên dưới; metrics vẫn là thiết kế đích.
-- **Request**: JSON có `template.inline` (file .docx dạng base64), `data`, `output` (`docx` mặc định, `pdf`, `pdfa` = PDF/A-2b) và `options` (`strict`, `locale`, `strip_comments`, `engine`: `auto` hoặc `libreoffice`); hoặc `multipart/form-data` với file `template` và các trường text `data`, `output`, `options`. Trường lạ → 400. Template lưu sẵn là `template.id` (+ `template.version` tùy chọn, mặc định bản mới nhất) trong JSON, hoặc các trường `template_id`/`template_version` trong multipart; gửi hoặc nó, hoặc template kèm theo.
+`bloomcast-server` (crate `crates/server`) phục vụ `GET /healthz`, `GET /openapi.json`, `POST /v1/render`, `POST /v1/lint`, `POST /v1/schema`, các route lưu template và batch job bên dưới. Chưa có endpoint `/metrics`.
+- **Request**: JSON có `template.inline` (file .docx dạng base64), `data`, `output` (`docx` mặc định, `pdf`, `pdfa` = PDF/A-2b) và `options` (`strict`, `locale`, `strip_comments`, `engine`: `auto`, `typst` hoặc `libreoffice`); hoặc `multipart/form-data` với file `template` và các trường text `data`, `output`, `options`. Trường lạ → 400. Template lưu sẵn là `template.id` (+ `template.version` tùy chọn, mặc định bản mới nhất) trong JSON, hoặc các trường `template_id`/`template_version` trong multipart; gửi hoặc nó, hoặc template kèm theo.
 - **Thành công**: trả file, kèm `Content-Type`, `Content-Disposition`, `X-Bloomcast-Engine` (`bloomcast` với DOCX, tên converter với PDF), `X-Bloomcast-Warnings` (số cảnh báo) và `X-Bloomcast-Warning-Codes` (vd. `W101,W102`), và `X-Bloomcast-Template: id@version` với template lưu sẵn.
 - **Lỗi**: JSON `{"code", "message", "errors"?, "warnings"?}`; chẩn đoán của template có `location`.
 
@@ -79,7 +79,7 @@ POST /v1/jobs
 - Job nằm trong bộ nhớ: mất khi khởi động lại, giữ `BLOOMCAST_JOB_TTL_SECS` (1 giờ) sau khi xong, tối đa `BLOOMCAST_JOB_MAX` (100, quá thì 429) job và `BLOOMCAST_JOB_MAX_ITEMS` (1000) mục mỗi job. Chưa có gộp các mục thành một PDF.
 
 ### Khác
-- `GET /healthz`, `GET /metrics` (Prometheus).
+- `GET /healthz`. Metrics Prometheus (`GET /metrics`) mới là dự kiến, chưa làm.
 - Auth: API key (header `Authorization: Bearer`), tắt được khi chạy nội bộ.
 - OpenAPI 3.1 tại `GET /openapi.json` (xem §Template).
 

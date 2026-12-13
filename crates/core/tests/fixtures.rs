@@ -65,7 +65,7 @@ fn render(dir: &Path) -> Vec<u8> {
         dir.display(),
         rendered.diagnostics
     );
-    rendered.docx
+    rendered.document
 }
 
 fn well_formed(xml: &[u8]) -> Result<(), String> {

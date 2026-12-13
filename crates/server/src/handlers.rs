@@ -198,7 +198,7 @@ pub(crate) async fn produce(
     };
     let Some(pdf) = output.pdf() else {
         return Ok(Produced {
-            body: rendered.docx,
+            body: rendered.document,
             content_type,
             extension: input.extension(),
             engine: "bloomcast",
@@ -209,7 +209,7 @@ pub(crate) async fn produce(
     let request = ConvertRequest { input, output: pdf };
     let converted = state
         .converters
-        .convert(engine_choice, rendered.docx, request)
+        .convert(engine_choice, rendered.document, request)
         .await?;
     Ok(Produced {
         body: converted.pdf,

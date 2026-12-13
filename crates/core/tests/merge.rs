@@ -54,7 +54,7 @@ fn render(body: &str, data: &Value) -> String {
     let engine = Engine::default();
     let compiled = engine.compile(&docx(body)).unwrap();
     let rendered = engine.render(&compiled, data).unwrap();
-    let mut archive = ZipArchive::new(Cursor::new(rendered.docx)).unwrap();
+    let mut archive = ZipArchive::new(Cursor::new(rendered.document)).unwrap();
     let mut xml = String::new();
     archive
         .by_name("word/document.xml")

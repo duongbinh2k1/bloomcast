@@ -50,13 +50,13 @@ Yêu cầu: không có tác dụng phụ, không đọc file/mạng (ảnh đư�
 Binding chỉ ra được file Office. Muốn PDF → gọi server hoặc tự chạy converter.
 
 ### 3. bloomcast-convert
-Trait `Converter` + các backend (chi tiết ở `guide/pdf.md`). Bộ chọn (router) dựa vào báo cáo của linter: template nằm trong safe subset → Typst; ngược lại → LibreOffice.
+Trait `Converter` + các backend (chi tiết ở `guide/pdf.md`). Bộ chọn (router) dùng backend được nêu trong `engine=`; `auto` thử lần lượt các backend trong `BLOOMCAST_AUTO_ORDER` (mặc định Typst rồi LibreOffice) và chuyển sang backend sau khi gặp `ConvertError::Unsupported`.
 
 ### 4. bloomcast-server (Rust + axum)
 - REST API (xem `guide/api.md`): render, lint, schema, quản lý template có version.
 - Batch job trong bộ nhớ (một instance), webhook khi xong tới host được phép (ADR 0006); hàng đợi dùng chung có thể thêm sau.
-- Lưu trữ template: filesystem/S3 (trait `TemplateStore`).
-- Cache IR, cache kết quả theo hash(template_version, data, output).
+- Lưu trữ template: một thư mục (`BLOOMCAST_TEMPLATE_DIR`); kho kiểu S3 là ý tưởng để sau.
+- Cache template đã compile trong bộ nhớ; không cache kết quả render.
 - Gọi Gotenberg qua HTTP cho backend LibreOffice.
 
 ## Luồng một request
@@ -188,21 +188,20 @@ DOCX là file zip chứa các part XML:
 - XLSX (đã xong, `crates/core/src/sheet/`, cú pháp ở `guide/templates.md` §11): text của ô được đọc từ shared hoặc inline string; ô có tag được ghi thành inline string (hoặc số/boolean có kiểu khi tag đứng một mình), và shared string không còn dùng được làm rỗng. Compile tách XML của sheet tại `<sheetData>` và biến các hàng thành `RowItem` (hàng, khoảng trống, khối theo hàng); shared formula được tách trước. Render đánh số hàng khi đi qua và ghi lại, cho mỗi hàng của template, từng bản sao đã đi đâu (`RowMap`, bản sao được nhận diện bằng khối và chỉ số bản sao); công thức được ghi thành dấu và hoàn tất khi mọi hàng đã có số, để một tham chiếu trỏ về cùng bản sao, về mọi bản sao (vùng) hoặc về bản sao đầu. XML sau `</sheetData>` (ô gộp, định dạng có điều kiện, validation, link, ngắt trang) cùng defined name và table của workbook được dời qua cùng bản đồ đó; `calcChain.xml` bị bỏ và đặt `fullCalcOnLoad`, vì giá trị cache bị bỏ.
 - PPTX (đã xong, `crates/core/src/slide.rs`, cú pháp ở `guide/templates.md` §12): slide và trang ghi chú đi qua pipeline của Word, vì text DrawingML (`a:p`/`a:r`/`a:t`) cùng hình dạng: `normalize::drawingml(part)` tắt những gì chỉ Word có (`xml:space` trên `a:t`, schema cấm; sửa bảng và ô, vì `a:tc` chứa `a:txBody` chứ không chứa đoạn; text body rỗng được thêm `<a:p/>`), thuộc tính run so sánh cả thuộc tính của `a:rPr` lẫn phần tử con, và ảnh alt text là `p:pic` với `p:cNvPr`. Block `scope="slide"` được tìm sau khi chuẩn hóa; hai tag bị cắt bỏ (cùng đoạn hoặc hình chứa chúng khi không còn gì khác), slide được chuẩn hóa lại và IR được bọc trong node `Each`/`If` với `Scope::Slide`. Khi render mỗi bản sao cho một XML; sau khi thêm media, bản đầu thay slide, các bản khác thành part `slideN.xml` mới với quan hệ của slide (trừ ghi chú), content type `Override`, quan hệ từ presentation và `p:sldId` ngay sau của bản gốc; không có bản nào thì xóa slide, ghi chú và `p:sldId` của nó.
 
-## API nội bộ (Rust, phác thảo)
+## API nội bộ (Rust)
 ```rust
-pub struct Engine { formatters: FormatterRegistry, options: Options }
-
-impl Engine {
-    pub fn compile(&self, template: &[u8]) -> Result<CompiledTemplate, CompileError>;
-}
-
-pub struct CompiledTemplate { /* IR, lint report, schema */ }
-
-impl CompiledTemplate {
-    pub fn lint(&self) -> &LintReport;
-    pub fn schema(&self) -> &serde_json::Value;
-    pub fn render(&self, data: &serde_json::Value, ctx: &RenderContext) -> Result<Vec<u8>, RenderError>;
-}
-
-pub trait ImageResolver: Send + Sync { fn resolve(&self, reference: &str) -> Result<Vec<u8>, String>; } // closures work too
+let engine = Engine::new(
+    Options::default()
+        .with_formatter("upper", |v, _args| /* … */)
+        .with_image_resolver(|reference: &str| -> Result<Vec<u8>, String> { /* … */ })
+        .with_partials(|name: &str| -> Option<Vec<u8>> { /* … */ }),
+);
+let compiled: CompiledTemplate = engine.compile(&template_bytes)?; // Result<_, CoreError>
+compiled.diagnostics;                // lint: lỗi (E…) và cảnh báo (W…)
+compiled.schema();                   // JSON Schema của dữ liệu template đọc
+engine.validate(&compiled, &data);   // kiểm tra dữ liệu mà không render
+let out: Rendered = engine.render(&compiled, &data)?;
+out.document;                        // DOCX, XLSX hoặc PPTX, cùng loại với template
+out.diagnostics;                     // W101/W102 gặp khi render
 ```
+`CompiledTemplate` là `Serialize`/`Deserialize`, nên host có thể cache nó.

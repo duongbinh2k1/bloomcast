@@ -97,7 +97,7 @@ fn render(template: &[u8], data: Value) -> (Vec<u8>, Vec<String>) {
         .iter()
         .map(ToString::to_string)
         .collect();
-    (rendered.docx, warnings)
+    (rendered.document, warnings)
 }
 
 fn invoice() -> Vec<u8> {
@@ -381,7 +381,7 @@ fn sheets_without_tags_stay_byte_identical() {
     assert!(!compiled.is_spreadsheet());
     let rendered = engine.render(&compiled, &json!({})).unwrap();
     assert_eq!(
-        part(&rendered.docx, "xl/worksheets/sheet1.xml"),
+        part(&rendered.document, "xl/worksheets/sheet1.xml"),
         part(&template, "xl/worksheets/sheet1.xml")
     );
 }
@@ -454,7 +454,7 @@ fn random_sheets_never_break_the_output() {
         let Ok(rendered) = engine.render(&compiled, &data) else {
             continue;
         };
-        let output = Package::read(&rendered.docx, &limits).unwrap();
+        let output = Package::read(&rendered.document, &limits).unwrap();
         for name in [
             "xl/worksheets/sheet1.xml",
             "xl/workbook.xml",

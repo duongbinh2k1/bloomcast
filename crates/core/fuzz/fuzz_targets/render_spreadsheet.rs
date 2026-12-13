@@ -45,7 +45,7 @@ fuzz_target!(|sheet: &[u8]| {
     if !well_formed(sheet) {
         return;
     }
-    let output = Package::read(&rendered.docx, &limits).expect("the output reads");
+    let output = Package::read(&rendered.document, &limits).expect("the output reads");
     for name in [SHEET, "xl/workbook.xml"] {
         if let Some(xml) = output.part(name) {
             assert!(well_formed(xml), "{name} is broken:\n{}", String::from_utf8_lossy(xml));

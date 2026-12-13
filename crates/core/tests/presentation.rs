@@ -94,7 +94,7 @@ fn slides_repeat_and_conditions_keep_or_remove_them() {
         "{:?}",
         rendered.diagnostics
     );
-    let texts = slide_texts(&rendered.docx);
+    let texts = slide_texts(&rendered.document);
     assert_eq!(texts.len(), 5, "{texts:#?}");
     assert!(texts[1].starts_with("1. Máy lọc nước"), "{}", texts[1]);
     assert!(texts[2].starts_with("2. Nồi chiên"), "{}", texts[2]);
@@ -102,7 +102,7 @@ fn slides_repeat_and_conditions_keep_or_remove_them() {
     assert!(texts[4].starts_with("Tổng kết"));
     assert!(!texts.iter().any(|t| t.contains("{{") || t.contains("nháp")));
 
-    let package = Package::read(&rendered.docx, &Limits::default()).unwrap();
+    let package = Package::read(&rendered.document, &Limits::default()).unwrap();
     assert!(
         package.part("ppt/slides/slide4.xml").is_none(),
         "removed slide is deleted"
@@ -153,14 +153,14 @@ fn an_empty_loop_removes_the_slide_and_its_notes() {
     let rendered = engine
         .render(&engine.compile(&package.write().unwrap()).unwrap(), &data)
         .unwrap();
-    let texts = slide_texts(&rendered.docx);
+    let texts = slide_texts(&rendered.document);
     assert_eq!(
         texts.len(),
         3,
         "title, summary and the draft slide: {texts:#?}"
     );
     assert!(texts[2].contains("Bản nháp"));
-    let output = Package::read(&rendered.docx, &Limits::default()).unwrap();
+    let output = Package::read(&rendered.document, &Limits::default()).unwrap();
     assert!(output.part("ppt/slides/slide2.xml").is_none());
     assert!(output.part("ppt/notesSlides/notesSlide1.xml").is_none());
     let kept = String::from_utf8_lossy(output.part("ppt/notesSlides/notesSlide2.xml").unwrap());
@@ -253,7 +253,7 @@ fn runs_differing_only_in_language_merge_but_formatting_is_kept() {
         compiled.diagnostics
     );
     let rendered = engine.render(&compiled, &json!({"name": "An"})).unwrap();
-    let package = Package::read(&rendered.docx, &Limits::default()).unwrap();
+    let package = Package::read(&rendered.document, &Limits::default()).unwrap();
     let xml = String::from_utf8_lossy(package.part("ppt/slides/slide3.xml").unwrap());
     assert!(xml.contains(r#"b="1""#) && xml.contains("Hi An"), "{xml}");
 }
@@ -330,7 +330,7 @@ fn random_slides_never_break_the_output() {
         let Ok(rendered) = engine.render(&compiled, &data) else {
             continue;
         };
-        let output = Package::read(&rendered.docx, &limits).unwrap();
+        let output = Package::read(&rendered.document, &limits).unwrap();
         let names: Vec<String> = output
             .part_names()
             .filter(|n| n.ends_with(".xml") || n.ends_with(".rels"))

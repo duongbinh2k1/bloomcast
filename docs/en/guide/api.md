@@ -3,8 +3,8 @@
 ## REST API (bloomcast-server)
 
 ### Available now (v0.1)
-`bloomcast-server` (crate `crates/server`) serves `GET /healthz`, `GET /openapi.json`, `POST /v1/render`, `POST /v1/lint`, `POST /v1/schema`, the stored-template routes and the batch jobs below; metrics are still the target design.
-- **Request**: JSON with `template.inline` (base64 .docx), `data`, `output` (`docx` default, `pdf`, `pdfa` = PDF/A-2b) and `options` (`strict`, `locale`, `strip_comments`, `engine`: `auto` or `libreoffice`); or `multipart/form-data` with a `template` file and `data`, `output`, `options` text fields. Unknown fields → 400. A stored template is `template.id` (+ optional `template.version`, default the latest) in JSON, or `template_id`/`template_version` fields in multipart; send either it or an inline template.
+`bloomcast-server` (crate `crates/server`) serves `GET /healthz`, `GET /openapi.json`, `POST /v1/render`, `POST /v1/lint`, `POST /v1/schema`, the stored-template routes and the batch jobs below. There is no `/metrics` endpoint yet.
+- **Request**: JSON with `template.inline` (base64 .docx), `data`, `output` (`docx` default, `pdf`, `pdfa` = PDF/A-2b) and `options` (`strict`, `locale`, `strip_comments`, `engine`: `auto`, `typst` or `libreoffice`); or `multipart/form-data` with a `template` file and `data`, `output`, `options` text fields. Unknown fields → 400. A stored template is `template.id` (+ optional `template.version`, default the latest) in JSON, or `template_id`/`template_version` fields in multipart; send either it or an inline template.
 - **Success**: the file, with `Content-Type`, `Content-Disposition`, `X-Bloomcast-Engine` (`bloomcast` for DOCX, the converter's name for PDF), `X-Bloomcast-Warnings` (count) and `X-Bloomcast-Warning-Codes` (e.g. `W101,W102`), and `X-Bloomcast-Template: id@version` for a stored template.
 - **Errors**: JSON `{"code", "message", "errors"?, "warnings"?}`; template diagnostics carry their `location`.
 
@@ -79,7 +79,7 @@ POST /v1/jobs
 - Jobs live in memory: lost on restart, kept `BLOOMCAST_JOB_TTL_SECS` (1 h) after they end, at most `BLOOMCAST_JOB_MAX` (100, 429 beyond) jobs and `BLOOMCAST_JOB_MAX_ITEMS` (1000) items each. Merging the items into one PDF is not offered.
 
 ### Other
-- `GET /healthz`, `GET /metrics` (Prometheus).
+- `GET /healthz`. Prometheus metrics (`GET /metrics`) are planned, not built.
 - Auth: API key (`Authorization: Bearer` header), can be disabled for internal use.
 - OpenAPI 3.1 at `GET /openapi.json` (see §Templates).
 

@@ -99,7 +99,7 @@ fn inserts_the_body_and_renders_its_tags() {
         &engine
             .render(&compiled, &json!({"name": "Ann"}))
             .unwrap()
-            .docx,
+            .document,
     );
     let order = ["Title", "Terms for Ann", "Signed", "End"]
         .map(|t| out.find(t).unwrap_or_else(|| panic!("{t} missing: {out}")));
@@ -121,7 +121,7 @@ fn a_sub_template_inside_a_loop_uses_the_loop_item() {
     let engine = engine(&[("line", line)]);
     let compiled = engine.compile(&main).unwrap();
     let data = json!({"items": [{"label": "a"}, {"label": "b"}]});
-    let out = document(&engine.render(&compiled, &data).unwrap().docx);
+    let out = document(&engine.render(&compiled, &data).unwrap().document);
     assert!(out.contains("- a") && out.contains("- b"), "{out}");
 }
 
@@ -214,6 +214,6 @@ fn namespaces_the_body_needs_are_declared() {
     let main = docx(&format!("{}{SECT}", p("{{> sub}}")));
     let engine = engine(&[("sub", sub)]);
     let compiled = engine.compile(&main).unwrap();
-    let out = document(&engine.render(&compiled, &json!({})).unwrap().docx);
+    let out = document(&engine.render(&compiled, &json!({})).unwrap().document);
     assert!(out.contains("xmlns:w14="), "{out}");
 }
