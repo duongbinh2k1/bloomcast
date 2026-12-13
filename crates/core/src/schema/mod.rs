@@ -201,6 +201,9 @@ impl Infer {
         for filter in filters {
             filter.args.iter().for_each(|arg| self.read(arg));
         }
+        if matches!(expr, Expr::Arith(..) | Expr::Aggregate { .. }) {
+            return self.computed(expr);
+        }
         let Expr::Path(path) = expr else {
             return self.read(expr);
         };
@@ -225,10 +228,49 @@ impl Infer {
                 self.record(path, Use::Read, false);
             }
             Expr::Not(inner) => self.read(inner),
-            Expr::Coalesce(l, r) | Expr::Compare(l, _, r) | Expr::And(l, r) | Expr::Or(l, r) => {
+            Expr::Coalesce(l, r)
+            | Expr::Compare(l, _, r)
+            | Expr::And(l, r)
+            | Expr::Or(l, r)
+            | Expr::Arith(l, _, r) => {
                 self.read(l);
                 self.read(r);
             }
+            Expr::Aggregate { list, .. } => self.read(list),
+        }
+    }
+
+    /// A printed computation: its operands must be numbers and are reported
+    /// when missing; an aggregate's list is a list whose items' field (if
+    /// any) is a number, optional per item.
+    fn computed(&mut self, expr: &Expr) {
+        match expr {
+            Expr::Arith(l, _, r) => {
+                self.computed(l);
+                self.computed(r);
+            }
+            Expr::Path(path) => {
+                self.record(path, Use::Number, true);
+            }
+            Expr::Aggregate { func, list, field } => {
+                let Expr::Path(path) = list.as_ref() else {
+                    return self.read(list);
+                };
+                let Some(mut route) = self.record(path, Use::List, true) else {
+                    return;
+                };
+                route.push(Step::Item);
+                let mut shape = walk_mut(&mut self.root, &route);
+                if let Some(field) = field {
+                    for name in field.split('.') {
+                        shape = &mut shape.field(name).shape;
+                    }
+                }
+                if *func != crate::syntax::Aggregate::Count {
+                    shape.uses.number = true;
+                }
+            }
+            other => self.read(other),
         }
     }
 

@@ -84,6 +84,68 @@ pub enum Expr {
     Compare(Box<Expr>, CompareOp, Box<Expr>),
     And(Box<Expr>, Box<Expr>),
     Or(Box<Expr>, Box<Expr>),
+    /// `left + right` and the other arithmetic operators, on exact decimals.
+    Arith(Box<Expr>, ArithOp, Box<Expr>),
+    /// `sum items "amount"`: a value computed over a list's items (or over
+    /// a field of each item).
+    Aggregate {
+        func: Aggregate,
+        list: Box<Expr>,
+        field: Option<String>,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ArithOp {
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Rem,
+}
+
+impl ArithOp {
+    pub fn symbol(self) -> &'static str {
+        match self {
+            Self::Add => "+",
+            Self::Sub => "-",
+            Self::Mul => "*",
+            Self::Div => "/",
+            Self::Rem => "%",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Aggregate {
+    Sum,
+    Count,
+    Min,
+    Max,
+    Avg,
+}
+
+impl Aggregate {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Sum => "sum",
+            Self::Count => "count",
+            Self::Min => "min",
+            Self::Max => "max",
+            Self::Avg => "avg",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "sum" => Some(Self::Sum),
+            "count" => Some(Self::Count),
+            "min" => Some(Self::Min),
+            "max" => Some(Self::Max),
+            "avg" => Some(Self::Avg),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -233,6 +295,14 @@ impl fmt::Display for Expr {
             Self::Compare(l, op, r) => write!(f, "({l} {} {r})", op.symbol()),
             Self::And(l, r) => write!(f, "({l} and {r})"),
             Self::Or(l, r) => write!(f, "({l} or {r})"),
+            Self::Arith(l, op, r) => write!(f, "({l} {} {r})", op.symbol()),
+            Self::Aggregate { func, list, field } => {
+                write!(f, "({} {list}", func.name())?;
+                if let Some(field) = field {
+                    write!(f, " {}", Literal::String(field.clone()))?;
+                }
+                write!(f, ")")
+            }
         }
     }
 }

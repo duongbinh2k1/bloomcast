@@ -1,7 +1,9 @@
 //! Recursive-descent parser for one tag's content.
 
 use super::SyntaxError;
-use super::ast::{BlockKind, Expr, Filter, Literal, Path, PathRoot, Segment, Tag, TagOption};
+use super::ast::{
+    Aggregate, ArithOp, BlockKind, Expr, Filter, Literal, Path, PathRoot, Segment, Tag, TagOption,
+};
 use super::lexer::{Spanned, Token, tokenize};
 
 const SPECIAL_VARIABLES: &[&str] = &["index", "number", "first", "last", "length"];
@@ -386,12 +388,65 @@ impl Parser {
     }
 
     fn coalesce(&mut self) -> Result<Expr, SyntaxError> {
-        let mut left = self.primary()?;
+        let mut left = self.additive()?;
         while *self.peek() == Token::Coalesce {
             self.bump();
-            left = Expr::Coalesce(Box::new(left), Box::new(self.primary()?));
+            left = Expr::Coalesce(Box::new(left), Box::new(self.additive()?));
         }
         Ok(left)
+    }
+
+    fn additive(&mut self) -> Result<Expr, SyntaxError> {
+        let mut left = self.multiplicative()?;
+        while let Token::Arith(op @ (ArithOp::Add | ArithOp::Sub)) = *self.peek() {
+            self.bump();
+            left = Expr::Arith(Box::new(left), op, Box::new(self.multiplicative()?));
+        }
+        Ok(left)
+    }
+
+    fn multiplicative(&mut self) -> Result<Expr, SyntaxError> {
+        let mut left = self.primary()?;
+        while let Token::Arith(op @ (ArithOp::Mul | ArithOp::Div | ArithOp::Rem)) = *self.peek() {
+            self.bump();
+            left = Expr::Arith(Box::new(left), op, Box::new(self.primary()?));
+        }
+        Ok(left)
+    }
+
+    /// `sum items "amount"` when an aggregate's name is followed by a
+    /// value; a field named `sum` stays a field (`{{sum}}`, `{{sum | money}}`).
+    fn aggregate(&mut self) -> Result<Option<Expr>, SyntaxError> {
+        let Token::Ident(name) = self.peek() else {
+            return Ok(None);
+        };
+        let Some(func) = Aggregate::from_name(name) else {
+            return Ok(None);
+        };
+        let starts_value = matches!(
+            self.tokens.get(self.at + 1).map(|t| &t.0),
+            Some(Token::Ident(_) | Token::At(_) | Token::Up | Token::LParen)
+        );
+        if !starts_value {
+            return Ok(None);
+        }
+        self.bump();
+        let list = self.primary()?;
+        let field = match self.peek().clone() {
+            Token::Str(field) => {
+                self.bump();
+                Some(field)
+            }
+            _ => None,
+        };
+        if func != Aggregate::Count && field.as_deref().is_some_and(str::is_empty) {
+            return self.fail("expected a field name, found an empty string");
+        }
+        Ok(Some(Expr::Aggregate {
+            func,
+            list: Box::new(list),
+            field,
+        }))
     }
 
     fn primary(&mut self) -> Result<Expr, SyntaxError> {
@@ -406,6 +461,9 @@ impl Parser {
         if let Some(literal) = literal {
             self.bump();
             return Ok(Expr::Literal(literal));
+        }
+        if let Some(aggregate) = self.aggregate()? {
+            return Ok(aggregate);
         }
         match self.peek() {
             Token::LParen => {

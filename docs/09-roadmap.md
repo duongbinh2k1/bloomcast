@@ -45,7 +45,7 @@
 - [ ] XLSX, PPTX.
 - [x] Rich text/HTML in DOCX (`{{~…}}`, fixture `rich-text`).
 - [x] QR codes and Code 128 barcodes (`{{%qr x}}`, `{{%barcode x}}`, fixture `qr-barcode`).
-- [ ] Limited arithmetic. (Vertical cell merges in row loops, `merge=`, done early: fixture `table-vertical-merge`.)
+- [x] Limited arithmetic: `+ - * / %` on exact decimals, `sum`/`count`/`min`/`max`/`avg` (fixture `arithmetic`). (Vertical cell merges in row loops, `merge=`, done early: fixture `table-vertical-merge`.)
 - [ ] Microsoft Graph plugin.
 - [ ] Vietnamese sample templates, docs site, Java SDK (WASM + REST client).
 

@@ -3,6 +3,7 @@
 use std::fmt;
 
 use super::SyntaxError;
+use super::ast::ArithOp;
 
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Token {
@@ -23,6 +24,7 @@ pub(super) enum Token {
     Assign,
     Coalesce,
     Op(super::ast::CompareOp),
+    Arith(super::ast::ArithOp),
     End,
 }
 
@@ -44,6 +46,7 @@ impl fmt::Display for Token {
             Self::Assign => "\"=\"",
             Self::Coalesce => "\"??\"",
             Self::Op(op) => return write!(f, "\"{}\"", op.symbol()),
+            Self::Arith(op) => return write!(f, "\"{}\"", op.symbol()),
             Self::End => "the end of the tag",
         };
         f.write_str(text)
@@ -121,7 +124,15 @@ impl Lexer<'_> {
                     self.fixed(2, Token::Op(super::ast::CompareOp::Le))
                 }
                 '<' => self.fixed(1, Token::Op(super::ast::CompareOp::Lt)),
-                '-' if self.peek(1).is_some_and(|d| d.is_ascii_digit()) => self.number()?,
+                // `-1` after an operator or at the start; `a -1` is a subtraction.
+                '-' if self.peek(1).is_some_and(|d| d.is_ascii_digit()) && !self.after_value() => {
+                    self.number()?
+                }
+                '-' => self.fixed(1, Token::Arith(ArithOp::Sub)),
+                '+' => self.fixed(1, Token::Arith(ArithOp::Add)),
+                '*' => self.fixed(1, Token::Arith(ArithOp::Mul)),
+                '/' => self.fixed(1, Token::Arith(ArithOp::Div)),
+                '%' => self.fixed(1, Token::Arith(ArithOp::Rem)),
                 d if d.is_ascii_digit() => self.number()?,
                 s if is_ident_start(s) => Token::Ident(self.word()),
                 other => {
@@ -135,6 +146,22 @@ impl Lexer<'_> {
         }
         self.tokens.push((Token::End, self.at));
         Ok(())
+    }
+
+    /// Whether the last token ends a value (so a `-` after it subtracts).
+    fn after_value(&self) -> bool {
+        matches!(
+            self.tokens.last(),
+            Some((
+                Token::Ident(_)
+                    | Token::Number(_)
+                    | Token::Str(_)
+                    | Token::At(_)
+                    | Token::RParen
+                    | Token::RBracket,
+                _
+            ))
+        )
     }
 
     fn fixed(&mut self, len: usize, token: Token) -> Token {

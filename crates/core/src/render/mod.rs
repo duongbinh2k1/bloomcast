@@ -64,6 +64,7 @@ pub(crate) fn render_part_with(
         scope: Scope {
             root: data,
             frames: Vec::new(),
+            problems: std::cell::RefCell::new(Vec::new()),
         },
         out: Vec::new(),
         diagnostics: Vec::new(),
@@ -134,6 +135,7 @@ impl<'d> Renderer<'_, 'd> {
                 ..
             } => {
                 let items = self.list(list);
+                self.flush_problems(false);
                 if items.is_empty() {
                     return self.nodes(empty);
                 }
@@ -153,6 +155,7 @@ impl<'d> Renderer<'_, 'd> {
                             .map(std::borrow::Cow::into_owned)
                             .filter(|v| !v.is_null())
                     });
+                    self.flush_problems(false);
                     self.nodes(body);
                     self.scope.frames.pop();
                     copies.push(merge::Copy {
@@ -168,10 +171,14 @@ impl<'d> Renderer<'_, 'd> {
                 branches,
                 otherwise,
                 ..
-            } => match branches.iter().find(|b| self.scope.truthy(&b.cond)) {
-                Some(branch) => self.nodes(&branch.body),
-                None => self.nodes(otherwise),
-            },
+            } => {
+                let branch = branches.iter().find(|b| self.scope.truthy(&b.cond));
+                self.flush_problems(false);
+                match branch {
+                    Some(branch) => self.nodes(&branch.body),
+                    None => self.nodes(otherwise),
+                }
+            }
             Node::Image {
                 path,
                 options,
@@ -196,7 +203,23 @@ impl<'d> Renderer<'_, 'd> {
         }
     }
 
+    /// Reports what evaluating arithmetic found. Missing fields count only
+    /// where a value is printed: tests and loops accept them, as elsewhere.
+    fn flush_problems(&mut self, report_missing: bool) {
+        let problems = std::mem::take(&mut *self.scope.problems.borrow_mut());
+        for (code, message) in problems {
+            if code != "W101" || report_missing {
+                self.data_problem(code, message);
+            }
+        }
+    }
+
     fn output(&mut self, expr: &Expr, filters: &[Filter]) {
+        self.output_value(expr, filters);
+        self.flush_problems(true);
+    }
+
+    fn output_value(&mut self, expr: &Expr, filters: &[Filter]) {
         let mut value = self.scope.eval(expr).map(|v| v.into_owned());
         let defaulted = filters.iter().any(|f| f.name == "default");
         if value.is_none() && !defaulted {

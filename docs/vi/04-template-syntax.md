@@ -78,7 +78,7 @@ Chi tiết:
 {{#unless da_thanh_toan}} Chưa thanh toán {{/unless}}
 ```
 Biểu thức hỗ trợ: `==`, `!=`, `>`, `>=`, `<`, `<=`, `and`, `or`, `not`, `??`, ngoặc `()`, literal chuỗi/số/`true`/`false`/`null`.
-Độ ưu tiên, từ thấp đến cao: `or`, `and`, `not`, so sánh (không nối chuỗi: `a == b == c` là lỗi), `??`. Một khối có tối đa một `{{else}}`, đặt sau mọi `{{else if}}`.
+Độ ưu tiên, từ thấp đến cao: `or`, `and`, `not`, so sánh (không nối chuỗi: `a == b == c` là lỗi), `??`, `+ -`, `* / %` (§8 Phép tính). Một khối có tối đa một `{{else}}`, đặt sau mọi `{{else if}}`.
 Truthy: khác `null`, `false`, `0`, `""`, mảng rỗng (field thiếu là falsy).
 So sánh: số theo giá trị (`3 == 3.0`), chuỗi theo thứ tự code point; giá trị khác kiểu không bao giờ bằng nhau (`3 == "3"` là sai) và không so lớn nhỏ được. Field thiếu được so như `null`.
 Lặp qua `null` hoặc field thiếu thì render nhánh `{{else}}`; qua thứ khác không phải mảng → W102 (E011 ở chế độ strict), render như rỗng.
@@ -170,11 +170,21 @@ Giá trị là văn bản HTML. Tập con được hỗ trợ: `p`/`div`, `br`, 
 - **Liên kết**: chỉ địa chỉ `http:`, `https:` và `mailto:` thành hyperlink (xanh, gạch chân, mỗi địa chỉ một relationship external); địa chỉ khác, và link nằm sẵn trong hyperlink hoặc field, thành text thường.
 - Giá trị: text là HTML; số hoặc boolean in như text; null không in gì; thiếu trường là W101, list hoặc object là W102 (E011 ở chế độ strict). Schema chấp nhận như `{{x}}`.
 
-## 8. Khác (lộ trình)
-| Tính năng | Cú pháp dự kiến | Milestone |
-|---|---|---|
-| Phép tính | `{{so_luong * don_gia}}`, `{{sum items "thanh_tien"}}` | v1 (hạn chế) |
-| Comment | `{{! ghi chú cho người soạn }}` | v0.1 |
+## 8. Phép tính (hạn chế)
+```
+{{it.sl * it.don_gia | number}}
+{{tam_tinh * (1 + thue_suat) | money}}
+{{it.sl * it.don_gia * (100 - (it.chiet_khau ?? 0)) / 100}}
+{{sum items "thanh_tien" | money}}   {{count items}}   {{avg diem}}   {{max items "gia.net"}}
+{{#if sl * don_gia > 1000000}} … {{/if}}
+```
+- Toán tử `+`, `-`, `*`, `/`, `%` (phần dư), có ngoặc; `*`, `/`, `%` ưu tiên hơn `+`, `-`, và các toán tử này ưu tiên hơn `??` (nên viết `(gia ?? 0) * sl`). `a -1` là phép trừ; `-1` sau toán tử hoặc `(` là số âm.
+- Số thập phân chính xác: toán hạng được đọc từ text JSON (`0.1 + 0.2` là `0.3`, `19.99 * 3` là `59.97`); text chứa số (`"1500"`) được tính như số. Phép chia giữ 10 chữ số thập phân (làm tròn nửa xa số 0, bỏ số 0 cuối): làm tròn để hiển thị bằng `number:2` hoặc `money`. Kết quả có tối đa khoảng 38 chữ số có nghĩa.
+- Hàm gộp trên danh sách: `sum`, `count`, `min`, `max`, `avg`, theo sau là danh sách và tùy chọn tên trường của mỗi phần tử trong ngoặc kép (path có dấu chấm: `"gia.net"`). Giá trị null và thiếu bị bỏ qua; `count ds` đếm số phần tử, `count ds "f"` đếm phần tử có giá trị. Với danh sách rỗng, `sum` và `count` là 0, `min`, `max` và `avg` là null. Trường tên `sum`, `count`… vẫn là trường khi không có gì theo sau (`{{count}}`, `{{count | number}}`).
+- Kết quả in như số (`2.5`, `-3`) và đi qua formatter; dùng được trong điều kiện và so sánh.
+- Lỗi thì không in gì (kết quả là null, nên `??` có thể thay thế): toán hạng không phải số, danh sách không phải list, chia cho 0, kết quả quá lớn → W102; trường thiếu trong phép tính được in → W101 (trong điều kiện thì không báo, như mọi phép thử). Chế độ strict: E011. Toán hạng null cho kết quả null, không cảnh báo.
+- Schema: toán hạng của phép tính được in là số (hoặc text chứa số) và bắt buộc; danh sách của hàm gộp là list có trường của phần tử là số, không bắt buộc với từng phần tử.
+- Chưa hỗ trợ: nối chuỗi, hàm khác ngoài năm hàm gộp, cộng một cột tính toán (`sum` đọc trường dữ liệu, không đọc biểu thức), biến.
 
 ## 9. Lỗi & cảnh báo
 Mỗi lỗi có: mã lỗi, thông điệp tiếng Việt/Anh, **vị trí** (part, trang ước lượng, đoạn/bảng/hàng/ô, đoạn văn bản xung quanh).
@@ -208,7 +218,7 @@ Ví dụ: `E002 Tag {{#each items}} chưa được đóng — document.xml, bả
 | Cách dùng | Chấp nhận |
 |---|---|
 | In ra: `{{x}}`, `{{x \| upper}}` | string, number, boolean hoặc null |
-| `{{x \| money}}`, `number`, `words` | number, chuỗi chứa số (`pattern`), hoặc null |
+| `{{x \| money}}`, `number`, `words`; toán hạng của `{{a * b}}`, phần tử của `{{sum xs "f"}}` | number, chuỗi chứa số (`pattern`), hoặc null |
 | `{{x \| date}}` | chuỗi ngày ISO (`pattern` kiểm phần đầu `YYYY-MM-DD`) hoặc null |
 | `{{#if x}}`, phép so sánh, `??`, `{{x \| default}}`, `{{x \| checkbox}}`, đối số formatter | bất kỳ |
 | `{{#each x}}` | list hoặc null; thân vòng lặp mô tả `items` |

@@ -130,3 +130,118 @@ impl Decimal {
         out
     }
 }
+
+/// Fraction digits kept by a division (before trailing zeros are dropped).
+const DIVISION_PLACES: u32 = 10;
+/// Most fraction digits a result keeps (a product of long fractions is rounded).
+const MAX_PLACES: u32 = 20;
+
+/// Arithmetic on exact decimals as a scaled integer (`value = mantissa / 10^scale`).
+/// `None` when a result does not fit (about 38 significant digits).
+impl Decimal {
+    fn scaled(&self) -> Option<(i128, u32)> {
+        let scale = u32::try_from(self.frac.len()).ok()?;
+        let digits: i128 = format!("{}{}", self.int, self.frac).parse().ok()?;
+        Some((if self.negative { -digits } else { digits }, scale))
+    }
+
+    fn from_scaled(mantissa: i128, scale: u32) -> Self {
+        let digits = mantissa.unsigned_abs().to_string();
+        let scale = scale as usize;
+        let padded = format!("{digits:0>width$}", width = scale + 1);
+        let (int, frac) = padded.split_at(padded.len() - scale);
+        Self::new(mantissa < 0, int, frac.to_string()).trimmed()
+    }
+
+    /// Both operands at the larger scale.
+    fn aligned(&self, other: &Self) -> Option<(i128, i128, u32)> {
+        let ((a, sa), (b, sb)) = (self.scaled()?, other.scaled()?);
+        let scale = sa.max(sb);
+        let up = |m: i128, s: u32| m.checked_mul(10i128.checked_pow(scale - s)?);
+        Some((up(a, sa)?, up(b, sb)?, scale))
+    }
+
+    pub fn add(&self, other: &Self) -> Option<Self> {
+        let (a, b, scale) = self.aligned(other)?;
+        Some(Self::from_scaled(a.checked_add(b)?, scale))
+    }
+
+    pub fn sub(&self, other: &Self) -> Option<Self> {
+        let (a, b, scale) = self.aligned(other)?;
+        Some(Self::from_scaled(a.checked_sub(b)?, scale))
+    }
+
+    pub fn mul(&self, other: &Self) -> Option<Self> {
+        let ((a, sa), (b, sb)) = (self.scaled()?, other.scaled()?);
+        let product = Self::from_scaled(a.checked_mul(b)?, sa + sb);
+        Some(if sa + sb > MAX_PLACES {
+            product.round(MAX_PLACES as usize).trimmed()
+        } else {
+            product
+        })
+    }
+
+    /// Rounded half away from zero to [`DIVISION_PLACES`]; `None` for a zero divisor.
+    pub fn div(&self, other: &Self) -> Option<Self> {
+        let ((a, sa), (b, sb)) = (self.scaled()?, other.scaled()?);
+        if b == 0 {
+            return None;
+        }
+        // a/b = (A·10^(sb+p+1)) / (B·10^sa), one extra digit to round on.
+        let numerator = a.checked_mul(10i128.checked_pow(sb + DIVISION_PLACES + 1)?)?;
+        let denominator = b.checked_mul(10i128.checked_pow(sa)?)?;
+        let quotient = numerator / denominator;
+        let rounded = (quotient + quotient.signum() * 5) / 10;
+        Some(Self::from_scaled(rounded, DIVISION_PLACES))
+    }
+
+    /// The remainder with the sign of the dividend; `None` for a zero divisor.
+    pub fn rem(&self, other: &Self) -> Option<Self> {
+        let (a, b, scale) = self.aligned(other)?;
+        (b != 0).then(|| Self::from_scaled(a % b, scale))
+    }
+
+    pub fn cmp_value(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        let (a, b, _) = self.aligned(other)?;
+        Some(a.cmp(&b))
+    }
+
+    /// Plain text: `-12.5`, `3`.
+    pub fn text(&self) -> String {
+        let sign = if self.negative { "-" } else { "" };
+        if self.frac.is_empty() {
+            format!("{sign}{}", self.int)
+        } else {
+            format!("{sign}{}.{}", self.int, self.frac)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn d(text: &str) -> Decimal {
+        Decimal::parse(text).unwrap()
+    }
+
+    #[test]
+    fn arithmetic_is_exact() {
+        assert_eq!(d("0.1").add(&d("0.2")).unwrap().text(), "0.3");
+        assert_eq!(d("1.10").sub(&d("2.5")).unwrap().text(), "-1.4");
+        assert_eq!(d("19.99").mul(&d("3")).unwrap().text(), "59.97");
+        assert_eq!(d("51500000").mul(&d("0.08")).unwrap().text(), "4120000");
+        assert_eq!(d("10").div(&d("4")).unwrap().text(), "2.5");
+        assert_eq!(d("2").div(&d("3")).unwrap().text(), "0.6666666667");
+        assert_eq!(d("-2").div(&d("3")).unwrap().text(), "-0.6666666667");
+        assert_eq!(d("7.5").rem(&d("2")).unwrap().text(), "1.5");
+        assert_eq!(d("-7").rem(&d("3")).unwrap().text(), "-1");
+        assert!(d("1").div(&d("0")).is_none());
+        assert!(d("1").rem(&d("0.00")).is_none());
+        assert!(d("1e30").mul(&d("1e30")).is_none());
+        assert_eq!(
+            d("0.0000000001").mul(&d("0.00000000001")).unwrap().text(),
+            "0"
+        );
+    }
+}

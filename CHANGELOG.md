@@ -16,6 +16,7 @@ First usable version: DOCX templates filled from JSON, output as DOCX or PDF.
 - Conditions `{{#if}}` / `{{else if}}` / `{{else}}` / `{{#unless}}`, comparisons and `and`/`or`/`not`.
 - Formatters: `number`, `money`, `date`, Vietnamese `words`, `upper`/`lower`/`title`/`trim`/`truncate`, `default`, `checkbox`; locales vi-VN and en-US; host formatters (Rust API).
 - Images `{{%name}}` in text or by swapping a sample picture through its alt text; PNG/JPEG/GIF/BMP.
+- Limited arithmetic: `{{qty * price}}`, `+ - * / %` with parentheses on exact decimals (`0.1 + 0.2` is `0.3`), and `sum`/`count`/`min`/`max`/`avg` over a list or a field of its items; results go through formatters and conditions; bad operands are W102 and print nothing; the schema asks for numbers. Fixture `arithmetic`.
 - QR codes `{{%qr x level="H"}}` and Code 128 barcodes `{{%barcode x}}` drawn from the value's text as PNG pictures (in text or swapping a sample picture, with sizes); encoders written in-house, no new dependency. Fixture `qr-barcode`.
 - Rich text `{{~name}}`: an HTML value (bold, italic, underline, strike, links, lists, `h1`–`h3`, basic tables) as runs inside a sentence, or as paragraphs, lists and tables replacing a paragraph that holds only the tag, keeping the template's run and paragraph formatting; only `http(s):`/`mailto:` links. Fixture `rich-text`, fuzz target `render_rich_text`.
 - Headers and footers.

@@ -1,0 +1,4 @@
+description = "Limited arithmetic: line totals with a discount fallback (??) in a row loop, count/sum/max over the items, VAT as subtotal * rate, a total formatted with money and words, and a condition on a computed total"
+features = ["arithmetic", "aggregates", "row-loop", "formatters"]
+strict = true
+strip_comments = true

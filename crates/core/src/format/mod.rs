@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
-use decimal::Decimal;
+pub(crate) use decimal::Decimal;
 
 /// Built-in formatter names.
 pub const BUILTIN_FORMATTERS: &[&str] = &[

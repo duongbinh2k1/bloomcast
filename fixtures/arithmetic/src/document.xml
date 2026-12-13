@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>
+<w:p><w:r><w:rPr><w:b/><w:sz w:val="32"/></w:rPr><w:t>Báo giá {{code}}</w:t></w:r></w:p>
+<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblBorders><w:top w:val="single" w:sz="4" w:space="0" w:color="auto"/><w:left w:val="single" w:sz="4" w:space="0" w:color="auto"/><w:bottom w:val="single" w:sz="4" w:space="0" w:color="auto"/><w:right w:val="single" w:sz="4" w:space="0" w:color="auto"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="auto"/><w:insideV w:val="single" w:sz="4" w:space="0" w:color="auto"/></w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="600"/><w:gridCol w:w="3800"/><w:gridCol w:w="900"/><w:gridCol w:w="1800"/><w:gridCol w:w="1900"/></w:tblGrid>
+<w:tr><w:tc><w:p><w:r><w:rPr><w:b/></w:rPr><w:t>STT</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:rPr><w:b/></w:rPr><w:t>Hàng hóa</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:rPr><w:b/></w:rPr><w:t>SL</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:rPr><w:b/></w:rPr><w:t>Đơn giá</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:rPr><w:b/></w:rPr><w:t>Thành tiền</w:t></w:r></w:p></w:tc></w:tr>
+<w:tr><w:tc><w:p><w:r><w:t>{{#each items as |it|}}{{@number}}</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>{{it.name}}</w:t></w:r></w:p></w:tc><w:tc><w:p><w:pPr><w:jc w:val="right"/></w:pPr><w:r><w:t>{{it.qty}}</w:t></w:r></w:p></w:tc><w:tc><w:p><w:pPr><w:jc w:val="right"/></w:pPr><w:r><w:t>{{it.price | number}}</w:t></w:r></w:p></w:tc><w:tc><w:p><w:pPr><w:jc w:val="right"/></w:pPr><w:r><w:t>{{it.qty * it.price * (100 - (it.discount ?? 0)) / 100 | number}}{{/each}}</w:t></w:r></w:p></w:tc></w:tr>
+</w:tbl>
+<w:p><w:r><w:t xml:space="preserve">Số mặt hàng: {{count items}}; tổng số lượng: {{sum items "qty"}}; đơn giá cao nhất: {{max items "price" | number}}.</w:t></w:r></w:p>
+<w:p><w:r><w:t xml:space="preserve">Tạm tính: {{subtotal | money}}</w:t></w:r></w:p>
+<w:p><w:r><w:t xml:space="preserve">Thuế GTGT {{vat_rate * 100}}%: {{subtotal * vat_rate | money}}</w:t></w:r></w:p>
+<w:p><w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">Tổng cộng: {{subtotal * (1 + vat_rate) | money}}</w:t></w:r></w:p>
+<w:p><w:r><w:rPr><w:i/></w:rPr><w:t xml:space="preserve">Bằng chữ: {{subtotal * (1 + vat_rate) | words}}.</w:t></w:r></w:p>
+<w:p><w:r><w:t>{{#if subtotal * (1 + vat_rate) > 20000000}}Đơn hàng trên 20 triệu: miễn phí vận chuyển.{{else}}Phí vận chuyển: {{shipping | money}}.{{/if}}</w:t></w:r></w:p>
+<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="567" w:footer="567" w:gutter="0"/></w:sectPr>
+</w:body></w:document>

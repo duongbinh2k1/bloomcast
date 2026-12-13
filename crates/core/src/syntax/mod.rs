@@ -10,7 +10,8 @@ use std::fmt;
 use std::ops::Range;
 
 pub use ast::{
-    BlockKind, CompareOp, Expr, Filter, Literal, Path, PathRoot, Segment, Tag, TagOption,
+    Aggregate, ArithOp, BlockKind, CompareOp, Expr, Filter, Literal, Path, PathRoot, Segment, Tag,
+    TagOption,
 };
 pub use blocks::MAX_BLOCK_DEPTH;
 pub use parser::parse_tag;

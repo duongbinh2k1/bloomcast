@@ -1,0 +1,11 @@
+{
+  "code": "BG-2026-0042",
+  "vat_rate": 0.08,
+  "subtotal": 20789000,
+  "shipping": 250000,
+  "items": [
+    {"name": "Máy lọc nước RO 10 lõi", "qty": 2, "price": 7490000, "discount": 5},
+    {"name": "Bộ lõi lọc thay thế", "qty": 3, "price": 1250000},
+    {"name": "Vòi nóng lạnh", "qty": 1, "price": 3120000, "discount": 10}
+  ]
+}

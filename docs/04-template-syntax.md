@@ -78,7 +78,7 @@ Details:
 {{#unless paid}} Unpaid {{/unless}}
 ```
 Supported expressions: `==`, `!=`, `>`, `>=`, `<`, `<=`, `and`, `or`, `not`, `??`, parentheses `()`, string/number literals, `true`/`false`/`null`.
-Precedence, lowest first: `or`, `and`, `not`, comparison (not chained: `a == b == c` is an error), `??`. A block may hold one `{{else}}`, after any `{{else if}}`.
+Precedence, lowest first: `or`, `and`, `not`, comparison (not chained: `a == b == c` is an error), `??`, `+ -`, `* / %` (§8 Arithmetic). A block may hold one `{{else}}`, after any `{{else if}}`.
 Truthy: anything other than `null`, `false`, `0`, `""`, an empty array (a missing field is falsy).
 Comparisons: numbers by value (`3 == 3.0`), strings by code point order; values of different types are never equal (`3 == "3"` is false) and never ordered. A missing field compares as `null`.
 Looping over `null` or a missing field renders the `{{else}}` branch; over anything else that is not a list → W102 (E011 in strict mode), rendered as empty.
@@ -170,11 +170,21 @@ The value is HTML text. Supported subset: `p`/`div`, `br`, `b`/`strong`, `i`/`em
 - **Links**: only `http:`, `https:` and `mailto:` addresses become hyperlinks (blue, underlined, an external relationship per address); others, and links inside a hyperlink or field already, are plain text.
 - Values: text is HTML; a number or boolean prints as text; null prints nothing; a missing field is W101, a list or object W102 (E011 in strict mode). The schema accepts what `{{x}}` accepts.
 
-## 8. Other (roadmap)
-| Feature | Planned syntax | Milestone |
-|---|---|---|
-| Arithmetic | `{{quantity * unit_price}}`, `{{sum items "amount"}}` | v1 (limited) |
-| Comment | `{{! note for the template author }}` | v0.1 |
+## 8. Arithmetic (limited)
+```
+{{it.qty * it.price | number}}
+{{subtotal * (1 + vat_rate) | money}}
+{{it.qty * it.price * (100 - (it.discount ?? 0)) / 100}}
+{{sum items "amount" | money}}   {{count items}}   {{avg scores}}   {{max items "price.net"}}
+{{#if qty * price > 1000000}} … {{/if}}
+```
+- Operators `+`, `-`, `*`, `/`, `%` (remainder), with parentheses; `*`, `/`, `%` bind tighter than `+`, `-`, which bind tighter than `??` (so write `(price ?? 0) * qty`). `a -1` subtracts; `-1` after an operator or `(` is a negative number.
+- Exact decimals: operands are read from the JSON text (`0.1 + 0.2` is `0.3`, `19.99 * 3` is `59.97`); text holding a number (`"1500"`) counts as one. Division keeps 10 fraction digits (rounded half away from zero, trailing zeros dropped): round for display with `number:2` or `money`. Results have up to about 38 significant digits.
+- Aggregates over a list: `sum`, `count`, `min`, `max`, `avg`, followed by the list and optionally a field of each item in quotes (a dotted path: `"price.net"`). Null and missing values are skipped; `count list` counts items, `count list "f"` the items with a value. Over an empty list `sum` and `count` are 0, `min`, `max` and `avg` are null. A field named `sum`, `count`… is still a field when nothing follows it (`{{count}}`, `{{count | number}}`).
+- Results print like numbers (`2.5`, `-3`) and go through formatters; they work in conditions and comparisons.
+- Problems print nothing (the result is null, so `??` can stand in): an operand that is not a number, a list that is not a list, division by zero, a result too large → W102; a missing field in a printed computation → W101 (in a condition it is not reported, as for any test). Strict mode: E011. A null operand gives null without a warning.
+- Schema: operands of a printed computation are numbers (or numeric text) and required; an aggregate's list is a list whose items' field is a number, optional per item.
+- Not supported: string concatenation, functions other than the five aggregates, sums of a computed column (`sum` reads data fields, not expressions), variables.
 
 ## 9. Errors & warnings
 Each error has: a code, a Vietnamese/English message, and a **location** (part, estimated page, paragraph/table/row/cell, surrounding text).
@@ -208,7 +218,7 @@ Example: `E002 Tag {{#each items}} is not closed — document.xml, table 1, row 
 | Use | Accepted |
 |---|---|
 | Printed: `{{x}}`, `{{x \| upper}}` | string, number, boolean or null |
-| `{{x \| money}}`, `number`, `words` | number, text holding a number (`pattern`), or null |
+| `{{x \| money}}`, `number`, `words`; operands of `{{a * b}}`, items of `{{sum xs "f"}}` | number, text holding a number (`pattern`), or null |
 | `{{x \| date}}` | ISO date text (`pattern` checks the `YYYY-MM-DD` start) or null |
 | `{{#if x}}`, comparisons, `??`, `{{x \| default}}`, `{{x \| checkbox}}`, formatter arguments | anything |
 | `{{#each x}}` | a list or null; the loop body describes its `items` |
