@@ -40,10 +40,10 @@ Pick the part you need. Each one works on its own.
 |---|---|---|
 | The CLI (`render`, `lint`, `schema`) and the server binary | `curl -fsSL https://raw.githubusercontent.com/duongbinh2k1/bloomcast/main/install.sh \| sh` | Linux and macOS, amd64 and arm64; checks `SHA256SUMS`. Windows: the `.zip` on the release page |
 | The server with PDF output | `docker compose -f docker/compose.yaml up -d` | Pulls `ghcr.io/duongbinh2k1/bloomcast/server` and `…/gotenberg`; add `--build` to build from source |
-| The engine in your app | `npm install @bloomcast/node` · `pip install bloomcast` | Not on npm or PyPI yet: until then, the wheels and Node prebuilds are attached to each release, or build from source |
+| The engine in your app | `pip install --pre bloomcast` | `--pre` while only pre-releases exist. Not on crates.io or npm yet: in Rust use a git dependency; the Node prebuilds are attached to each release |
 | Everything from source | `cargo build --release -p bloomcast-cli -p bloomcast-server` | Rust 1.89+ for the engine and CLI, 1.92 for the server and the Typst backend |
 
-No release is tagged yet, so today only the last two rows work: build from source, or run Docker with `--build`. See [Quickstart](docs/en/guide/quickstart.md) for every path.
+The current release is the pre-release `0.1.0-alpha.1`. See [Quickstart](docs/en/guide/quickstart.md) for every path.
 
 ## Quickstart
 
@@ -136,7 +136,7 @@ Also see: [architecture decisions](docs/adr/index.md), [comparison](docs/en/comp
 
 ## Status
 
-Pre-release. DOCX, XLSX and PPTX templates, the server, the three bindings and the Typst fast path all work and are tested (golden fixtures, visual scores against Word PDFs, fuzzing). Nothing is on crates.io, npm or PyPI yet, and the API may still change before 0.1.0. What has shipped is in the [changelog](CHANGELOG.md); planned work is in the [roadmap](docs/ROADMAP.md).
+Pre-release (`0.1.0-alpha.1`). DOCX, XLSX and PPTX templates, the server, the three bindings and the Typst fast path all work and are tested (golden fixtures, visual scores against Word PDFs, fuzzing). The Python package is on PyPI; the crates and the Node package are not on crates.io or npm yet. The API may still change before 0.1.0. What has shipped is in the [changelog](CHANGELOG.md); planned work is in the [roadmap](docs/ROADMAP.md).
 
 ## Contributing
 

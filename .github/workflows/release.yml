@@ -8,8 +8,11 @@ name: release
 #
 # Archives are bloomcast_<tag>_<os>_<arch>.tar.gz (.zip on Windows), holding
 # the `bloomcast` CLI, `bloomcast-server` (not on Windows), README and
-# LICENSE; install.sh downloads them. Nothing is published to crates.io, npm
-# or PyPI yet: the wheels and prebuilds are attached to the release.
+# LICENSE; install.sh downloads them. The wheels and the sdist are also
+# uploaded to PyPI (job `pypi`, trusted publishing from the `pypi`
+# environment: no token). A tag with a pre-release suffix (v0.1.0-alpha.1)
+# makes a GitHub pre-release. crates.io and npm are published by hand for now
+# (CONTRIBUTING.md, "Releasing"); the Node prebuilds are attached to the release.
 #
 # workflow_dispatch builds everything without publishing, to try a change.
 on:
@@ -181,12 +184,33 @@ jobs:
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/')
         env: {GH_TOKEN: "${{ github.token }}"}
-        run: gh release create "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag dist/*
+        run: |
+          pre=""
+          case "$GITHUB_REF_NAME" in *-*) pre="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag $pre dist/*
       - if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         uses: actions/upload-artifact@v7
         with:
           name: release-preview
           path: dist/
+
+  pypi:
+    # Trusted publishing: PyPI accepts this workflow from the `pypi`
+    # environment of duongbinh2k1/bloomcast, so no token is stored.
+    needs: [release]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: "{wheel-*,sdist}"
+          path: dist
+          merge-multiple: true
+      - run: ls -l dist
+      - uses: pypa/gh-action-pypi-publish@release/v1
 
   images:
     # The server, and Gotenberg with the fonts Office documents need.

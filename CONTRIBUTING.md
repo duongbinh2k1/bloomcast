@@ -50,7 +50,16 @@ A change to the architecture, a public API, the template syntax or a security bo
 
 ## Releasing
 
-Maintainers: rename `## [Unreleased]` in `CHANGELOG.md` to `## [x.y.z] — date`, commit, then push a tag `vx.y.z`. The [release workflow](.github/workflows/release.yml) builds the archives, wheels, Node prebuilds and images, signs them and publishes the release with that changelog section as its notes. Run it by hand (`workflow_dispatch`) to try a change without publishing.
+Maintainers:
+
+1. Set `version` in `[workspace.package]` and in each `bloomcast-*` entry of `[workspace.dependencies]` (root `Cargo.toml`), `bindings/node/package.json` and `crates/server/src/openapi.json`. Pre-releases use a suffix: `0.1.0-alpha.1` (the Python wheel becomes `0.1.0a1`).
+2. Rename `## [Unreleased]` in `CHANGELOG.md` to `## [x.y.z] — date` and commit.
+3. Check the crates package: `cargo publish --dry-run -p bloomcast-ooxml -p bloomcast-core -p bloomcast-convert -p bloomcast-typst -p bloomcast-cli -p bloomcast-server`.
+4. Push a tag `vx.y.z`. The [release workflow](.github/workflows/release.yml) builds the archives, wheels, Node prebuilds and images, signs them, publishes the GitHub release with that changelog section as its notes (a pre-release when the tag has a `-` suffix), then uploads the wheels and sdist to PyPI by trusted publishing (the `pypi` environment; no token).
+5. crates.io, by hand for now: `cargo login`, then the same `cargo publish` command as in step 3 without `--dry-run` (cargo publishes them in dependency order). Only these six crates are published; the bindings and `bloomcast-fidelity` keep `publish = false`.
+6. npm is not published yet: `@bloomcast/node` needs one package holding every platform's prebuild (or one package per platform); until then the prebuilds are attached to the release.
+
+Run the workflow by hand (`workflow_dispatch`) to try a change without publishing.
 
 ## Code of conduct
 
