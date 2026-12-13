@@ -317,7 +317,7 @@ impl<'a> Reader<'a> {
         (page, columns, references)
     }
 
-    /// `w:cols`; columns of unequal widths are outside the subset.
+    /// `w:cols`, with each `w:col` of columns of unequal widths.
     fn columns(&mut self, cols: &Element) -> Columns {
         let defaults = Columns::default();
         let count = cols
@@ -325,15 +325,29 @@ impl<'a> Reader<'a> {
             .and_then(|n| n.parse::<usize>().ok())
             .unwrap_or(1)
             .clamp(1, MAX_COLUMNS);
+        let mut unequal = Vec::new();
         if count > 1
             && cols
                 .attr("equalWidth")
                 .is_some_and(|v| v == "0" || v == "false")
         {
-            self.unsupported.insert("unequal-columns");
+            unequal = cols
+                .elements()
+                .filter(|e| e.name == "col")
+                .take(count)
+                .map(|col| {
+                    let width = col.attr("w").and_then(twips).unwrap_or(0.0);
+                    (width, col.attr("space").and_then(twips).unwrap_or(0.0))
+                })
+                .collect();
+            if unequal.len() < count || unequal.iter().any(|(width, _)| *width <= 0.0) {
+                self.unsupported.insert("unequal-columns");
+                unequal.clear();
+            }
         }
         Columns {
             count,
+            unequal,
             gap: cols.attr("space").and_then(twips).unwrap_or(defaults.gap),
             separator: cols
                 .attr("sep")

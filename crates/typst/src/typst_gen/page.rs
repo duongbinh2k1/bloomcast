@@ -22,7 +22,7 @@ impl Generator<'_> {
         section: &Section,
         previous: Option<&Section>,
     ) -> bool {
-        let columns = section.columns.count;
+        let columns = section.columns.page_count();
         if let Some(previous) = previous {
             let same_page = previous.page == section.page
                 && previous.headers == section.headers

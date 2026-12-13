@@ -136,6 +136,12 @@ pub fn convert(docx: &[u8], fonts: &Arc<FontSet>, options: Options) -> Result<Re
         )
     })?;
     timings.layout = started.elapsed();
+    if columns_overflow(&paged) {
+        if options.mode == Mode::Strict {
+            return Err(Error::Unsupported(vec!["unequal-columns"]));
+        }
+        unsupported.insert("unequal-columns");
+    }
 
     let started = Instant::now();
     let mut pdf_options = typst_pdf::PdfOptions::default();
@@ -170,6 +176,20 @@ pub fn convert(docx: &[u8], fonts: &Arc<FontSet>, options: Options) -> Result<Re
         substitutions: generated.substitutions,
         source: generated.source,
     })
+}
+
+/// Whether columns of unequal widths ran past their page, which only
+/// layout can tell (see `typst_gen::columns`).
+fn columns_overflow(paged: &PagedDocument) -> bool {
+    use typst::foundations::{Label, Selector};
+    use typst::introspection::Introspector;
+    let Some(label) = Label::new(typst::utils::PicoStr::intern(typst_gen::OVERFLOW_LABEL)) else {
+        return false;
+    };
+    !paged
+        .introspector()
+        .query(&Selector::Label(label))
+        .is_empty()
 }
 
 /// Unix seconds → calendar date and time (UTC), proleptic Gregorian.

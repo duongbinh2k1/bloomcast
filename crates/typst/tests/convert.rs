@@ -492,9 +492,10 @@ fn columns_follow_their_section() {
         rendered.approximations
     );
 
-    // Columns of unequal widths are outside the subset.
+    // Unequal columns that do not list a width for each column are
+    // outside the subset.
     let unequal = docx_with_body(&format!(
-        r#"<w:p/><w:sectPr><w:cols w:num="2" w:equalWidth="0"><w:col w:w="3000"/><w:col w:w="6000"/></w:cols>{page}</w:sectPr>"#
+        r#"<w:p/><w:sectPr><w:cols w:num="2" w:equalWidth="0"><w:col w:w="3000"/></w:cols>{page}</w:sectPr>"#
     ));
     assert!(
         read_model(&unequal)
@@ -502,6 +503,58 @@ fn columns_follow_their_section() {
             .unsupported
             .contains("unequal-columns")
     );
+}
+
+/// A one-section body in columns of 150pt and 300pt, 30pt apart.
+fn unequal_columns(blocks: &str) -> Vec<u8> {
+    docx_with_body(&format!(
+        r#"{blocks}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:bottom="1134" w:left="1134" w:right="1134"/><w:cols w:num="2" w:equalWidth="0"><w:col w:w="3000" w:space="600"/><w:col w:w="6000"/></w:cols></w:sectPr>"#
+    ))
+}
+
+#[test]
+fn unequal_columns_are_a_grid_of_their_widths() {
+    let docx = unequal_columns(
+        r#"<w:p><w:r><w:t>Narrow</w:t></w:r></w:p><w:p><w:r><w:br w:type="column"/><w:t>Wide</w:t></w:r></w:p>"#,
+    );
+    let model = read_model(&docx).unwrap();
+    assert!(model.unsupported.is_empty(), "{:?}", model.unsupported);
+    assert_eq!(
+        model.sections[0].columns.unequal,
+        [(150.0, 30.0), (300.0, 0.0)]
+    );
+    let rendered = convert(&docx, &fonts(), Options::default()).unwrap();
+    let source = &rendered.source;
+    assert!(
+        source.contains("#grid(columns: (150pt, 300pt,), column-gutter: (30pt,),"),
+        "{source}"
+    );
+    // The page itself has one column; each grid cell holds one column.
+    assert!(source.contains("columns: 1)"), "{source}");
+    let narrow = source.find("Narrow").unwrap();
+    let wide = source.find("Wide").unwrap();
+    assert!(source[narrow..wide].contains("],\n["), "{source}");
+    assert_eq!(rendered.pages, 1);
+}
+
+#[test]
+fn unequal_columns_that_overflow_the_page_leave_the_subset() {
+    let line = "<w:p><w:r><w:t>Line</w:t></w:r></w:p>".repeat(120);
+    let docx = unequal_columns(&line);
+    let error = convert(&docx, &fonts(), Options::default()).unwrap_err();
+    assert!(
+        matches!(&error, Error::Unsupported(f) if f == &["unequal-columns"]),
+        "{error:?}"
+    );
+    let rendered = convert(&docx, &fonts(), BEST_EFFORT).unwrap();
+    assert!(rendered.unsupported.contains("unequal-columns"));
+
+    // So does a column break out of the last column.
+    let breaks = r#"<w:p><w:r><w:t>A</w:t><w:br w:type="column"/><w:t>B</w:t><w:br w:type="column"/><w:t>C</w:t></w:r></w:p>"#;
+    let model = read_model(&unequal_columns(breaks)).unwrap();
+    assert!(model.unsupported.is_empty());
+    let error = convert(&unequal_columns(breaks), &fonts(), Options::default()).unwrap_err();
+    assert!(matches!(error, Error::Unsupported(_)), "{error:?}");
 }
 
 #[test]

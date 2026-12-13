@@ -27,9 +27,9 @@ First usable version: DOCX templates filled from JSON, output as DOCX or PDF.
 ### Tools
 - CLI: `docgen lint` (text/JSON), `docgen render` (stdin/stdout, `--strict`, `--locale`, `--image-dir`).
 - Server: `POST /v1/render` (DOCX, PDF, PDF/A through Gotenberg), `POST /v1/lint`, `GET /healthz`; Docker compose with fonts.
-- In-process Typst PDF backend (experimental, `DOCGEN_FONT_DIR`): paragraphs, styles, tables, lists, footnotes, headers/footers with page numbers, pictures, paragraph borders and shading, sections, endnotes, columns, tab stops with leaders, text wrapped around pictures at the column edge, frames and drop caps, EMF/WMF and legacy VML pictures; vertical layout follows Word's rules closely enough that page breaks on real templates land on the same word as Word's. `engine=auto` tries it first and falls back to LibreOffice for documents outside its subset (`DOCGEN_AUTO_ORDER`, `X-Docgen-Fallback`).
+- In-process Typst PDF backend (experimental, `DOCGEN_FONT_DIR`): paragraphs, styles, tables, lists, footnotes, headers/footers with page numbers, pictures, paragraph borders and shading, sections, endnotes, columns, tab stops with leaders, text wrapped around pictures at the column edge, frames and drop caps, EMF/WMF and legacy VML pictures, columns of unequal widths that fit on their page; vertical layout follows Word's rules closely enough that page breaks on real templates land on the same word as Word's. `engine=auto` tries it first and falls back to LibreOffice for documents outside its subset (`DOCGEN_AUTO_ORDER`, `X-Docgen-Fallback`).
 - Node binding: `Engine`, `compile`, `render`, `renderWithReport`, `renderAsync`, `lint`, `DocgenError`.
 
 ### Known limits
-- The Typst backend does not yet draw frames placed from the page that text runs beside, columns of unequal widths, or text wrapped around pictures in cells or centred between text; those documents go to LibreOffice.
+- The Typst backend does not yet draw frames placed from the page that text runs beside, unequal columns whose text flows on to the next column or page, or text wrapped around pictures in cells or centred between text; those documents go to LibreOffice.
 - Not yet: rich text/HTML tags (`{{~…}}`), stored templates on the server, JSON Schema output, Python/WASM bindings, host formatters and image resolvers from Node.

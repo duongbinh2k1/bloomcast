@@ -8,6 +8,7 @@ use std::fmt::Write;
 
 use crate::fonts::FontSet;
 
+mod columns;
 mod decoration;
 mod frames;
 mod page;
@@ -22,6 +23,8 @@ use crate::model::{
 use decoration::Frame;
 use page::{anchor_code, image_call};
 use table::breakable_words;
+
+pub use columns::OVERFLOW_LABEL;
 
 pub struct Generated {
     pub source: String,
@@ -57,7 +60,7 @@ pub fn generate(document: &Document, fonts: &FontSet) -> Generated {
     };
     generator.preamble(&document.separator);
     for (index, section) in document.sections.iter().enumerate() {
-        let columns = section.columns;
+        let columns = &section.columns;
         if columns.count > 1 {
             if columns.separator {
                 generator.approximations.insert("column-separators");
@@ -74,6 +77,10 @@ pub fn generate(document: &Document, fonts: &FontSet) -> Generated {
             (page.width - page.margin_left - page.margin_right - columns.gap * (count - 1.0))
                 / count;
         let wrap = generator.section(index, section, document.sections[..index].last());
+        if !columns.unequal.is_empty() {
+            generator.unequal_columns(index, section);
+            continue;
+        }
         if wrap {
             let _ = writeln!(
                 generator.out,

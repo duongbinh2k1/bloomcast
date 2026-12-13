@@ -28,18 +28,32 @@ pub struct Section {
     pub footers: HeaderFooters,
     /// How the section begins (`w:type`); the first one starts the document.
     pub start: SectionStart,
-    /// `w:cols`: newspaper columns of equal width.
+    /// `w:cols`: newspaper columns.
     pub columns: Columns,
     pub blocks: Vec<Block>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Columns {
     pub count: usize,
     /// Space between columns in points.
     pub gap: f64,
     /// `w:sep`: a line between columns.
     pub separator: bool,
+    /// Columns of unequal widths (`w:equalWidth="0"`): each column's width
+    /// and the space after it, in points; empty for equal columns.
+    pub unequal: Vec<(f64, f64)>,
+}
+
+impl Columns {
+    /// Columns Typst lays out on the page itself (equal ones).
+    pub fn page_count(&self) -> usize {
+        if self.unequal.is_empty() {
+            self.count
+        } else {
+            1
+        }
+    }
 }
 
 impl Default for Columns {
@@ -49,6 +63,7 @@ impl Default for Columns {
             count: 1,
             gap: 36.0,
             separator: false,
+            unequal: Vec::new(),
         }
     }
 }
