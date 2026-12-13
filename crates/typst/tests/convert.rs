@@ -985,3 +985,45 @@ fn lines_between_columns_are_drawn_on_the_page_background() {
         rendered.approximations
     );
 }
+
+/// A title, a continuous section in two columns, then one column again.
+fn columns_between_continuous_breaks(paragraphs: usize) -> Vec<u8> {
+    let page = r#"<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:bottom="1134" w:left="1134" w:right="1134"/>"#;
+    let text = "<w:p><w:r><w:t>Some words to fill the columns of this section.</w:t></w:r></w:p>"
+        .repeat(paragraphs);
+    docx_with_body(&format!(
+        r#"<w:p><w:r><w:t>Title</w:t></w:r></w:p><w:p><w:pPr><w:sectPr>{page}</w:sectPr></w:pPr></w:p>{text}<w:p><w:pPr><w:sectPr><w:type w:val="continuous"/><w:cols w:num="2" w:space="567"/>{page}</w:sectPr></w:pPr></w:p><w:p><w:r><w:t>After</w:t></w:r></w:p><w:sectPr><w:type w:val="continuous"/>{page}</w:sectPr>"#
+    ))
+}
+
+#[test]
+fn columns_before_a_continuous_break_are_balanced() {
+    let docx = columns_between_continuous_breaks(9);
+    let rendered = convert(&docx, &fonts(), Options::default()).unwrap();
+    let source = &rendered.source;
+    assert!(source.contains("#let docgen-balance("), "{source}");
+    assert!(
+        source.contains("#docgen-balance(2, 28.35pt, 481.9pt, 785.2pt)["),
+        "{source}"
+    );
+    assert!(
+        rendered.approximations.is_empty(),
+        "{:?}",
+        rendered.approximations
+    );
+
+    // Balanced on its page, which the text after the columns shares.
+    assert_eq!(rendered.pages, 1);
+}
+
+#[test]
+fn columns_taller_than_their_page_are_not_balanced() {
+    let docx = columns_between_continuous_breaks(300);
+    let rendered = convert(&docx, &fonts(), Options::default()).unwrap();
+    assert!(rendered.pages > 1);
+    assert!(
+        rendered.approximations.contains("column-balance"),
+        "{:?}",
+        rendered.approximations
+    );
+}

@@ -11,6 +11,35 @@ use crate::model::{Block, Columns, Section};
 
 /// Label of the metadata written when a grid of columns runs past its page.
 pub const OVERFLOW_LABEL: &str = "docgen-columns-overflow";
+/// Marks columns that could not be balanced on their page.
+pub const UNBALANCED_LABEL: &str = "docgen-columns-unbalanced";
+
+/// Lays out `body` in `n` columns as Word does before a continuous break:
+/// the shortest height that holds all of it, found by halving between an
+/// even share of the text and the room left on the page. Columns laid out
+/// with an available height report the height of their tallest column,
+/// or the whole height when the text does not fit. Text taller than the
+/// room left flows on as plain columns.
+const BALANCE_HELPER: &str = "#let docgen-balance(n, gap, width, bottom, body) = context {
+  let cols(h) = measure(width: width, height: h, block(columns(n, gutter: gap, body))).height
+  let fits(h) = cols(h) < h
+  let full = measure(width: (width - gap * (n - 1)) / n, body).height
+  let room = bottom - here().position().y
+  if full / n > room or not fits(room) {
+    columns(n, gutter: gap, body)
+    [#metadata(none) <docgen-columns-unbalanced>]
+  } else {
+    let lo = full / n
+    let hi = room
+    if fits(lo) { hi = lo }
+    while hi - lo > 0.25pt {
+      let mid = (lo + hi) / 2
+      if fits(mid) { hi = mid } else { lo = mid }
+    }
+    block(height: cols(hi), block(height: hi, columns(n, gutter: gap, body)))
+  }
+}
+";
 
 impl Generator<'_> {
     pub(super) fn unequal_columns(&mut self, index: usize, section: &Section) {
@@ -136,5 +165,24 @@ impl Generator<'_> {
              if y1 > y0 {{ for x in xs {{ place(top + left, dx: x, dy: y0, line(end: (0pt, y1 - y0), stroke: 0.5pt + black)) }} }} }} }} }})\n",
             regions.join(", ")
         )
+    }
+}
+
+impl Generator<'_> {
+    /// Opens balanced columns; closed by `]` like a `columns` block.
+    pub(super) fn balanced_columns_start(&mut self, columns: &Columns) {
+        if !self.balance_helper {
+            self.out.push_str(BALANCE_HELPER);
+            self.balance_helper = true;
+        }
+        let width = self.page.width - self.page.margin_left - self.page.margin_right;
+        let _ = writeln!(
+            self.out,
+            "#docgen-balance({}, {}, {}, {})[",
+            columns.count,
+            pt(columns.gap),
+            pt(width),
+            pt(self.body_bottom)
+        );
     }
 }

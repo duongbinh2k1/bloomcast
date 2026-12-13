@@ -24,7 +24,7 @@ use decoration::Frame;
 use page::{anchor_code, image_call};
 use table::breakable_words;
 
-pub use columns::OVERFLOW_LABEL;
+pub use columns::{OVERFLOW_LABEL, UNBALANCED_LABEL};
 
 pub struct Generated {
     pub source: String,
@@ -60,18 +60,16 @@ pub fn generate(document: &Document, fonts: &FontSet) -> Generated {
         body_top: 0.0,
         body_bottom: 0.0,
         separators: Vec::new(),
+        balance_helper: false,
     };
     generator.preamble(&document.separator);
     let preamble_end = generator.out.len();
     for (index, section) in document.sections.iter().enumerate() {
         let columns = &section.columns;
-        if columns.count > 1 {
-            // Word balances the columns before a continuous break.
-            let next = document.sections.get(index + 1);
-            if next.is_some_and(|n| n.start == SectionStart::Continuous) {
-                generator.approximations.insert("column-balance");
-            }
-        }
+        // Word balances the columns before a continuous break.
+        let next = document.sections.get(index + 1);
+        let balance =
+            columns.count > 1 && next.is_some_and(|n| n.start == SectionStart::Continuous);
         let page = &section.page;
         let count = columns.count.max(1) as f64;
         generator.column_width =
@@ -87,7 +85,16 @@ pub fn generate(document: &Document, fonts: &FontSet) -> Generated {
             }
             continue;
         }
-        if wrap {
+        // Only a columns block of its own can be balanced, and not when the
+        // author placed column breaks.
+        let balanced = balance && wrap && !section.blocks.contains(&Block::ColumnBreak);
+        if balance && !balanced {
+            generator.approximations.insert("column-balance");
+        }
+        if balanced {
+            generator.balanced_columns_start(columns);
+            generator.in_columns = true;
+        } else if wrap {
             let _ = writeln!(
                 generator.out,
                 "#columns({}, gutter: {})[",
@@ -144,6 +151,8 @@ struct Generator<'a> {
     body_bottom: f64,
     /// Lines between columns, drawn on the page background.
     separators: Vec<columns::Separator>,
+    /// `docgen-balance` has been defined.
+    balance_helper: bool,
 }
 
 /// A length in points, short and exact enough for layout.

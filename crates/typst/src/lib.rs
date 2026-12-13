@@ -136,7 +136,11 @@ pub fn convert(docx: &[u8], fonts: &Arc<FontSet>, options: Options) -> Result<Re
         )
     })?;
     timings.layout = started.elapsed();
-    if columns_overflow(&paged) {
+    let mut approximations = generated.approximations;
+    if has_label(&paged, typst_gen::UNBALANCED_LABEL) {
+        approximations.insert("column-balance");
+    }
+    if has_label(&paged, typst_gen::OVERFLOW_LABEL) {
         if options.mode == Mode::Strict {
             return Err(Error::Unsupported(vec!["unequal-columns"]));
         }
@@ -172,18 +176,19 @@ pub fn convert(docx: &[u8], fonts: &Arc<FontSet>, options: Options) -> Result<Re
         pages: paged.pages().len(),
         timings,
         unsupported,
-        approximations: generated.approximations,
+        approximations,
         substitutions: generated.substitutions,
         source: generated.source,
     })
 }
 
-/// Whether columns of unequal widths ran past their page, which only
-/// layout can tell (see `typst_gen::columns`).
-fn columns_overflow(paged: &PagedDocument) -> bool {
+/// Whether layout left a marker with this label: what only layout can
+/// tell, such as unequal columns running past their page or columns that
+/// could not be balanced (see `typst_gen::columns`).
+fn has_label(paged: &PagedDocument, name: &str) -> bool {
     use typst::foundations::{Label, Selector};
     use typst::introspection::Introspector;
-    let Some(label) = Label::new(typst::utils::PicoStr::intern(typst_gen::OVERFLOW_LABEL)) else {
+    let Some(label) = Label::new(typst::utils::PicoStr::intern(name)) else {
         return false;
     };
     !paged
