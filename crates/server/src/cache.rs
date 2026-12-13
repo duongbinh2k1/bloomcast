@@ -91,6 +91,7 @@ mod tests {
             parts: Vec::new(),
             diagnostics: Vec::new(),
             partials: Vec::new(),
+            sheets: Vec::new(),
         })
     }
 

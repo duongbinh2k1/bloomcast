@@ -15,6 +15,7 @@ pub mod partial;
 pub mod render;
 mod richtext;
 mod schema;
+mod sheet;
 pub mod syntax;
 mod track_changes;
 

@@ -17,6 +17,8 @@ use crate::{ApiError, AppState};
 
 pub(crate) const DOCX_TYPE: &str =
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+pub(crate) const XLSX_TYPE: &str =
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
 pub(crate) async fn healthz(State(state): State<Arc<AppState>>) -> Json<Value> {
     Json(json!({"status": "ok", "pdf": state.converters.names()}))
@@ -171,6 +173,7 @@ pub(crate) async fn produce(
     output: Output,
     engine_choice: &str,
 ) -> Result<Produced, ApiError> {
+    let spreadsheet = compiled.is_spreadsheet();
     let (engine, compiled) = (engine.clone(), Arc::clone(compiled));
     let rendered = tokio::task::spawn_blocking(move || -> Result<Rendered, CoreError> {
         let mut rendered = engine.render(&compiled, &data)?;
@@ -182,20 +185,22 @@ pub(crate) async fn produce(
     .await
     .map_err(ApiError::internal)??;
     let warnings = rendered.diagnostics;
+    let (input, content_type) = if spreadsheet {
+        (InputFormat::Xlsx, XLSX_TYPE)
+    } else {
+        (InputFormat::Docx, DOCX_TYPE)
+    };
     let Some(pdf) = output.pdf() else {
         return Ok(Produced {
             body: rendered.docx,
-            content_type: DOCX_TYPE,
-            extension: "docx",
+            content_type,
+            extension: input.extension(),
             engine: "docgen",
             fallback: None,
             warnings,
         });
     };
-    let request = ConvertRequest {
-        input: InputFormat::Docx,
-        output: pdf,
-    };
+    let request = ConvertRequest { input, output: pdf };
     let converted = state
         .converters
         .convert(engine_choice, rendered.docx, request)

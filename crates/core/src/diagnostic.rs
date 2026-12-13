@@ -29,7 +29,11 @@ impl fmt::Display for Location {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}", self.part)?;
         if self.paragraph == 0 {
-            // Data problems found while rendering have no template position.
+            // Data problems found while rendering have no template position;
+            // spreadsheet tags name their cell in the snippet.
+            if !self.snippet.is_empty() {
+                write!(f, ", {}", self.snippet)?;
+            }
             return Ok(());
         }
         write!(f, ", paragraph {}", self.paragraph)?;

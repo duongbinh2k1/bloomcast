@@ -1,0 +1,3 @@
+description = "Spreadsheet template: a row loop with typed numbers and a formula per row, totals whose SUM range grows with the loop, a percent cell from data, merged cells and a conditional format that follow the rows, an inline condition, a two-column loop of signers, a print area and a defined name on a quoted sheet name; the calculation chain is dropped"
+features = ["xlsx", "row-loop", "formulas", "merged-cells", "defined-names", "conditional-format"]
+strict = true

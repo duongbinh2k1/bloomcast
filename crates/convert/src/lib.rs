@@ -14,12 +14,14 @@ pub use gotenberg::Gotenberg;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InputFormat {
     Docx,
+    Xlsx,
 }
 
 impl InputFormat {
     pub fn extension(self) -> &'static str {
         match self {
             Self::Docx => "docx",
+            Self::Xlsx => "xlsx",
         }
     }
 }

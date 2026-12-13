@@ -87,6 +87,7 @@ version = "0.0.0"
 dependencies = [
  "docgen-core",
  "libfuzzer-sys",
+ "quick-xml",
  "serde_json",
 ]
 

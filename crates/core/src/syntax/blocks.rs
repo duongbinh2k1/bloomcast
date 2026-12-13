@@ -14,7 +14,7 @@ struct Open<'a> {
     seen_else: bool,
 }
 
-pub(super) fn check(tags: &[ParsedTag], open: &str, close: &str) -> Vec<Diagnostic> {
+pub(crate) fn check(tags: &[ParsedTag], open: &str, close: &str) -> Vec<Diagnostic> {
     let mut stack: Vec<Open> = Vec::new();
     let mut overflow = 0usize;
     let mut out = Vec::new();

@@ -6,7 +6,10 @@ mod eval;
 mod filters;
 mod fixup;
 mod merge;
+mod sheet;
 mod text;
+
+pub(crate) use sheet::render_sheet;
 
 pub(crate) use text::write_text;
 
@@ -69,6 +72,7 @@ pub(crate) fn render_part_with(
         out: Vec::new(),
         diagnostics: Vec::new(),
         reported: HashSet::new(),
+        plain: false,
     };
     renderer.nodes(nodes);
     let Renderer {
@@ -112,6 +116,8 @@ struct Renderer<'a, 'd> {
     diagnostics: Vec<Diagnostic>,
     /// Messages already reported, so a loop does not repeat a warning per item.
     reported: HashSet<String>,
+    /// Values are written as plain text (spreadsheet cells), not Word runs.
+    plain: bool,
 }
 
 impl<'d> Renderer<'_, 'd> {
@@ -220,6 +226,20 @@ impl<'d> Renderer<'_, 'd> {
     }
 
     fn output_value(&mut self, expr: &Expr, filters: &[Filter]) {
+        let Some(value) = self.filtered(expr, filters) else {
+            return;
+        };
+        let text = self.printable(expr, value);
+        if self.plain {
+            text::write_plain(&mut self.out, &text);
+        } else {
+            text::write_text(&mut self.out, &text);
+        }
+    }
+
+    /// The value after its formatters; `None` when a formatter is unknown
+    /// (reported).
+    fn filtered(&mut self, expr: &Expr, filters: &[Filter]) -> Option<Option<Value>> {
         let mut value = self.scope.eval(expr).map(|v| v.into_owned());
         let defaulted = filters.iter().any(|f| f.name == "default");
         if value.is_none() && !defaulted {
@@ -240,11 +260,17 @@ impl<'d> Renderer<'_, 'd> {
                     break;
                 }
                 Err(FilterError::Unknown(name)) => {
-                    return self.unsupported(&format!("unknown formatter \"{name}\""));
+                    self.unsupported(&format!("unknown formatter \"{name}\""));
+                    return None;
                 }
             }
         }
-        let text = match value {
+        Some(value)
+    }
+
+    /// A value as text; lists and objects are a data problem and print nothing.
+    fn printable(&mut self, expr: &Expr, value: Option<Value>) -> String {
+        match value {
             Some(Value::Array(_) | Value::Object(_)) => {
                 self.data_problem(
                     "W102",
@@ -254,8 +280,7 @@ impl<'d> Renderer<'_, 'd> {
             }
             Some(value) => format::plain(&value),
             None => String::new(),
-        };
-        text::write_text(&mut self.out, &text);
+        }
     }
 
     /// A picture in place of the tag (closing and reopening the `<w:t>` around

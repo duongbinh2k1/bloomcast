@@ -303,6 +303,12 @@ impl Converter for TypstConverter {
         let fonts = Arc::clone(&self.fonts);
         let running = Arc::clone(&self.running);
         Box::pin(async move {
+            if request.input != docgen_convert::InputFormat::Docx {
+                return Err(ConvertError::Unsupported {
+                    backend: NAME,
+                    message: format!("{} files are not supported", request.input.extension()),
+                });
+            }
             let _permit = running
                 .acquire_owned()
                 .await

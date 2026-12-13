@@ -226,11 +226,21 @@ pub(crate) async fn file(
         state.store()?.read(&wanted, query.version)
     })
     .await?;
+    // Zip entry names are stored as written: a workbook part marks a spreadsheet.
+    let spreadsheet = bytes.windows(15).any(|w| w == b"xl/workbook.xml");
+    let (content_type, extension) = if spreadsheet {
+        (crate::handlers::XLSX_TYPE, "xlsx")
+    } else {
+        (DOCX_TYPE, "docx")
+    };
     let mut response = bytes.into_response();
     let headers = response.headers_mut();
-    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(DOCX_TYPE));
+    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
     // The id is checked to be [A-Za-z0-9._-], so it is a safe file name.
-    let disposition = format!("attachment; filename=\"{id}-v{}.docx\"", info.version);
+    let disposition = format!(
+        "attachment; filename=\"{id}-v{}.{extension}\"",
+        info.version
+    );
     if let Ok(value) = HeaderValue::from_str(&disposition) {
         headers.insert(header::CONTENT_DISPOSITION, value);
     }

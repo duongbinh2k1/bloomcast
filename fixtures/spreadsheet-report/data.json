@@ -1,0 +1,18 @@
+{
+  "period": "Quý 4/2026",
+  "company": "Công ty TNHH Thiết bị Ánh Dương",
+  "vat_rate": 0.08,
+  "created": "2026-12-31",
+  "notes": "Giá đã gồm phí lắp đặt & vận chuyển nội thành.",
+  "items": [
+    {"name": "Máy lọc không khí AD-200", "qty": 12, "price": 4590000},
+    {"name": "Quạt điều hòa QH-15 <bản 2026>", "qty": 30, "price": 2150000},
+    {"name": "Bộ lọc HEPA thay thế", "qty": 45, "price": 385000},
+    {"name": "Máy hút ẩm HA-30", "qty": 8, "price": 6720000}
+  ],
+  "signers": [
+    {"role": "Người lập", "name": "Trần Minh Khoa"},
+    {"role": "Kế toán trưởng", "name": "Lê Thu Hà"},
+    {"role": "Giám đốc", "name": "Phạm Quốc Bảo"}
+  ]
+}

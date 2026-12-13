@@ -42,7 +42,8 @@
 - [x] Sub-templates (`{{> name}}`, fixture `sub-templates`).
 
 ## v1.0
-- [ ] XLSX, PPTX.
+- [x] XLSX: tags in cells with typed values, row loops/conditions, formulas, merges, defined names and tables that follow rows (fixture `spreadsheet-report`).
+- [ ] PPTX.
 - [x] Rich text/HTML in DOCX (`{{~…}}`, fixture `rich-text`).
 - [x] QR codes and Code 128 barcodes (`{{%qr x}}`, `{{%barcode x}}`, fixture `qr-barcode`).
 - [x] Limited arithmetic: `+ - * / %` on exact decimals, `sum`/`count`/`min`/`max`/`avg` (fixture `arithmetic`). (Vertical cell merges in row loops, `merge=`, done early: fixture `table-vertical-merge`.)

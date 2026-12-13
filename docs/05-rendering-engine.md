@@ -59,7 +59,7 @@ A DOCX is a zip file containing XML parts:
 | Non-PNG image declared as PNG | Detect the format from magic bytes |
 
 ## XLSX / PPTX (v1)
-- XLSX: shared strings vs inline strings, row loops (update `r`, merged cell `ref`s, formulas, print areas, tables), keep numeric types (never write numbers as strings).
+- XLSX (done, `crates/core/src/sheet/`, syntax in `04-template-syntax.md` §11): cell text is read from shared or inline strings; a cell with tags is written as an inline string (or a typed number/boolean when a tag is alone), and its emptied shared strings are blanked. Compile splits the sheet XML at `<sheetData>` and turns rows into `RowItem`s (rows, gaps, row blocks); shared formulas are expanded first. Render numbers rows as it goes and records, per template row, where each copy went (`RowMap`, copies identified by block and copy index); formulas are written as marks and finished once every row has its number, so a reference resolves to the same copy, to all copies (ranges) or to the first one. The XML after `</sheetData>` (merges, conditional formats, validations, links, page breaks) and the workbook's defined names and tables are moved through the same map; `calcChain.xml` is removed and `fullCalcOnLoad` set, since cached results are dropped.
 - PPTX: tags in text frames, slide loops (`{{#each}}` in slide notes/title), images.
 
 ## Internal API (Rust, sketch)

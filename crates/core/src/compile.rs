@@ -88,6 +88,7 @@ impl Options {
 /// A rendered document.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Rendered {
+    /// The output package, in the template's format (DOCX or XLSX).
     pub docx: Vec<u8>,
     /// Data warnings (W101, W102).
     pub diagnostics: Vec<Diagnostic>,
@@ -115,6 +116,9 @@ pub struct CompiledTemplate {
     /// one of them changes.
     #[serde(default)]
     pub partials: Vec<String>,
+    /// Worksheets with tags, for a spreadsheet template (`parts` is then empty).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sheets: Vec<crate::sheet::Sheet>,
 }
 
 impl CompiledTemplate {
@@ -125,7 +129,18 @@ impl CompiledTemplate {
     }
 
     fn shape(&self) -> crate::schema::Shape {
-        crate::schema::infer(self.parts.iter().map(|p| p.nodes.as_slice()))
+        let sheets: Vec<Vec<Node>> = self.sheets.iter().map(crate::sheet::Sheet::nodes).collect();
+        crate::schema::infer(
+            self.parts
+                .iter()
+                .map(|p| p.nodes.as_slice())
+                .chain(sheets.iter().map(Vec::as_slice)),
+        )
+    }
+
+    /// Whether the template is a spreadsheet (XLSX).
+    pub fn is_spreadsheet(&self) -> bool {
+        !self.sheets.is_empty()
     }
 }
 
@@ -159,6 +174,9 @@ impl Engine {
             .copied()
             .chain(self.options.formatters.names())
             .collect();
+        if let Some(workbook) = spreadsheet(&package)? {
+            return self.compile_workbook(template, &package, &workbook, &formatters);
+        }
         let mut partials = Vec::new();
         if let Some((document, used)) = crate::partial::expand(
             &package,
@@ -214,6 +232,72 @@ impl Engine {
             parts,
             diagnostics: warnings,
             partials,
+            sheets: Vec::new(),
+        })
+    }
+
+    fn compile_workbook(
+        &self,
+        template: &[u8],
+        package: &Package,
+        workbook: &str,
+        formatters: &[&str],
+    ) -> Result<CompiledTemplate, CoreError> {
+        let (sheets, diagnostics) =
+            crate::sheet::compile(package, workbook, &self.options.delimiters, formatters)?;
+        let (errors, warnings): (Vec<Diagnostic>, Vec<Diagnostic>) =
+            diagnostics.into_iter().partition(Diagnostic::is_error);
+        if !errors.is_empty() {
+            return Err(CoreError::Template(
+                errors.into_iter().chain(warnings).collect(),
+            ));
+        }
+        Ok(CompiledTemplate {
+            engine_version: ENGINE_VERSION.to_string(),
+            template: template.to_vec(),
+            parts: Vec::new(),
+            diagnostics: warnings,
+            partials: Vec::new(),
+            sheets,
+        })
+    }
+
+    fn render_workbook(
+        &self,
+        compiled: &CompiledTemplate,
+        data: &serde_json::Value,
+    ) -> Result<Rendered, CoreError> {
+        let mut package = Package::read(&compiled.template, &self.options.limits)?;
+        let workbook = package.main_document()?;
+        let mut errors = Vec::new();
+        let mut warnings = Vec::new();
+        let mut rendered = Vec::new();
+        for sheet in &compiled.sheets {
+            match crate::render::render_sheet(sheet, data, &self.options) {
+                Ok((xml, map, sheet_warnings)) => {
+                    package.set_part(&sheet.part, xml)?;
+                    rendered.push((sheet.name.clone(), sheet.part.clone(), map));
+                    warnings.extend(sheet_warnings);
+                }
+                Err(sheet_errors) => errors.extend(sheet_errors),
+            }
+        }
+        if !errors.is_empty() {
+            return Err(CoreError::Template(
+                errors.into_iter().chain(warnings).collect(),
+            ));
+        }
+        let mut strings: Vec<usize> = compiled
+            .sheets
+            .iter()
+            .flat_map(|s| s.strings.iter().copied())
+            .collect();
+        strings.sort_unstable();
+        strings.dedup();
+        crate::sheet::finish(&mut package, &workbook, &rendered, &strings)?;
+        Ok(Rendered {
+            docx: package.write()?,
+            diagnostics: warnings,
         })
     }
 
@@ -237,6 +321,9 @@ impl Engine {
         compiled: &CompiledTemplate,
         data: &serde_json::Value,
     ) -> Result<Rendered, CoreError> {
+        if compiled.is_spreadsheet() {
+            return self.render_workbook(compiled, data);
+        }
         let mut package = Package::read(&compiled.template, &self.options.limits)?;
         let part_names: Vec<String> = compiled.parts.iter().map(|p| p.name.clone()).collect();
         let mut media = Media::new(self.options.image_resolver.clone(), &package, &part_names)?;
@@ -266,4 +353,10 @@ impl Engine {
             diagnostics: warnings,
         })
     }
+}
+
+/// The workbook part when the package is a spreadsheet.
+fn spreadsheet(package: &Package) -> Result<Option<String>, CoreError> {
+    let main = package.main_document()?;
+    Ok(main.starts_with("xl/").then_some(main))
 }

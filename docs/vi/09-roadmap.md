@@ -42,7 +42,8 @@
 - [x] Template con (`{{> ten}}`, fixture `sub-templates`).
 
 ## v1.0
-- [ ] XLSX, PPTX.
+- [x] XLSX: tag trong ô giữ kiểu giá trị, lặp/điều kiện theo hàng, công thức, ô gộp, defined name và table đi theo hàng (fixture `spreadsheet-report`).
+- [ ] PPTX.
 - [x] Rich text/HTML trong DOCX (`{{~…}}`, fixture `rich-text`).
 - [x] Mã QR và mã vạch Code 128 (`{{%qr x}}`, `{{%barcode x}}`, fixture `qr-barcode`).
 - [x] Phép tính hạn chế: `+ - * / %` trên số thập phân chính xác, `sum`/`count`/`min`/`max`/`avg` (fixture `arithmetic`). (Gộp ô dọc trong vòng lặp hàng, `merge=`, đã làm sớm: fixture `table-vertical-merge`.)

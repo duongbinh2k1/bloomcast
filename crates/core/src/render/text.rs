@@ -24,3 +24,18 @@ pub(crate) fn write_text(out: &mut Vec<u8>, text: &str) {
     }
     out.extend_from_slice(buffer.as_bytes());
 }
+
+/// Text for a spreadsheet cell or other plain-text place: NFC and XML
+/// escaping; line breaks and tabs stay characters.
+pub(crate) fn write_plain(out: &mut Vec<u8>, text: &str) {
+    let mut buffer = String::with_capacity(text.len());
+    for c in text.nfc().filter(|&c| allowed(c)) {
+        match c {
+            '&' => buffer.push_str("&amp;"),
+            '<' => buffer.push_str("&lt;"),
+            '>' => buffer.push_str("&gt;"),
+            c => buffer.push(c),
+        }
+    }
+    out.extend_from_slice(buffer.as_bytes());
+}

@@ -117,6 +117,12 @@
                   "format": "binary"
                 }
               },
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
               "application/pdf": {
                 "schema": {
                   "type": "string",

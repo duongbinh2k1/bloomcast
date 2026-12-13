@@ -59,7 +59,7 @@ DOCX là file zip chứa các part XML:
 | Ảnh không phải PNG nhưng khai báo PNG | Nhận diện định dạng theo magic bytes |
 
 ## XLSX / PPTX (v1)
-- XLSX: shared strings vs inline strings, lặp theo hàng (cập nhật `r`, `ref` của merge cell, công thức, vùng in, table), giữ kiểu số (không ghi số thành chuỗi).
+- XLSX (đã xong, `crates/core/src/sheet/`, cú pháp ở `04-template-syntax.md` §11): text của ô được đọc từ shared hoặc inline string; ô có tag được ghi thành inline string (hoặc số/boolean có kiểu khi tag đứng một mình), và shared string không còn dùng được làm rỗng. Compile tách XML của sheet tại `<sheetData>` và biến các hàng thành `RowItem` (hàng, khoảng trống, khối theo hàng); shared formula được tách trước. Render đánh số hàng khi đi qua và ghi lại, cho mỗi hàng của template, từng bản sao đã đi đâu (`RowMap`, bản sao được nhận diện bằng khối và chỉ số bản sao); công thức được ghi thành dấu và hoàn tất khi mọi hàng đã có số, để một tham chiếu trỏ về cùng bản sao, về mọi bản sao (vùng) hoặc về bản sao đầu. XML sau `</sheetData>` (ô gộp, định dạng có điều kiện, validation, link, ngắt trang) cùng defined name và table của workbook được dời qua cùng bản đồ đó; `calcChain.xml` bị bỏ và đặt `fullCalcOnLoad`, vì giá trị cache bị bỏ.
 - PPTX: tag trong text frame, lặp slide (`{{#each}}` ở ghi chú/tiêu đề slide), ảnh.
 
 ## API nội bộ (Rust, phác thảo)

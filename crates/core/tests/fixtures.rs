@@ -1,5 +1,6 @@
 //! Golden fixtures (`fixtures/<case>/`, `docs/08-testing-fidelity.md`): render
-//! `template.docx` with `data.json` and compare every part with `expected.docx`.
+//! `template.docx` (or `.xlsx`, `.pptx`) with `data.json` and compare every
+//! part with `expected.docx` (same extension).
 //! `UPDATE_GOLDEN=1 cargo test -p docgen-core --test fixtures` rewrites the
 //! goldens; review the diff by hand before committing.
 
@@ -13,10 +14,17 @@ fn fixture_dirs() -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = std::fs::read_dir(&root)
         .unwrap_or_else(|e| panic!("{}: {e}", root.display()))
         .map(|entry| entry.unwrap().path())
-        .filter(|path| path.join("template.docx").is_file())
+        .filter(|path| extension(path).is_some())
         .collect();
     dirs.sort();
     dirs
+}
+
+/// The template's format: `docx`, `xlsx` or `pptx`.
+fn extension(dir: &Path) -> Option<&'static str> {
+    ["docx", "xlsx", "pptx"]
+        .into_iter()
+        .find(|e| dir.join(format!("template.{e}")).is_file())
 }
 
 /// Value of a `key = true|false` line of `meta.toml`, or `default`.
@@ -41,7 +49,8 @@ fn render(dir: &Path) -> Vec<u8> {
         std::fs::read(partials.join(name).join("template.docx")).ok()
     });
     let engine = Engine::new(options);
-    let template = std::fs::read(dir.join("template.docx")).unwrap();
+    let template =
+        std::fs::read(dir.join(format!("template.{}", extension(dir).unwrap()))).unwrap();
     let data: serde_json::Value =
         serde_json::from_slice(&std::fs::read(dir.join("data.json")).unwrap()).unwrap();
     let compiled = engine
@@ -170,8 +179,8 @@ fn every_fixture_is_described() {
             dir.display()
         );
         assert!(
-            dir.join("src/document.xml").is_file(),
-            "{}: no src/document.xml",
+            dir.join("src/document.xml").is_file() || dir.join("src/package").is_dir(),
+            "{}: no src/document.xml or src/package/",
             dir.display()
         );
     }
@@ -211,7 +220,7 @@ fn fixtures_match_their_golden_output() {
                 "{case}: {name} keeps a tag"
             );
         }
-        let golden_path = dir.join("expected.docx");
+        let golden_path = dir.join(format!("expected.{}", extension(&dir).unwrap()));
         let changes = match std::fs::read(&golden_path) {
             Ok(bytes) => differences(&Package::read(&bytes, &limits).unwrap(), &package),
             Err(_) => vec!["no expected.docx yet".to_string()],

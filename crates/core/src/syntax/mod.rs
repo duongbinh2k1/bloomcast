@@ -2,7 +2,7 @@
 //! into an AST and checking the block structure of a part.
 
 mod ast;
-mod blocks;
+pub(crate) mod blocks;
 mod lexer;
 mod parser;
 
@@ -120,7 +120,7 @@ pub fn parse_part(
     }
 }
 
-fn unknown_formatters(
+pub(crate) fn unknown_formatters(
     tag: &Tag,
     text: &str,
     location: &Location,

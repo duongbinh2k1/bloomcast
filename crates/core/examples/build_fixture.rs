@@ -1,7 +1,9 @@
 //! Dev tool: `cargo run -p docgen-core --example build_fixture -- fixtures/<case> ...`
 //! Packs `src/document.xml` (and optional `src/header1.xml`, `src/footer1.xml`,
 //! `src/comments.xml`, `src/numbering.xml`) of a fixture into a minimal `template.docx`. The document
-//! refers to them with relationship IDs `rIdHeader1`, `rIdFooter1`.
+//! refers to them with relationship IDs `rIdHeader1`, `rIdFooter1`. A fixture with
+//! `src/package/` (a whole package written by hand, e.g. a spreadsheet) is zipped as
+//! is into `template.xlsx`, `template.pptx` or `template.docx`.
 
 use std::io::{Cursor, Write};
 use std::path::Path;
@@ -41,7 +43,62 @@ fn main() -> ExitCode {
     }
 }
 
+/// Every file under `root`, as (path relative to `root` with `/`, bytes), sorted.
+fn tree(root: &Path) -> Result<Vec<(String, Vec<u8>)>, String> {
+    let mut files = Vec::new();
+    let mut pending = vec![root.to_path_buf()];
+    while let Some(folder) = pending.pop() {
+        for entry in std::fs::read_dir(&folder).map_err(|e| e.to_string())? {
+            let path = entry.map_err(|e| e.to_string())?.path();
+            if path.is_dir() {
+                pending.push(path);
+            } else {
+                let name = path
+                    .strip_prefix(root)
+                    .map_err(|e| e.to_string())?
+                    .components()
+                    .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                    .collect::<Vec<_>>()
+                    .join("/");
+                files.push((name, std::fs::read(&path).map_err(|e| e.to_string())?));
+            }
+        }
+    }
+    files.sort();
+    if let Some(at) = files.iter().position(|(n, _)| n == "[Content_Types].xml") {
+        let types = files.remove(at);
+        files.insert(0, types);
+    }
+    Ok(files)
+}
+
+fn write_zip(path: &Path, entries: Vec<(String, Vec<u8>)>) -> Result<(), String> {
+    let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
+    let options = SimpleFileOptions::default().last_modified_time(DateTime::DEFAULT);
+    for (name, data) in entries {
+        writer
+            .start_file(name, options)
+            .map_err(|e| e.to_string())?;
+        writer.write_all(&data).map_err(|e| e.to_string())?;
+    }
+    let bytes = writer.finish().map_err(|e| e.to_string())?.into_inner();
+    std::fs::write(path, bytes).map_err(|e| e.to_string())
+}
+
 fn build(dir: &Path) -> Result<(), String> {
+    // A whole package written by hand (spreadsheets, presentations).
+    let package = dir.join("src/package");
+    if package.is_dir() {
+        let entries = tree(&package)?;
+        let extension = if entries.iter().any(|(n, _)| n == "xl/workbook.xml") {
+            "xlsx"
+        } else if entries.iter().any(|(n, _)| n == "ppt/presentation.xml") {
+            "pptx"
+        } else {
+            "docx"
+        };
+        return write_zip(&dir.join(format!("template.{extension}")), entries);
+    }
     let read = |name: &str| std::fs::read(dir.join("src").join(name)).ok();
     let document = read("document.xml").ok_or("missing src/document.xml")?;
     let mut overrides = format!(
@@ -112,15 +169,5 @@ fn build(dir: &Path) -> Result<(), String> {
         ),
     ];
     entries.extend(parts);
-
-    let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
-    let options = SimpleFileOptions::default().last_modified_time(DateTime::DEFAULT);
-    for (name, data) in entries {
-        writer
-            .start_file(name, options)
-            .map_err(|e| e.to_string())?;
-        writer.write_all(&data).map_err(|e| e.to_string())?;
-    }
-    let bytes = writer.finish().map_err(|e| e.to_string())?.into_inner();
-    std::fs::write(dir.join("template.docx"), bytes).map_err(|e| e.to_string())
+    write_zip(&dir.join("template.docx"), entries)
 }
