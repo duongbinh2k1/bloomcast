@@ -20,6 +20,8 @@ bloomcast-core = { path = "crates/core" }
 bloomcast-convert = { path = "crates/convert" }
 bloomcast-typst = { path = "crates/typst" }
 clap = { version = "4", features = ["derive"] }
+# Benchmarks only (cargo bench); no plotting or HTML reports.
+criterion = { version = "0.8.2", default-features = false }
 proptest = { version = "1", default-features = false, features = ["std"] }
 quick-xml = "0.42"
 serde = { version = "1", features = ["derive"] }

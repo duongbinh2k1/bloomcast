@@ -39,7 +39,13 @@ Where Bloomcast stands and what comes next. Decisions already taken are in [`adr
 - [ ] Vietnamese sample templates (contract, invoice, official letter) built from scratch.
 - [ ] Host image resolvers and formatters from JavaScript and Python.
 - [ ] Linter: fonts missing from the font set, legacy TCVN3 fonts, many empty paragraphs before a page break.
-- [ ] Typst subset: text wrap in table cells and headers, unequal columns that flow, frames placed from the page.
+- [ ] **Drop LibreOffice** ([ADR 0007](adr/0007-drop-libreoffice.md), proposed). LibreOffice is 10–70× slower than Typst and the largest image to run ([measurements](en/testing.md#benchmarks)). In order:
+  1. Compose starts the server alone; Gotenberg only under a `libreoffice` profile. The server counts fallbacks per W201 feature.
+  2. Typst subset, by fallback count: text wrap in table cells and headers, frames placed from the page, unequal columns that flow, floating VML shapes.
+  3. Typst PDF for XLSX (print area, page setup, title rows, styles, sizes, page breaks) and PPTX (absolute slide layout).
+  4. Word reference PDFs for every fixture, fidelity scored in CI, gate G2 passed.
+  5. Gotenberg out of the default stack and docs once fallbacks on real templates stay under 1%; the backend stays available as a plugin.
+- [ ] Render speed: the post-render repairs still read each part three times (IDs, tree, comments); one shared pass would roughly halve render time on large tables.
 - [ ] Microsoft Graph converter plugin; Java client (REST first, WASM later).
 
 ## Release gates
@@ -66,7 +72,7 @@ The first public release waits on these checks on real templates (kept outside t
 
 | Risk | Mitigation |
 |---|---|
-| OOXML is larger than any subset | Published subset, linter warnings, fixtures from real templates, LibreOffice fallback |
+| OOXML is larger than any subset | Published subset, linter warnings, fixtures from real templates; LibreOffice fallback until ADR 0007's steps hold |
 | Typst layout differs from Word | Fidelity scores against Word PDFs, automatic fallback |
 | Typst API changes between versions | Only `bloomcast-typst` calls Typst; versions pinned together |
 | Malicious templates (zip bombs, XXE) | Limits in [Design](en/DESIGN.md) §Safety limits; six fuzz targets |

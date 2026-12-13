@@ -25,8 +25,15 @@ pub(super) fn fix(part: &str, xml: &[u8]) -> Result<Vec<u8>, String> {
     }
     let xml = unique_ids(xml)?;
     let tree = tree::scan(part, &xml).map_err(|e| e.to_string())?;
-    let xml = apply(&xml, remove_empty_tables(&tree));
-    let tree = tree::scan(part, &xml).map_err(|e| e.to_string())?;
+    let empty_tables = remove_empty_tables(&tree);
+    // Byte offsets only move when a table went: otherwise the tree still fits.
+    let (xml, tree) = if empty_tables.is_empty() {
+        (xml, tree)
+    } else {
+        let xml = apply(&xml, empty_tables);
+        let tree = tree::scan(part, &xml).map_err(|e| e.to_string())?;
+        (xml, tree)
+    };
     Ok(apply(
         &xml,
         fill_empty_containers(&xml, &tree, &["tc", "txbxContent"]),
@@ -161,6 +168,13 @@ struct Attr {
     value: String,
 }
 
+/// Cheap test before reading attributes: every kind in [`kind_of`] is an
+/// attribute ending in `Id` or an element named `docPr` or `bookmark…`.
+fn may_hold_id(tag: &BytesStart) -> bool {
+    let name = tag.local_name().into_inner();
+    name == "docPr" || name.starts_with("bookmark") || tag.attributes_raw().contains("Id=")
+}
+
 fn attributes(tag: &BytesStart) -> Vec<Attr> {
     let element = tag.local_name().into_inner().to_string();
     tag.attributes()
@@ -186,6 +200,9 @@ fn each_tag(xml: &[u8], mut visit: impl FnMut(Range<usize>, Vec<Attr>)) -> Resul
         match reader.read_event().map_err(|e| e.to_string())? {
             Event::Start(tag) | Event::Empty(tag) => {
                 let after = usize::try_from(reader.buffer_position()).unwrap_or(usize::MAX);
+                if !may_hold_id(&tag) {
+                    continue;
+                }
                 let attrs = attributes(&tag);
                 if !attrs.is_empty() {
                     visit(before..after, attrs);
@@ -279,14 +296,19 @@ impl Ids {
 }
 
 fn unique_ids(xml: &[u8]) -> Result<Vec<u8>, String> {
+    let mut tags = Vec::new();
+    each_tag(xml, |range, attrs| tags.push((range, attrs)))?;
     let mut ids = Ids::default();
-    each_tag(xml, |_, attrs| {
+    for (_, attrs) in &tags {
         for attr in attrs {
-            ids.taken.entry(attr.kind).or_default().insert(attr.value);
+            ids.taken
+                .entry(attr.kind)
+                .or_default()
+                .insert(attr.value.clone());
         }
-    })?;
+    }
     let mut edits = Vec::new();
-    each_tag(xml, |range, attrs| {
+    for (range, attrs) in tags {
         let mut tag = xml[range.clone()].to_vec();
         let mut changed = false;
         for attr in &attrs {
@@ -298,7 +320,7 @@ fn unique_ids(xml: &[u8]) -> Result<Vec<u8>, String> {
         if changed {
             edits.push((range, tag));
         }
-    })?;
+    }
     Ok(apply(xml, edits))
 }
 

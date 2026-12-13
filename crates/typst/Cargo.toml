@@ -26,9 +26,14 @@ ttf-parser = "0.25"
 metafile = "=1.0.1"
 
 [dev-dependencies]
+criterion.workspace = true
 # Fonts for tests only (Libertinus, New Computer Modern, DejaVu Sans Mono).
 typst-assets = { version = "=0.15.1", features = ["fonts"] }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+
+[[bench]]
+name = "pdf"
+harness = false
 
 [lints]
 workspace = true

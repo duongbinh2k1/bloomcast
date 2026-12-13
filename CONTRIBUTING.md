@@ -22,6 +22,7 @@ Other useful commands:
 
 | Command | What it does |
 |---|---|
+| `cargo bench -p bloomcast-core --bench render` | Compile/render benchmarks; save a baseline before a renderer change and compare after (`docs/en/testing.md` §Benchmarks) |
 | `cargo test -p bloomcast-core --test fixtures` | Golden fixtures; `UPDATE_GOLDEN=1` rewrites the changed `expected.*` files and lists them |
 | `cargo run -p bloomcast-core --example build_fixture -- fixtures/<case>` | Packs a fixture's `src/` into its template |
 | `cargo run -p bloomcast-cli -- lint t.docx` | Lint a template |

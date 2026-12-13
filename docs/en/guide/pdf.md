@@ -3,7 +3,7 @@
 ## Principles
 - **Do not write a full docx→PDF layout engine** ([ADR 0004](../../adr/0004-pdf-converters.md)). That means rewriting Word (shaping, line breaking, tables, pagination, fields…): far too large, and not a differentiator.
 - PDF goes through the `Converter` trait; backends are replaceable.
-- **Fast path**: supports only a *safe subset* of Word features, translated to Typst. Outside the subset → LibreOffice fallback.
+- **Fast path**: supports only a *safe subset* of Word features, translated to Typst. Outside the subset → LibreOffice fallback, for now: the plan to make Typst the only backend is [ADR 0007](../../adr/0007-drop-libreoffice.md) (proposed). The server runs without LibreOffice today when only DOCX → PDF inside the subset is needed.
 - Spreadsheets and presentations (`InputFormat::Xlsx`, `InputFormat::Pptx`) go to LibreOffice only: the Typst backend answers `Unsupported`, so `engine=auto` moves on.
 
 ## Trait

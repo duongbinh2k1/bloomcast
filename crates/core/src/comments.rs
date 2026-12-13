@@ -55,6 +55,10 @@ pub(crate) fn strip(package: &mut Package, story_parts: &[String]) -> Result<(),
 /// Removes `commentRangeStart/End`, and `commentReference` together with its run
 /// when the run holds nothing else. `None` when the part has no markers.
 fn strip_markers(part: &str, xml: &[u8]) -> Result<Option<Vec<u8>>, CoreError> {
+    // Every marker name starts with "comment": skip reading parts without one.
+    if !xml.windows(7).any(|w| w == b"comment") {
+        return Ok(None);
+    }
     let tree = tree::scan(part, xml)?;
     let mut cuts: Vec<std::ops::Range<usize>> = Vec::new();
     for (index, element) in tree.elements.iter().enumerate() {

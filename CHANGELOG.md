@@ -53,6 +53,7 @@ First usable version: DOCX templates filled from JSON, output as DOCX or PDF.
 - Tags split across runs by Word are merged (W103 when the runs differ in formatting); template formatting is kept.
 - Compile once (serializable IR), render many; deterministic output.
 - `Engine::render` returns `Rendered { document, diagnostics }`; `document` is in the template's format (DOCX, XLSX or PPTX).
+- Rendering is about twice as fast on large documents: the post-render repairs read each part fewer times (ID check in one pass, the tree reused when no empty table goes, comment stripping skipped when there is none). `criterion` benchmarks in `crates/core/benches` and `crates/typst/benches`.
 - Duplicate IDs from repetition made unique; empty cells/tables repaired; a marker paragraph carrying a section break is kept, so sections never merge.
 - Comments stripped by default (W104 when kept); tracked changes left in a template are a warning (W105).
 - Errors and warnings with locations (part, paragraph, table cell, snippet); strict mode turns data warnings into E011.

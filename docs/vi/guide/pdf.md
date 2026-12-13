@@ -3,7 +3,7 @@
 ## Nguyên tắc
 - **Không tự viết bộ dàn trang docx→PDF đầy đủ** ([ADR 0004](../../adr/0004-pdf-converters.md)). Đó là viết lại Word (shaping, ngắt dòng, bảng, ngắt trang, field…), quá lớn và không tạo khác biệt.
 - PDF đi qua trait `Converter`, backend thay thế được.
-- **Đường nhanh**: chỉ hỗ trợ một *safe subset* các tính năng Word, dịch sang Typst. Ngoài subset → dự phòng LibreOffice.
+- **Đường nhanh**: chỉ hỗ trợ một *safe subset* các tính năng Word, dịch sang Typst. Ngoài subset → dự phòng LibreOffice, tạm thời: kế hoạch để Typst là backend duy nhất nằm ở [ADR 0007](../../adr/0007-drop-libreoffice.md) (đề xuất). Hiện server đã chạy được không cần LibreOffice nếu chỉ cần DOCX → PDF trong subset.
 - Bảng tính và bài trình chiếu (`InputFormat::Xlsx`, `InputFormat::Pptx`) chỉ đi qua LibreOffice: backend Typst trả `Unsupported`, nên `engine=auto` chuyển tiếp.
 
 ## Trait

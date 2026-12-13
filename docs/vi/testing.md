@@ -53,11 +53,27 @@ Báo cáo chưa chạy trong CI: cần Gotenberg và bản tham chiếu từ Wor
 Mục tiêu: CI xuất bảng này (case × backend → điểm, ảnh diff) và docs site công bố, để người dùng biết rõ tính năng nào render chuẩn đến đâu.
 
 ## Benchmark
-| Chỉ số | Mục tiêu ban đầu (ước lượng, đo lại) |
-|---|---|
-| compile hợp đồng 5 trang | < 20 ms |
-| render (IR đã cache) | < 5 ms |
-| Typst → PDF | < 100 ms |
-| LibreOffice → PDF | 0,5–3 s (tham chiếu) |
-| Bộ nhớ render 1000 hàng | < 100 MB |
-Dùng `criterion`; chạy trên CI để phát hiện hồi quy.
+
+Benchmark `criterion` trên các golden fixture:
+
+```bash
+cargo bench -p bloomcast-core --bench render       # compile và render, theo từng fixture
+cargo bench -p bloomcast-typst --bench pdf         # DOCX đã render → PDF qua Typst
+cargo bench -p bloomcast-core --bench render -- --save-baseline main   # trước khi sửa
+cargo bench -p bloomcast-core --bench render -- --baseline main        # sau khi sửa
+```
+
+CI chỉ build chúng (`cargo clippy --all-targets`): máy chạy CI dùng chung dao động quá nhiều để thời gian chặn được merge, nên hãy so với baseline đã lưu trên cùng một máy trước khi merge thay đổi ở renderer hoặc backend Typst.
+
+Đo ngày 2026-12-13 (engine và binding trên Apple M1 Pro; server trong máy ảo podman 4 CPU, 6 GB, đo bằng `ab`, không request nào lỗi):
+
+| Việc | Tài liệu nhỏ một trang | Bảng 1.000 dòng |
+|---|---|---|
+| compile | 0,3 ms | 0,15 ms |
+| render (template đã compile) | 0,18 ms | 7,8 ms |
+| Typst → PDF, trong tiến trình | 1,4 ms | 160 ms |
+| Server, xuất DOCX | ~2.100 req/s, p50 6 ms | ~154 req/s, p50 51 ms |
+| Server, PDF qua Typst | ~630 req/s, p50 21 ms | ~13 req/s, p50 226 ms |
+| Server, PDF qua LibreOffice | ~9 req/s, p50 775 ms | ~1,3 req/s, p50 2,9 s |
+
+Binding Node và Python render nhanh ngang Rust (cùng một code; mỗi lần gọi tốn vài micro giây), và chạy song song được (`renderAsync`; Python nhả GIL). Số của server gồm cả HTTP, JSON và base64; mọi request đều được render, chỉ template đã compile là được cache.

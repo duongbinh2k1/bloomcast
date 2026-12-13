@@ -53,11 +53,27 @@ The report is not in CI yet: it needs Gotenberg and Word references to be meanin
 Goal: CI produces this table (case × backend → score, diff images) and the docs site publishes it, so users know exactly how well each feature renders.
 
 ## Benchmarks
-| Metric | Initial target (estimate, to be measured) |
-|---|---|
-| compile a 5-page contract | < 20 ms |
-| render (cached IR) | < 5 ms |
-| Typst → PDF | < 100 ms |
-| LibreOffice → PDF | 0.5–3 s (reference) |
-| Memory to render 1000 rows | < 100 MB |
-Uses `criterion`; runs in CI to catch regressions.
+
+`criterion` benchmarks on the golden fixtures:
+
+```bash
+cargo bench -p bloomcast-core --bench render       # compile and render, per fixture
+cargo bench -p bloomcast-typst --bench pdf         # rendered DOCX → PDF through Typst
+cargo bench -p bloomcast-core --bench render -- --save-baseline main   # before a change
+cargo bench -p bloomcast-core --bench render -- --baseline main        # after it
+```
+
+CI only builds them (`cargo clippy --all-targets`): shared runners vary too much for timings to gate a merge, so compare against a saved baseline on one machine before merging a change to the renderer or the Typst backend.
+
+Measured 2026-12-13 (engine and bindings on an Apple M1 Pro; server in a 4-CPU, 6 GB podman VM, `ab`, no failed requests):
+
+| What | Small one-page document | 1,000-row table |
+|---|---|---|
+| compile | 0.3 ms | 0.15 ms |
+| render (compiled template) | 0.18 ms | 7.8 ms |
+| Typst → PDF, in process | 1.4 ms | 160 ms |
+| Server, DOCX out | ~2,100 req/s, p50 6 ms | ~154 req/s, p50 51 ms |
+| Server, PDF through Typst | ~630 req/s, p50 21 ms | ~13 req/s, p50 226 ms |
+| Server, PDF through LibreOffice | ~9 req/s, p50 775 ms | ~1.3 req/s, p50 2.9 s |
+
+The Node and Python bindings render as fast as Rust (same code; the call costs microseconds), and run renders in parallel (`renderAsync`; Python releases the GIL). Server numbers include HTTP, JSON and base64; each request is rendered, nothing is cached but the compiled template.
