@@ -404,3 +404,31 @@ fn whole_number_literals_work_as_formatter_counts() {
         rp("1.234,50|abc…|eq")
     );
 }
+
+#[test]
+fn pagebreak_breaks_the_page_in_place() {
+    let body = format!(
+        "{}{}",
+        p("Before{{pagebreak}}after"),
+        p("{{#each items}}{{name}}{{pagebreak}}{{/each}}")
+    );
+    let out = render(&body, json!({"items": [{"name": "A"}, {"name": "B"}]}));
+    let br = r#"</w:t><w:br w:type="page"/><w:t xml:space="preserve">"#;
+    assert_eq!(
+        out,
+        format!(
+            "{}{}",
+            rp(&format!("Before{br}after")),
+            rp(&format!("A{br}B{br}"))
+        )
+    );
+}
+
+#[test]
+fn a_field_named_pagebreak_is_still_reachable() {
+    let out = render(
+        &p("{{@root.pagebreak}} {{pagebreak | upper}}"),
+        json!({"pagebreak": "x"}),
+    );
+    assert_eq!(out, rp("x X"));
+}

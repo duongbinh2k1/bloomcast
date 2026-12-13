@@ -73,7 +73,7 @@ pub(super) struct Resolver<'a> {
 pub(super) fn is_control(tag: &Tag) -> bool {
     !matches!(
         tag,
-        Tag::Output { .. } | Tag::Image { .. } | Tag::RichText(_)
+        Tag::Output { .. } | Tag::Image { .. } | Tag::RichText(_) | Tag::PageBreak
     )
 }
 

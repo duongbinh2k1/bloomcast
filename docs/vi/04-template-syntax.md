@@ -112,6 +112,16 @@ Chi tiết:
 - Định dạng: PNG, JPEG, GIF, BMP, nhận diện theo nội dung byte (không theo loại khai báo); tối đa 32 MiB mỗi ảnh. Một ảnh dùng nhiều lần chỉ lưu một lần.
 - Thiếu field → W101; `null` → không có ảnh, không cảnh báo; dữ liệu không dùng được (không phải base64, không phải ảnh, không có resolver, resolver báo lỗi) → W102. Cả ba trường hợp: tag trong văn bản không in gì, ảnh mẫu giữ nguyên. Chế độ strict: E011.
 
+### Ngắt trang
+```
+{{#each letters}}
+{{#unless @first}}{{pagebreak}}{{/unless}}Thư {{@number}} …
+{{/each}}
+```
+- `{{pagebreak}}` ngắt trang ngay tại chỗ, trong cùng run (`<w:br w:type="page"/>`); phần chữ sau nó trong đoạn bắt đầu trang mới. Dùng được trong vòng lặp và điều kiện như mọi tag.
+- Đặt nó ở **đầu** đoạn cần mở trang mới. Nếu đặt cuối đoạn, hoặc đứng một mình trong đoạn, Word đẩy phần còn lại của đoạn đó (kể cả rỗng) sang trang mới thành một dòng trống đầu trang.
+- Chỉ `pagebreak` đứng riêng mới là tag; field trùng tên vẫn dùng được qua `{{@root.pagebreak}}` hoặc `{{pagebreak | upper}}`. Word bỏ qua ngắt trang trong ô bảng, header và footer.
+
 ## 7. Rich text / HTML (v1)
 ```
 {{~noi_dung}}
@@ -121,7 +131,6 @@ HTML con được hỗ trợ: `p, br, b/strong, i/em, u, s, a, ul/ol/li, h1–h3
 ## 8. Khác (lộ trình)
 | Tính năng | Cú pháp dự kiến | Milestone |
 |---|---|---|
-| Ngắt trang | `{{pagebreak}}` | v0.2 |
 | Template con | `{{> dieu_khoan_chung}}` | v0.3 |
 | QR / barcode | `{{%qr ma_don}}` | v1 |
 | Gộp ô dọc trong vòng lặp | `{{#each items merge="ten_nhom"}}` | v1 |

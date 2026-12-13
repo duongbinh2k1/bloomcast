@@ -86,6 +86,9 @@ pub(crate) enum Event {
     Leaf(Range<usize>, Node),
 }
 
+/// `{{pagebreak}}` inside a `<w:t>`.
+const PAGE_BREAK: &[u8] = br#"</w:t><w:br w:type="page"/><w:t xml:space="preserve">"#;
+
 /// Builds the IR of one normalized, parsed part. Returns E005 diagnostics when
 /// a block's tags cannot be turned into a valid scope.
 pub fn build_part(
@@ -147,6 +150,9 @@ pub fn build_part(
                 },
             ),
             Tag::RichText(path) => Event::Leaf(range, Node::RichText(path.clone())),
+            // Ends the tag's `<w:t>`, breaks the page in the same run, and
+            // reopens it for the text after the tag.
+            Tag::PageBreak => Event::Leaf(range, Node::Static(PAGE_BREAK.to_vec())),
             _ => Event::Skip(range),
         });
     }

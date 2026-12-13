@@ -1,0 +1,4 @@
+description = "{{pagebreak}} at the start of the first paragraph of each letter but the first ({{#unless @first}}), so each letter starts at the top of a page, and in the middle of a paragraph"
+features = ["pagebreak", "paragraph-loop", "loop-helpers"]
+strict = false
+strip_comments = true

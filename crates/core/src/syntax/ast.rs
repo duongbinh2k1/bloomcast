@@ -30,6 +30,8 @@ pub enum Tag {
     Image { path: Path, options: Vec<TagOption> },
     /// `{{~path}}` (rich text, v1)
     RichText(Path),
+    /// `{{pagebreak}}`: a page break where the tag is.
+    PageBreak,
     /// `{{! … }}`
     Comment,
 }
@@ -187,6 +189,7 @@ impl fmt::Display for Tag {
                 options.iter().try_for_each(|o| write!(f, " {o}"))
             }
             Self::RichText(path) => write!(f, "~{path}"),
+            Self::PageBreak => write!(f, "pagebreak"),
             Self::Comment => write!(f, "!"),
         }
     }

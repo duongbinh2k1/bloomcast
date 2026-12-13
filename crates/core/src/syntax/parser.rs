@@ -105,6 +105,16 @@ impl Parser {
             }
             return self.finish(Tag::Else);
         }
+        // `{{pagebreak}}` alone; a field of that name is still reachable
+        // as `{{@root.pagebreak}}` or with a formatter.
+        if self.is_word("pagebreak")
+            && self
+                .tokens
+                .get(self.at + 1)
+                .is_some_and(|t| t.0 == Token::End)
+        {
+            return Ok(Tag::PageBreak);
+        }
         let expr = self.expr()?;
         let mut filters = Vec::new();
         while *self.peek() == Token::Pipe {

@@ -112,6 +112,16 @@ Details:
 - Formats: PNG, JPEG, GIF, BMP, detected from the bytes (not the claimed type); at most 32 MiB each. The same image used several times is stored once.
 - Missing field → W101; `null` → no image, no warning; anything unusable (not base64, not an image, no resolver, resolver error) → W102. In all three cases a tag in text prints nothing and a sample picture stays as it is. Strict mode: E011.
 
+### Page break
+```
+{{#each letters}}
+{{#unless @first}}{{pagebreak}}{{/unless}}Letter {{@number}} …
+{{/each}}
+```
+- `{{pagebreak}}` breaks the page where it stands, in the same run (`<w:br w:type="page"/>`); text after it in the paragraph starts the new page. It works in loops and conditions like any tag.
+- Put it at the **start** of the paragraph that should open the new page. At the end of a paragraph, or alone in one, Word moves the rest of that paragraph (even empty) to the new page as a blank first line.
+- `pagebreak` alone is the tag; a field of that name is still `{{@root.pagebreak}}` or `{{pagebreak | upper}}`. Word ignores page breaks inside table cells, headers and footers.
+
 ## 7. Rich text / HTML (v1)
 ```
 {{~content}}
@@ -121,7 +131,6 @@ Supported HTML subset: `p, br, b/strong, i/em, u, s, a, ul/ol/li, h1–h3, table
 ## 8. Other (roadmap)
 | Feature | Planned syntax | Milestone |
 |---|---|---|
-| Page break | `{{pagebreak}}` | v0.2 |
 | Sub-template | `{{> general_terms}}` | v0.3 |
 | QR / barcode | `{{%qr order_id}}` | v1 |
 | Vertical cell merge in loops | `{{#each items merge="group_name"}}` | v1 |

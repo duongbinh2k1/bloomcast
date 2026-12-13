@@ -102,7 +102,11 @@ pub(super) fn check(tags: &[ParsedTag], open: &str, close: &str) -> Vec<Diagnost
                 };
                 out.extend(message.map(|m| diag("E001", m, location)));
             }
-            Tag::Output { .. } | Tag::Image { .. } | Tag::RichText(_) | Tag::Comment => {}
+            Tag::Output { .. }
+            | Tag::Image { .. }
+            | Tag::RichText(_)
+            | Tag::PageBreak
+            | Tag::Comment => {}
         }
     }
     for unclosed in stack {

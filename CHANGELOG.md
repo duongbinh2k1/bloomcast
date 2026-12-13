@@ -11,6 +11,7 @@ First usable version: DOCX templates filled from JSON, output as DOCX or PDF.
 ### Template syntax (`docs/04-template-syntax.md`)
 - Variables with paths (`{{customer.name}}`, `{{items[0].name}}`), `??` fallback, comments, `\{{` escape.
 - Loops `{{#each}}` with `{{else}}`, aliases (`as |item i|`), `@index`/`@number`/`@first`/`@last`/`@length`; scope found automatically (inline, paragraph, table row, rows) or set with `scope=`.
+- `{{pagebreak}}`: a page break where the tag stands, in loops and conditions too.
 - Conditions `{{#if}}` / `{{else if}}` / `{{else}}` / `{{#unless}}`, comparisons and `and`/`or`/`not`.
 - Formatters: `number`, `money`, `date`, Vietnamese `words`, `upper`/`lower`/`title`/`trim`/`truncate`, `default`, `checkbox`; locales vi-VN and en-US; host formatters (Rust API).
 - Images `{{%name}}` in text or by swapping a sample picture through its alt text; PNG/JPEG/GIF/BMP.

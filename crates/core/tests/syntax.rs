@@ -167,3 +167,18 @@ fn invalid_tags_give_e001_messages() {
 fn error_column_points_at_the_problem() {
     assert!(error("a | 5").contains("column 5"), "{}", error("a | 5"));
 }
+
+#[test]
+fn pagebreak_is_a_tag_of_its_own() {
+    assert_eq!(parse_tag(" pagebreak ").unwrap(), Tag::PageBreak);
+    assert_eq!(canonical("pagebreak"), "pagebreak");
+    // With more after it, it is a field.
+    assert!(matches!(
+        parse_tag("pagebreak | upper").unwrap(),
+        Tag::Output { .. }
+    ));
+    assert!(matches!(
+        parse_tag("pagebreak.x").unwrap(),
+        Tag::Output { .. }
+    ));
+}

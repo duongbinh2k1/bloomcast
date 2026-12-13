@@ -107,7 +107,7 @@
    - T4: danh sách (bullet, đánh số đa cấp cơ bản).
    - T5: ảnh inline, header/footer, PAGE/NUMPAGES, ngắt trang.
    - T6: nhận diện tính năng ngoài subset dùng chung với linter (W201), `engine=typst` tường minh.
-6. `pagebreak`, lặp nhiều hàng/bảng, strict mode hoàn chỉnh.
+6. `pagebreak`, lặp nhiều hàng/bảng, strict mode hoàn chỉnh. **Đã xong `{{pagebreak}}` (`04-template-syntax.md` §6, fixture `page-breaks`).**
 
 ## v0.3 — Đường nhanh ổn định (khung)
 1. Router tự chọn backend theo lint report (W201 theo subset đo được của office2pdf).

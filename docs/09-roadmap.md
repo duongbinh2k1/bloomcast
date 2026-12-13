@@ -32,7 +32,7 @@
 - [ ] Versioned template management on the server, `/lint`, `/schema`.
 - [ ] Python and WASM bindings; in-browser preview (demo page).
 - [ ] Visual regression tests + fidelity report.
-- [ ] Multi-row/table loops, `pagebreak`, strict mode.
+- [ ] Multi-row/table loops, `pagebreak`, strict mode. (`pagebreak` done.)
 - [ ] Our own Typst backend (referencing office2pdf, ADR-0006) for the safe subset, experimental via `engine=typst`.
 
 ## v0.3 — Fast path
