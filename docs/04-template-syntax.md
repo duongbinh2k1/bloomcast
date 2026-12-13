@@ -130,7 +130,7 @@ Details:
 {{/each}}
 ```
 - `{{pagebreak}}` breaks the page where it stands, in the same run (`<w:br w:type="page"/>`); text after it in the paragraph starts the new page. It works in loops and conditions like any tag.
-- Put it at the **start** of the paragraph that should open the new page. At the end of a paragraph, or alone in one, Word moves the rest of that paragraph (even empty) to the new page as a blank first line.
+- Put it at the **start** of the paragraph that should open the new page. At the end of a paragraph, or alone in one, the rest of that paragraph moves to the new page; Word 2016 lays out no line for an empty rest, but text or a different paragraph style there would open the page.
 - `pagebreak` alone is the tag; a field of that name is still `{{@root.pagebreak}}` or `{{pagebreak | upper}}`. Word ignores page breaks inside table cells, headers and footers.
 
 ### Sub-templates

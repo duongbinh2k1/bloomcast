@@ -425,7 +425,17 @@ impl<'a> Reader<'a> {
             tallest_run: None,
             inlines: Vec::new(),
         };
+        let before = out.len();
         self.inlines(p, &style_run, &mut current, out);
+        // Nothing after a page or column break inside the paragraph: Word
+        // 2016 (compatibility mode 15) lays out no line for the empty rest,
+        // checked by line positions against its PDFs. A paragraph that only
+        // has `pageBreakBefore` is not this: its line opens the new page.
+        let broke_last =
+            out.len() > before && matches!(out.last(), Some(Block::PageBreak | Block::ColumnBreak));
+        if broke_last && current.inlines.is_empty() && current.anchors.is_empty() {
+            return;
+        }
         out.push(Block::Paragraph(current));
     }
 

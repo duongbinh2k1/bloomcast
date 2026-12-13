@@ -23,6 +23,7 @@ First usable version: DOCX templates filled from JSON, output as DOCX or PDF.
 - Vertical cell merges in row loops: `{{#each items merge="field"}}` merges the cells showing the field over consecutive rows with the same value (`w:vMerge`, cell properties kept); E005 when misused. Fixture `table-vertical-merge`.
 
 ### Fidelity
+- Typst backend: a centred or right-aligned paragraph keeps its first-line indent (Typst only indents start-aligned text), so date and signature blocks sit in the right half as in Word; the empty rest of a paragraph after a page or column break takes no line (measured against Word 2016 PDFs; the old note said otherwise).
 - `docgen-fidelity` (`crates/fidelity`): rasterizes PDFs in process (hayro) and scores a PDF against a reference page by page — layout (ink density SSIM), pixel SSIM, ink difference, missing pages — with diff images; `compare` for any two PDFs, `report` for every fixture with Typst and LibreOffice against `reference-word.pdf` (or each other), `--check` against `visual_min_layout`.
 
 ### Server

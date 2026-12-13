@@ -130,7 +130,7 @@ Chi tiết:
 {{/each}}
 ```
 - `{{pagebreak}}` ngắt trang ngay tại chỗ, trong cùng run (`<w:br w:type="page"/>`); phần chữ sau nó trong đoạn bắt đầu trang mới. Dùng được trong vòng lặp và điều kiện như mọi tag.
-- Đặt nó ở **đầu** đoạn cần mở trang mới. Nếu đặt cuối đoạn, hoặc đứng một mình trong đoạn, Word đẩy phần còn lại của đoạn đó (kể cả rỗng) sang trang mới thành một dòng trống đầu trang.
+- Đặt nó ở **đầu** đoạn cần mở trang mới. Nếu đặt cuối đoạn, hoặc đứng một mình trong đoạn, phần còn lại của đoạn đó sang trang mới; Word 2016 không dành dòng nào cho phần còn lại rỗng, nhưng nếu ở đó còn chữ hoặc kiểu đoạn khác thì chính nó mở trang.
 - Chỉ `pagebreak` đứng riêng mới là tag; field trùng tên vẫn dùng được qua `{{@root.pagebreak}}` hoặc `{{pagebreak | upper}}`. Word bỏ qua ngắt trang trong ô bảng, header và footer.
 
 ### Template con

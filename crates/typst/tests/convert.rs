@@ -1065,3 +1065,49 @@ fn subset_gaps_are_found_without_layout_and_described() {
     }
     assert!(checked >= 10, "{checked}");
 }
+
+#[test]
+fn centred_and_right_aligned_first_lines_keep_their_indent() {
+    // Typst indents the first line of start-aligned text only; Word centres
+    // the first line in what is left after the indent (4253 twips).
+    let body = r#"<w:p><w:pPr><w:ind w:firstLine="4253"/><w:jc w:val="center"/></w:pPr><w:r><w:t>Centred</w:t></w:r></w:p><w:p><w:pPr><w:ind w:firstLine="4253"/><w:jc w:val="right"/></w:pPr><w:r><w:t>Right</w:t></w:r></w:p><w:p><w:pPr><w:ind w:firstLine="4253"/></w:pPr><w:r><w:t>Left</w:t></w:r></w:p>"#;
+    let source = typst_source(&docx_with_body(body), &fonts()).unwrap();
+    let paragraphs: Vec<&str> = source
+        .lines()
+        .filter(|l| l.starts_with("#block("))
+        .collect();
+    assert_eq!(paragraphs.len(), 3, "{source}");
+    for centred_or_right in &paragraphs[..2] {
+        assert!(
+            centred_or_right.contains("first-line-indent: (amount: 0pt")
+                && centred_or_right.contains("#par[#h(212.65pt)"),
+            "{centred_or_right}"
+        );
+    }
+    assert!(paragraphs[2].contains("first-line-indent: (amount: 212.65pt"));
+    assert!(!paragraphs[2].contains("#h(212.65pt)"));
+}
+
+#[test]
+fn nothing_after_a_page_break_takes_no_line() {
+    // Word 2016 lays out no line for the empty rest of a paragraph after a
+    // page break; a paragraph with pageBreakBefore keeps its line.
+    let body = r#"<w:p><w:r><w:t>One</w:t></w:r></w:p><w:p><w:r><w:br w:type="page"/></w:r></w:p><w:p><w:r><w:t>Two</w:t></w:r><w:r><w:br w:type="page"/></w:r></w:p><w:p><w:r><w:t>Three</w:t></w:r><w:r><w:br w:type="page"/></w:r><w:r><w:t>Four</w:t></w:r></w:p><w:p><w:pPr><w:pageBreakBefore/></w:pPr></w:p>"#;
+    let document = read_model(&docx_with_body(body)).unwrap();
+    let blocks: Vec<String> = document.sections[0]
+        .blocks
+        .iter()
+        .map(|b| match b {
+            Block::Paragraph(p) => format!("p{}", p.inlines.len()),
+            Block::PageBreak => "break".to_string(),
+            _ => "other".to_string(),
+        })
+        .collect();
+    assert_eq!(
+        blocks,
+        [
+            "p1", "break", "p1", "break", "p1", "break", "p1", "break", "p0"
+        ],
+        "{blocks:?}"
+    );
+}

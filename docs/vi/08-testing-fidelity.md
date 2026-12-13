@@ -46,7 +46,7 @@ Lệnh (mặc định 50 dpi):
 
 Kết quả đầu tiên (12/2026):
 - Fixture, Typst so với LibreOffice: layout 0,06–0,75. Hai backend vẽ cùng nội dung và cấu trúc bảng; phần lớn chênh lệch là do fixture không có `styles.xml`, nên mỗi backend tự chọn font và giãn dòng mặc định, các dòng trôi dần xuống cuối trang. Chỉ PDF từ Word mới phân xử được mặc định nào đúng — bước tiếp theo là có `reference-word.pdf` cho từng fixture.
-- Ba template thật so với PDF xuất từ Word 2016: số trang khớp ở cả hai backend; layout LibreOffice 0,68–0,72, Typst 0,55–0,66. Các trang kém nhất chỉ ra lỗi cụ thể của Typst (khối ngày tháng và chữ ký căn phải bị đặt lệch khỏi lề phải, nội dung một số trang thấp hơn khoảng nửa dòng).
+- Ba template thật so với PDF xuất từ Word 2016: số trang khớp ở cả hai backend; layout LibreOffice 0,68–0,72, Typst 0,55–0,66. Các trang kém nhất chỉ ra lỗi cụ thể của Typst: khối ngày tháng và chữ ký căn giữa sau một khoảng thụt dòng đầu lớn (Typst bỏ qua khoảng thụt với chữ căn giữa), và một dòng trống được giữ sau ngắt trang mà Word không dành chỗ. Sau khi sửa cả hai, Typst đạt 0,58–0,66 và trang kém nhất từ 0,01 lên 0,39; phần còn lại chủ yếu là khoảng cách sau bảng và chiều cao dòng đầu trang (vài point).
 - `large-table`: Typst 17 trang, LibreOffice 21 (lại do chiều cao dòng).
 
 Báo cáo chưa chạy trong CI: cần Gotenberg và bản tham chiếu từ Word mới có ý nghĩa. Thư viện và CLI được test trong `cargo test` (font từ `typst-assets`).

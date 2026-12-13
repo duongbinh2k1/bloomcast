@@ -46,7 +46,7 @@ Commands (pages at 50 dpi by default):
 
 First results (Dec 2026):
 - Fixtures, Typst against LibreOffice: layout 0.06–0.75. Both backends draw the same content and table structure; most of the gap is that the fixtures have no `styles.xml`, so each backend picks its own default font and line spacing and lines drift down the page. Only Word PDFs can say which default is right — the next step is `reference-word.pdf` for each fixture.
-- Three real templates against their Word 2016 PDFs: page counts match for both backends; layout LibreOffice 0.68–0.72, Typst 0.55–0.66. The worst pages point at concrete Typst issues (a right-aligned date and signature block laid out off the right edge, content about half a line lower on some pages).
+- Three real templates against their Word 2016 PDFs: page counts match for both backends; layout LibreOffice 0.68–0.72, Typst 0.55–0.66. The worst pages pointed at concrete Typst issues: a date and signature block centred after a large first-line indent (Typst ignored the indent on centred text) and a blank line kept after a page break that Word does not lay out. With both fixed, Typst is at 0.58–0.66 and its worst page went from 0.01 to 0.39; what remains is mostly spacing after tables and the line height of the first line on a page (a few points).
 - `large-table`: Typst 17 pages, LibreOffice 21 (line height again).
 
 The report is not in CI yet: it needs Gotenberg and Word references to be meaningful. The library and the CLI are tested in `cargo test` (fonts from `typst-assets`).

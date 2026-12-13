@@ -367,13 +367,21 @@ impl Generator<'_> {
         let right = props.indent_right.unwrap_or(0.0);
         let first = props.first_line.unwrap_or(0.0);
         // A hanging indent pulls the first line out of the left indent.
-        let (pad_left, first_line, hanging) = if first < 0.0 {
+        let (pad_left, mut first_line, hanging) = if first < 0.0 {
             (left + first, 0.0, -first)
         } else {
             (left, first, 0.0)
         };
         let (above, below) = self.line_box(paragraph);
         let align = props.align.unwrap_or_default();
+        // Typst applies `first-line-indent` to start-aligned text only. Word
+        // centres (or right-aligns) the first line in what is left after the
+        // indent: the same as a fixed space at its start, centred with it.
+        let lead = if matches!(align, Align::Center | Align::Right) && first_line > 0.0 {
+            std::mem::replace(&mut first_line, 0.0)
+        } else {
+            0.0
+        };
         if paragraph.anchors.iter().any(|a| a.wrap.is_some()) {
             // Drawn over the text, which does not make way for it.
             self.unsupported.insert("text-wrap");
@@ -418,6 +426,9 @@ impl Generator<'_> {
                 Align::Left | Align::Justify => "left",
             },
         );
+        if lead > 0.0 {
+            let _ = write!(self.out, "#h({})", pt(lead));
+        }
         if let Some(label) = &paragraph.label {
             self.label(label, hanging);
         }
