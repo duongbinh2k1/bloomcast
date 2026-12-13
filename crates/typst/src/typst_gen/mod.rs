@@ -68,12 +68,12 @@ pub fn generate(document: &Document, fonts: &FontSet) -> Generated {
                 generator.approximations.insert("column-balance");
             }
         }
-        let wrap = generator.section(index, section, document.sections[..index].last());
         let page = &section.page;
         let count = columns.count.max(1) as f64;
         generator.column_width =
             (page.width - page.margin_left - page.margin_right - columns.gap * (count - 1.0))
                 / count;
+        let wrap = generator.section(index, section, document.sections[..index].last());
         if wrap {
             let _ = writeln!(
                 generator.out,
@@ -502,7 +502,9 @@ impl Generator<'_> {
         } else {
             text.to_string()
         };
-        let text = match self.cell_width {
+        // Word breaks a word wider than the line at the line's edge; Typst
+        // would let it run off the page.
+        let text = match self.cell_width.or(Some(self.column_width)) {
             Some(width) if width > 0.0 => {
                 let size = props.size_or_default();
                 let bold = props.bold == Some(true);

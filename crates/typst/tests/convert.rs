@@ -669,3 +669,13 @@ fn frames_are_grouped_and_placed() {
         Err(Error::Unsupported(_))
     ));
 }
+
+#[test]
+fn a_word_wider_than_the_page_breaks_at_the_line_edge() {
+    let dots = ".".repeat(600);
+    let docx = docx_with_body(&format!("<w:p><w:r><w:t>{dots}</w:t></w:r></w:p>"));
+    let rendered = convert(&docx, &fonts(), BEST_EFFORT).unwrap();
+    // Mandatory breaks split it into lines no wider than the column.
+    let breaks = rendered.source.matches('\u{2028}').count();
+    assert!(breaks >= 2, "{}", rendered.source);
+}
