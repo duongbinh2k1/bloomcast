@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use docgen_ooxml::{Limits, Package};
+use bloomcast_ooxml::{Limits, Package};
 use serde::{Deserialize, Serialize};
 
 use crate::comments;

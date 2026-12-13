@@ -1,4 +1,4 @@
-//! docgen-server: Lint, schema, API key and the PDF engines (Typst, auto).
+//! bloomcast-server: Lint, schema, API key and the PDF engines (Typst, auto).
 
 mod common;
 
@@ -7,8 +7,8 @@ use std::time::Duration;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
-use docgen_convert::{Gotenberg, Router};
-use docgen_server::Config;
+use bloomcast_convert::{Gotenberg, Router};
+use bloomcast_server::Config;
 use serde_json::json;
 
 use common::{app, b64, call, config, docx, fake_gotenberg, hello, post_json};
@@ -71,8 +71,8 @@ async fn api_key_guards_v1_but_not_healthz() {
 
 #[tokio::test]
 async fn typst_engine_renders_pdf_in_process() {
-    let fonts = docgen_typst::FontSet::from_data(typst_assets::fonts().map(|f| f.to_vec()));
-    let converters = Router::default().with(Arc::new(docgen_typst::TypstConverter::new(fonts)));
+    let fonts = bloomcast_typst::FontSet::from_data(typst_assets::fonts().map(|f| f.to_vec()));
+    let converters = Router::default().with(Arc::new(bloomcast_typst::TypstConverter::new(fonts)));
     let router = app(converters, config());
     let request = json!({
         "template": {"inline": hello()},
@@ -87,7 +87,7 @@ async fn typst_engine_renders_pdf_in_process() {
         "{}",
         String::from_utf8_lossy(&reply.body)
     );
-    assert_eq!(reply.header("x-docgen-engine"), "typst");
+    assert_eq!(reply.header("x-bloomcast-engine"), "typst");
     assert!(reply.body.starts_with(b"%PDF"));
 
     // Outside the subset (an equation): a clear 502 instead of a wrong PDF.
@@ -114,12 +114,12 @@ async fn typst_engine_renders_pdf_in_process() {
 #[tokio::test]
 async fn auto_engine_prefers_typst_and_falls_back_to_libreoffice() {
     let (url, seen) = fake_gotenberg((200, b"%PDF-fake"), Duration::ZERO).await;
-    let fonts = docgen_typst::FontSet::from_data(typst_assets::fonts().map(|f| f.to_vec()));
+    let fonts = bloomcast_typst::FontSet::from_data(typst_assets::fonts().map(|f| f.to_vec()));
     let converters = Router::default()
         .with(Arc::new(
             Gotenberg::new(&url, Duration::from_secs(10)).unwrap(),
         ))
-        .with(Arc::new(docgen_typst::TypstConverter::new(fonts)))
+        .with(Arc::new(bloomcast_typst::TypstConverter::new(fonts)))
         .auto_order(["typst", "libreoffice"]);
     let router = app(converters, config());
 
@@ -131,8 +131,8 @@ async fn auto_engine_prefers_typst_and_falls_back_to_libreoffice() {
     });
     let reply = call(router.clone(), post_json("/v1/render", &simple)).await;
     assert_eq!(reply.status, StatusCode::OK);
-    assert_eq!(reply.header("x-docgen-engine"), "typst");
-    assert_eq!(reply.header("x-docgen-fallback"), "");
+    assert_eq!(reply.header("x-bloomcast-engine"), "typst");
+    assert_eq!(reply.header("x-bloomcast-fallback"), "");
     assert!(seen.lock().unwrap().is_empty());
 
     // Outside it (an equation): LibreOffice takes over, and says why.
@@ -147,8 +147,8 @@ async fn auto_engine_prefers_typst_and_falls_back_to_libreoffice() {
     });
     let reply = call(router, post_json("/v1/render", &request)).await;
     assert_eq!(reply.status, StatusCode::OK);
-    assert_eq!(reply.header("x-docgen-engine"), "libreoffice");
-    assert!(reply.header("x-docgen-fallback").contains("equations"));
+    assert_eq!(reply.header("x-bloomcast-engine"), "libreoffice");
+    assert!(reply.header("x-bloomcast-fallback").contains("equations"));
     assert_eq!(reply.body, b"%PDF-fake");
     assert_eq!(seen.lock().unwrap().len(), 1);
 }
@@ -206,7 +206,7 @@ async fn lint_checks_data_and_schema_describes_it() {
 /// A PDF backend that cannot lay out shapes.
 struct NoShapes;
 
-impl docgen_convert::Converter for NoShapes {
+impl bloomcast_convert::Converter for NoShapes {
     fn name(&self) -> &'static str {
         "typst"
     }
@@ -214,13 +214,13 @@ impl docgen_convert::Converter for NoShapes {
     fn convert(
         &self,
         _input: Vec<u8>,
-        _request: docgen_convert::ConvertRequest,
-    ) -> docgen_convert::ConvertFuture<'_> {
+        _request: bloomcast_convert::ConvertRequest,
+    ) -> bloomcast_convert::ConvertFuture<'_> {
         Box::pin(async { Ok(Vec::new()) })
     }
 
-    fn gaps(&self, _docx: &[u8]) -> Vec<docgen_convert::Gap> {
-        vec![docgen_convert::Gap {
+    fn gaps(&self, _docx: &[u8]) -> Vec<bloomcast_convert::Gap> {
+        vec![bloomcast_convert::Gap {
             backend: "typst",
             feature: "shapes",
             description: "a shape",

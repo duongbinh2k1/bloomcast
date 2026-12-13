@@ -204,7 +204,7 @@ Example: `E002 Tag {{#each items}} is not closed — document.xml, table 1, row 
 | E010 | Invalid engine option (e.g. empty or identical delimiters) |
 | E011 | Data error in `strict` mode: a field is missing (W101) or has the wrong type (W102) |
 | E012 | Sub-template problem (§6 Sub-templates): not found, tag not alone in its paragraph or in a header, nested too deep, content it cannot carry yet |
-| E999 | Internal error (a docgen bug), or a feature not implemented yet |
+| E999 | Internal error (a bloomcast bug), or a feature not implemented yet |
 | W101 | Field missing from data (lenient) |
 | W102 | Value has the wrong type: printing a list/object, looping over a non-list, a value a formatter cannot use, unusable image data (lenient) |
 | W103 | Tag spans runs with different formatting → output takes the first run's formatting; reports both `rPr` so the author can fix it |
@@ -213,7 +213,7 @@ Example: `E002 Tag {{#each items}} is not closed — document.xml, table 1, row 
 | W201 | Uses a feature a PDF backend cannot lay out (the Typst subset) → with `engine=auto` the PDF goes through the next backend (LibreOffice), with only that backend the PDF fails. Reported by the server's `/v1/lint`, from the backends it has, one warning per feature; unequal columns running past their page only show at conversion |
 
 ## 10. JSON Schema inference
-`CompiledTemplate::schema()` (CLI `docgen schema`, `POST /v1/schema`, Node `tpl.schema()`) gives the JSON Schema (draft 2020-12) of the data, inferred from the tags of every part (headers and footers included). A value must suit every tag that uses it:
+`CompiledTemplate::schema()` (CLI `bloomcast schema`, `POST /v1/schema`, Node `tpl.schema()`) gives the JSON Schema (draft 2020-12) of the data, inferred from the tags of every part (headers and footers included). A value must suit every tag that uses it:
 
 | Use | Accepted |
 |---|---|

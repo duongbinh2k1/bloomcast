@@ -4,9 +4,9 @@ mod common;
 
 use std::sync::Arc;
 
+use bloomcast_typst::model::{Block, Inline};
+use bloomcast_typst::{Error, FontSet, Mode, Options, convert, read_model, typst_source};
 use common::{BEST_EFFORT, docx_with_body, fixture, fonts};
-use docgen_typst::model::{Block, Inline};
-use docgen_typst::{Error, FontSet, Mode, Options, convert, read_model, typst_source};
 
 #[test]
 fn every_fixture_converts_to_pdf_in_best_effort_mode() {
@@ -134,11 +134,11 @@ fn malformed_input_is_an_error_not_a_panic() {
 #[test]
 fn subset_gaps_are_found_without_layout_and_described() {
     let body = r#"<w:p><w:r><w:sym w:font="Wingdings" w:char="F0FC"/><w:t>Done</w:t></w:r></w:p>"#;
-    let gaps = docgen_typst::subset_gaps(&docx_with_body(body), &fonts()).unwrap();
+    let gaps = bloomcast_typst::subset_gaps(&docx_with_body(body), &fonts()).unwrap();
     assert_eq!(gaps.into_iter().collect::<Vec<_>>(), ["symbols"]);
     let clean = docx_with_body("<w:p><w:r><w:t>Plain</w:t></w:r></w:p>");
     assert!(
-        docgen_typst::subset_gaps(&clean, &fonts())
+        bloomcast_typst::subset_gaps(&clean, &fonts())
             .unwrap()
             .is_empty()
     );
@@ -160,8 +160,8 @@ fn subset_gaps_are_found_without_layout_and_described() {
     for chunk in source.split("unsupported.insert(\"").skip(1) {
         let feature = &chunk[..chunk.find('"').unwrap()];
         assert_ne!(
-            docgen_typst::describe(feature),
-            docgen_typst::describe("?"),
+            bloomcast_typst::describe(feature),
+            bloomcast_typst::describe("?"),
             "{feature}"
         );
         checked += 1;
@@ -213,7 +213,7 @@ fn numbered_and_bulleted_lists_get_their_labels() {
 
 #[test]
 fn footnotes_go_to_the_page_bottom() {
-    let mut package = docgen_ooxml::Package::read(
+    let mut package = bloomcast_ooxml::Package::read(
         &docx_with_body(
             r#"<w:p><w:r><w:t>Body</w:t></w:r><w:r><w:footnoteReference w:id="1"/></w:r></w:p>"#,
         ),
@@ -252,7 +252,7 @@ fn endnotes_are_numbered_and_printed_at_the_end() {
         reference(3)
     );
     let mut package =
-        docgen_ooxml::Package::read(&docx_with_body(&body), &Default::default()).unwrap();
+        bloomcast_ooxml::Package::read(&docx_with_body(&body), &Default::default()).unwrap();
     let note = |id: u32, text: &str| {
         format!(
             r#"<w:endnote w:id="{id}"><w:p><w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:endnoteRef/></w:r><w:r><w:t xml:space="preserve"> {text}</w:t></w:r></w:p></w:endnote>"#

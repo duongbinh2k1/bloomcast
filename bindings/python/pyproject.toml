@@ -3,7 +3,7 @@ requires = ["maturin>=1.8,<2"]
 build-backend = "maturin"
 
 [project]
-name = "docgen"
+name = "bloomcast"
 description = "Fill JSON data into DOCX templates, keeping their formatting."
 requires-python = ">=3.9"
 license = "Apache-2.0"
@@ -15,5 +15,5 @@ classifiers = [
 
 [tool.maturin]
 python-source = "python"
-module-name = "docgen._native"
+module-name = "bloomcast._native"
 features = ["pyo3/extension-module"]

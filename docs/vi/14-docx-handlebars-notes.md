@@ -19,15 +19,15 @@ bytes → kiểm tra chữ ký zip → giải nén TẤT CẢ entry vào HashMap
 
 ## 2. Thuật toán ghép run (`utils.rs::merge_handlebars_in_xml`)
 - Đọc toàn bộ XML bằng quick-xml, **đếm dấu `{`/`}` trên mọi text node**. Khi số `{` > 0: bỏ qua (xóa) **mọi** thẻ XML gặp phải và cộng dồn text; khi cân bằng lại thì xả text ra.
-- Kết quả trên ví dụ đơn giản đúng như thiết kế của docgen: text của tag dồn vào run đầu (giữ `<w:rPr>` của run đầu), thẻ đóng của run cuối được giữ.
+- Kết quả trên ví dụ đơn giản đúng như thiết kế của bloomcast: text của tag dồn vào run đầu (giữ `<w:rPr>` của run đầu), thẻ đóng của run cuối được giữ.
 
 ```
 <w:r><w:rPr>B</w:rPr><w:t>{</w:t></w:r><w:r><w:t>{ten}}</w:t></w:r>
 → <w:r><w:rPr>B</w:rPr><w:t>{{ten}}</w:t></w:r>
 ```
 
-### Lỗi/giới hạn tìm thấy (docgen phải tránh)
-| # | Vấn đề | Hậu quả | docgen làm |
+### Lỗi/giới hạn tìm thấy (bloomcast phải tránh)
+| # | Vấn đề | Hậu quả | bloomcast làm |
 |---|---|---|---|
 | 1 | Bắt đầu gom từ **một** dấu `{` (không cần `{{`) và không bao giờ dừng nếu thiếu `}` | Văn bản thường có `{` lẻ (ví dụ JSON, công thức) → **nuốt toàn bộ thẻ XML phía sau** → file hỏng | Chỉ kích hoạt khi gặp `{{`; tag chưa đóng trong đoạn → lỗi E001 có vị trí |
 | 2 | Không giới hạn trong một đoạn `<w:p>` | Tag "vắt" qua nhiều đoạn/ô bảng bị nối làm một, xóa ranh giới đoạn | Chuẩn hóa **theo từng `<w:p>`**, không bao giờ vượt đoạn |
@@ -39,21 +39,21 @@ bytes → kiểm tra chữ ký zip → giải nén TẤT CẢ entry vào HashMap
 ## 3. Render trên XML thô — vấn đề phạm vi lặp
 - `{{#each}}…{{/each}}` nhân bản **đúng đoạn chuỗi XML** nằm giữa hai tag. Đặt hai tag trong cùng `<w:t>` thì đúng (lặp inline); đặt ở hai ô/đoạn khác nhau thì phần XML bị nhân bản là một lát cắt không cân bằng (`</w:t></w:r></w:p></w:tc>…<w:tc><w:p><w:r><w:t>`).
 - Cách chữa của họ: helper `{{removeTableRow}}` in ra một UUID cố định; sau render, xóa mọi `<w:tr>` chứa UUID đó. Người soạn phải đặt `{{#each}}` và `{{/each}}` ở **hàng phụ** có `{{removeTableRow}}` để các hàng "rác" bị xóa. Mẹo thông minh nhưng khó dạy cho người nghiệp vụ, và **không có kiểm tra** nên XML không cân bằng sẽ ra file hỏng mà không báo lỗi.
-- **Xác nhận khác biệt của docgen**: scope được xác định **theo cấu trúc** (đoạn/hàng/bảng, `04-template-syntax.md` §3) và IR (S4), không render chuỗi XML thô; lặp hàng bảng chỉ cần `{{#each}}` ở ô đầu và `{{/each}}` ở ô cuối của **chính hàng đó**.
+- **Xác nhận khác biệt của bloomcast**: scope được xác định **theo cấu trúc** (đoạn/hàng/bảng, `04-template-syntax.md` §3) và IR (S4), không render chuỗi XML thô; lặp hàng bảng chỉ cần `{{#each}}` ở ô đầu và `{{/each}}` ở ô cuối của **chính hàng đó**.
 
 ## 4. Ảnh (`img` helper)
 - Đóng `</w:t></w:r>`, chèn `<w:r><w:drawing>…</w:drawing></w:r>`, mở lại `<w:r><w:t>` → sau đó sửa các chuỗi `<w:t><w:drawing>` bằng `replace`. Run mở lại **mất `<w:rPr>`** của run gốc.
 - Luôn ghi ảnh thành `media/{rid}.png` và khai báo content type `png` — kể cả khi dữ liệu là JPEG/GIF. Kích thước đọc từ header ảnh (`imagesize.rs`), 1 px = 9525 EMU.
 - `rId`, `docPr id` (9 chữ số), `wp14:anchorId` sinh **ngẫu nhiên bằng UUID** → output không tất định; `docPr id` có thể trùng (xác suất thấp).
 - Chỉ đăng ký helper ảnh cho `document.xml` (header/footer có file `.rels` riêng nên không làm).
-- docgen làm: nhận diện định dạng ảnh theo magic bytes, content type đúng; ID tăng dần tất định (max id hiện có + 1); ảnh trong header/footer dùng `.rels` của chính part đó; giữ `rPr`.
+- bloomcast làm: nhận diện định dạng ảnh theo magic bytes, content type đúng; ID tăng dần tất định (max id hiện có + 1); ảnh trong header/footer dùng `.rels` của chính part đó; giữ `rPr`.
 
 ## 5. Gói zip & an toàn
 - Giải nén toàn bộ entry vào bộ nhớ, **không giới hạn kích thước/tỉ lệ nén/số entry** → dễ bị zip bomb.
 - Kiểm tra chữ ký zip ở 4 byte đầu; `ole.rs` để nhận diện file OLE (mã hóa / .doc).
 - Ghi lại zip bằng cách **duyệt HashMap** → thứ tự entry ngẫu nhiên, `[Content_Types].xml` không chắc đứng đầu, output không tất định.
 - Nén lại mọi part (không giữ nguyên byte của part không đụng tới).
-- docgen làm: giới hạn ở `03-architecture.md` §Giới hạn an toàn; thứ tự entry giữ như file gốc, `[Content_Types].xml` đầu; part không đổi giữ nguyên byte.
+- bloomcast làm: giới hạn ở `03-architecture.md` §Giới hạn an toàn; thứ tự entry giữ như file gốc, `[Content_Types].xml` đầu; part không đổi giữ nguyên byte.
 
 ## 6. Lỗi
 - Lỗi là chuỗi thông điệp của crate handlebars (+ tên file part), **không có vị trí** đoạn/bảng/ô, không có mã lỗi; thông điệp tiếng Trung.
@@ -68,4 +68,4 @@ bytes → kiểm tra chữ ký zip → giải nén TẤT CẢ entry vào HashMap
 - **S2 (chuẩn hóa run)** — thêm test cho: `{` lẻ trong văn bản thường; tag chứa `w:delText` (track changes); tag vắt qua `<w:tab/>`/`<w:br/>`; tag trong field; `{{` không đóng trong đoạn; tag nằm gọn trong một run (không được sửa XML).
 - **S5/S7** — test **tất định**: render hai lần cùng đầu vào → output giống từng byte (ID, thứ tự zip, timestamp entry zip).
 - **S7 (ảnh)** — nhận diện PNG/JPEG/GIF theo magic bytes; ảnh trong header/footer.
-- **Định vị (G3)** — đọc code cho thấy docx-handlebars thiếu đúng các thứ docgen định làm khác: scope theo cấu trúc, lỗi có vị trí, linter/schema, formatter VN, an toàn đầu vào, output tất định. Kiến trúc "render trên XML thô" của họ cũng khó sửa thành scope theo cấu trúc → đóng góp vào đó gần như là viết lại. Cổng G3 vẫn cần chạy thử trên template VN thật để xác nhận.
+- **Định vị (G3)** — đọc code cho thấy docx-handlebars thiếu đúng các thứ bloomcast định làm khác: scope theo cấu trúc, lỗi có vị trí, linter/schema, formatter VN, an toàn đầu vào, output tất định. Kiến trúc "render trên XML thô" của họ cũng khó sửa thành scope theo cấu trúc → đóng góp vào đó gần như là viết lại. Cổng G3 vẫn cần chạy thử trên template VN thật để xác nhận.

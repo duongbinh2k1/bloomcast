@@ -1,24 +1,24 @@
-# docgen-server + Gotenberg (LibreOffice) for PDF output. The server image
+# bloomcast-server + Gotenberg (LibreOffice) for PDF output. The server image
 # also carries fonts for the experimental in-process Typst backend
 # (`"options": {"engine": "typst"}`); "auto" still uses LibreOffice.
 #   docker compose -f docker/compose.yaml up --build
 #   curl localhost:8080/healthz
 services:
-  docgen:
+  bloomcast:
     build:
       context: ..
       dockerfile: docker/server.Dockerfile
     ports:
       - "8080:8080"
     environment:
-      DOCGEN_GOTENBERG_URL: http://gotenberg:3000
-      DOCGEN_TIMEOUT_SECS: "60"
-      DOCGEN_MAX_BODY_MB: "50"
-      # DOCGEN_API_KEY: change-me
+      BLOOMCAST_GOTENBERG_URL: http://gotenberg:3000
+      BLOOMCAST_TIMEOUT_SECS: "60"
+      BLOOMCAST_MAX_BODY_MB: "50"
+      # BLOOMCAST_API_KEY: change-me
       RUST_LOG: info
     volumes:
-      # Stored templates (/v1/templates); DOCGEN_TEMPLATE_DIR in the image.
-      - templates:/var/lib/docgen/templates
+      # Stored templates (/v1/templates); BLOOMCAST_TEMPLATE_DIR in the image.
+      - templates:/var/lib/bloomcast/templates
     depends_on:
       - gotenberg
     restart: unless-stopped
@@ -27,7 +27,7 @@ services:
     build:
       context: .
       dockerfile: gotenberg.Dockerfile
-    # Not published: only docgen talks to it.
+    # Not published: only bloomcast talks to it.
     command:
       - gotenberg
       - --api-timeout=60s

@@ -1,4 +1,4 @@
-# docgen — Tài liệu dự án
+# bloomcast — Tài liệu dự án
 
 > English (bản gốc): [../README.md](../README.md)
 

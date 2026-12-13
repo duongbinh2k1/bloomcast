@@ -15,7 +15,7 @@ const MAX_PARA_ID: u32 = 0x8000_0000;
 /// Word truncates bookmark names longer than this.
 const MAX_BOOKMARK_NAME: usize = 40;
 
-/// Returns an error message if the rendered XML cannot be read back (a docgen bug).
+/// Returns an error message if the rendered XML cannot be read back (a bloomcast bug).
 pub(super) fn fix(part: &str, xml: &[u8]) -> Result<Vec<u8>, String> {
     if crate::normalize::drawingml(part) {
         // A text body must hold a paragraph; DrawingML table cells hold a

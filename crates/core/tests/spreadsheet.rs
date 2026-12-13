@@ -3,7 +3,7 @@
 
 use std::io::{Cursor, Read, Write};
 
-use docgen_core::{Engine, Options};
+use bloomcast_core::{Engine, Options};
 use serde_json::{Value, json};
 
 const MAIN: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
@@ -390,7 +390,7 @@ fn sheets_without_tags_stay_byte_identical() {
 /// duplicated, tags inserted) never panic and never give broken XML.
 #[test]
 fn random_sheets_never_break_the_output() {
-    use docgen_core::ooxml::{Limits, Package};
+    use bloomcast_core::ooxml::{Limits, Package};
     let root =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/spreadsheet-report");
     let template = std::fs::read(root.join("template.xlsx")).unwrap();

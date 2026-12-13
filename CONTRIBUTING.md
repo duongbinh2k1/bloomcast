@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for your interest! docgen is early; read [`docs/README.md`](docs/README.md) first.
+Thanks for your interest! bloomcast is early; read [`docs/README.md`](docs/README.md) first.
 
 - **Docs are bilingual.** English in `docs/` is the source of truth; update the Vietnamese copy in `docs/vi/` in the same change.
 - **Decisions** live in `docs/adr/`. To change one, add a new ADR (both languages) instead of editing an old one.

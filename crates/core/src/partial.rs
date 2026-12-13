@@ -8,7 +8,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use docgen_ooxml::{Limits, Package};
+use bloomcast_ooxml::{Limits, Package};
 use quick_xml::Reader;
 use quick_xml::events::Event;
 

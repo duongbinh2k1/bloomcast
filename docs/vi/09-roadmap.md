@@ -11,7 +11,7 @@
 - [x] Đọc code office2pdf → `13-office2pdf-notes.md`.
 - [x] Đọc code docx-handlebars (gộp run) → `14-docx-handlebars-notes.md`.
 - [x] Spike chuẩn hóa run trên template thật.
-- [ ] Chốt tên dự án (`docgen` đã bị chiếm trên crates.io), kiểm tra trùng tên crate/npm/pypi (Q1; `docgen` là tên tạm).
+- [ ] Chốt tên dự án (`bloomcast` đã bị chiếm trên crates.io), kiểm tra trùng tên crate/npm/pypi (Q1; `bloomcast` là tên tạm).
 
 **Xong khi**: có báo cáo spike trong `10-open-questions.md`, cổng G1–G4 có kết quả.
 
@@ -31,12 +31,12 @@
 - [x] Linter đầy đủ + JSON Schema (kiểm dữ liệu, W105 track changes, W201 từ backend PDF trong server).
 - [x] Quản lý template có version trên server, `/lint`, `/schema`, OpenAPI.
 - [x] Binding Python, WASM; preview trong browser (demo page).
-- [x] Visual regression test + báo cáo fidelity (`docgen-fidelity`; còn thiếu PDF tham chiếu từ Word cho các fixture).
+- [x] Visual regression test + báo cáo fidelity (`bloomcast-fidelity`; còn thiếu PDF tham chiếu từ Word cho các fixture).
 - [x] Lặp nhiều hàng/bảng, `pagebreak`, lặp section (`scope="section"`), strict mode.
 - [ ] Backend Typst tự viết (tham khảo office2pdf, ADR-0006) cho safe subset, thử nghiệm qua `engine=typst`.
 
 ## v0.3 — Đường nhanh
-- [x] `docgen-convert` + trait Converter + Router (làm sớm, ở S9/T6).
+- [x] `bloomcast-convert` + trait Converter + Router (làm sớm, ở S9/T6).
 - [x] Router tự chọn backend; safe subset đo theo office2pdf; W201 trong linter. (`engine=auto` lùi từ Typst sang backend sau; W201 trong `/v1/lint` của server; so với office2pdf xem `08-testing-fidelity.md`.)
 - [x] Batch job + webhook (`/v1/jobs`, trong bộ nhớ, ADR-0007).
 - [x] Template con (`{{> ten}}`, fixture `sub-templates`).

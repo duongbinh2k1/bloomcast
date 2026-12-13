@@ -1,4 +1,4 @@
-//! docgen-server: The OpenAPI document matches the routes.
+//! bloomcast-server: The OpenAPI document matches the routes.
 
 mod common;
 
@@ -31,7 +31,7 @@ const ROUTES: &[&str] = &[
 
 #[tokio::test]
 async fn openapi_describes_every_route_and_is_served() {
-    let spec: Value = serde_json::from_str(docgen_server::OPENAPI).unwrap();
+    let spec: Value = serde_json::from_str(bloomcast_server::OPENAPI).unwrap();
     assert_eq!(spec["openapi"], "3.1.0");
     let mut described = Vec::new();
     for (path, item) in spec["paths"].as_object().unwrap() {
@@ -61,7 +61,7 @@ async fn openapi_describes_every_route_and_is_served() {
         assert!(!unrouted, "{route}: {}", reply.status);
     }
     // Every $ref points at a schema that exists.
-    let text = docgen_server::OPENAPI;
+    let text = bloomcast_server::OPENAPI;
     for part in text.split("\"#/components/schemas/").skip(1) {
         let name = &part[..part.find('"').unwrap()];
         assert!(

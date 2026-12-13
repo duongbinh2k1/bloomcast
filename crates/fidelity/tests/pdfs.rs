@@ -3,8 +3,8 @@
 use std::process::Command;
 use std::sync::Arc;
 
-use docgen_fidelity::{compare, rasterize};
-use docgen_typst::{FontSet, Options, convert};
+use bloomcast_fidelity::{compare, rasterize};
+use bloomcast_typst::{FontSet, Options, convert};
 
 const DPI: f32 = 50.0;
 
@@ -38,12 +38,12 @@ fn a_pdf_matches_itself_and_not_another_document() {
 
 #[test]
 fn compare_command_prints_scores_and_writes_diffs() {
-    let dir = std::env::temp_dir().join(format!("docgen-fidelity-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("bloomcast-fidelity-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let (a, b) = (dir.join("a.pdf"), dir.join("b.pdf"));
     std::fs::write(&a, pdf("sub-templates")).unwrap();
     std::fs::write(&b, pdf("table-vertical-merge")).unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_docgen-fidelity"))
+    let out = Command::new(env!("CARGO_BIN_EXE_bloomcast-fidelity"))
         .args([
             "compare",
             a.to_str().unwrap(),

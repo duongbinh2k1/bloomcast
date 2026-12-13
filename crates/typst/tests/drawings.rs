@@ -2,9 +2,9 @@
 
 mod common;
 
+use bloomcast_typst::model::Block;
+use bloomcast_typst::{Error, Mode, Options, convert, read_model, typst_source};
 use common::{BEST_EFFORT, docx_from, docx_with_body, docx_with_media, fonts};
-use docgen_typst::model::Block;
-use docgen_typst::{Error, Mode, Options, convert, read_model, typst_source};
 
 #[test]
 fn cell_borders_override_the_table_per_side() {
@@ -68,7 +68,7 @@ fn text_wraps_beside_a_floating_picture() {
     let source = &rendered.source;
     // 100pt picture at the right edge with a 9pt gap on its left.
     assert_eq!(
-        source.matches("#docgen-wrap(\"right\", 109pt,").count(),
+        source.matches("#bloomcast-wrap(\"right\", 109pt,").count(),
         1,
         "{source}"
     );
@@ -134,9 +134,15 @@ fn frames_are_grouped_and_placed() {
     let rendered = convert(&docx, &fonts(), BEST_EFFORT).unwrap();
     let source = &rendered.source;
     // The drop cap and the side frame each start a wrap.
-    assert_eq!(source.matches("#docgen-wrap(").count(), 2, "{source}");
-    assert!(source.contains("#docgen-wrap(\"left\", auto,"), "{source}");
-    assert!(source.contains("#docgen-wrap(\"left\", 129pt,"), "{source}");
+    assert_eq!(source.matches("#bloomcast-wrap(").count(), 2, "{source}");
+    assert!(
+        source.contains("#bloomcast-wrap(\"left\", auto,"),
+        "{source}"
+    );
+    assert!(
+        source.contains("#bloomcast-wrap(\"left\", 129pt,"),
+        "{source}"
+    );
     assert!(
         source.contains("height: 0pt, sticky: true)[#context place("),
         "{source}"

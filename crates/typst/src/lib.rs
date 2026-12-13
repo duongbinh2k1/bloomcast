@@ -1,7 +1,7 @@
 //! Fast PDF path (ADR-0006): rendered DOCX → DocModel (safe subset, styles
 //! resolved) → Typst source → `typst` → PDF, in process.
 //!
-//! Written for docgen, using office2pdf (Apache-2.0) as a reading reference
+//! Written for bloomcast, using office2pdf (Apache-2.0) as a reading reference
 //! only (docs/13-office2pdf-notes.md); no code is copied from it.
 
 mod drawing;
@@ -18,12 +18,14 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use docgen_convert::{ConvertError, ConvertFuture, ConvertRequest, Converter, Gap, OutputFormat};
+use bloomcast_convert::{
+    ConvertError, ConvertFuture, ConvertRequest, Converter, Gap, OutputFormat,
+};
 use typst_layout::PagedDocument;
 
 pub use fonts::{FontSet, LineMetrics};
 
-/// Backend name in `engine=` and the `X-Docgen-Engine` header.
+/// Backend name in `engine=` and the `X-Bloomcast-Engine` header.
 pub const NAME: &str = "typst";
 
 /// Typst memo results unused for this many compilations are dropped. Each
@@ -303,7 +305,7 @@ impl Converter for TypstConverter {
         let fonts = Arc::clone(&self.fonts);
         let running = Arc::clone(&self.running);
         Box::pin(async move {
-            if request.input != docgen_convert::InputFormat::Docx {
+            if request.input != bloomcast_convert::InputFormat::Docx {
                 return Err(ConvertError::Unsupported {
                     backend: NAME,
                     message: format!("{} files are not supported", request.input.extension()),

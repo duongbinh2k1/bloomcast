@@ -1,6 +1,6 @@
 [package]
-name = "docgen-server"
-description = "docgen HTTP server (axum): render templates to DOCX/PDF."
+name = "bloomcast-server"
+description = "bloomcast HTTP server (axum): render templates to DOCX/PDF."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,15 +8,15 @@ license.workspace = true
 publish.workspace = true
 
 [[bin]]
-name = "docgen-server"
+name = "bloomcast-server"
 path = "src/main.rs"
 
 [dependencies]
 axum.workspace = true
 base64.workspace = true
-docgen-convert.workspace = true
-docgen-typst.workspace = true
-docgen-core.workspace = true
+bloomcast-convert.workspace = true
+bloomcast-typst.workspace = true
+bloomcast-core.workspace = true
 reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true

@@ -1,6 +1,6 @@
 ---
 name: Bug report
-about: A template renders wrong or docgen fails
+about: A template renders wrong or bloomcast fails
 labels: bug
 ---
 

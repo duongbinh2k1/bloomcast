@@ -21,6 +21,38 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
 
 [[package]]
+name = "bloomcast-core"
+version = "0.0.0"
+dependencies = [
+ "base64",
+ "bloomcast-ooxml",
+ "quick-xml",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "unicode-normalization",
+]
+
+[[package]]
+name = "bloomcast-core-fuzz"
+version = "0.0.0"
+dependencies = [
+ "bloomcast-core",
+ "libfuzzer-sys",
+ "quick-xml",
+ "serde_json",
+]
+
+[[package]]
+name = "bloomcast-ooxml"
+version = "0.0.0"
+dependencies = [
+ "quick-xml",
+ "thiserror",
+ "zip",
+]
+
+[[package]]
 name = "bumpalo"
 version = "3.20.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -66,38 +98,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fd9ae8fcb3ea71b0b26338b4ffb13006bb175de8fd07921089a906ce7e5e6945"
 dependencies = [
  "cfg-if",
-]
-
-[[package]]
-name = "docgen-core"
-version = "0.0.0"
-dependencies = [
- "base64",
- "docgen-ooxml",
- "quick-xml",
- "serde",
- "serde_json",
- "thiserror",
- "unicode-normalization",
-]
-
-[[package]]
-name = "docgen-core-fuzz"
-version = "0.0.0"
-dependencies = [
- "docgen-core",
- "libfuzzer-sys",
- "quick-xml",
- "serde_json",
-]
-
-[[package]]
-name = "docgen-ooxml"
-version = "0.0.0"
-dependencies = [
- "quick-xml",
- "thiserror",
- "zip",
 ]
 
 [[package]]

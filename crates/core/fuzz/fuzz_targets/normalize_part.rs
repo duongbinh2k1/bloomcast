@@ -2,7 +2,7 @@
 //! Run: `cargo +nightly fuzz run normalize_part` in `crates/core`.
 #![no_main]
 
-use docgen_core::normalize::{Delimiters, normalize_part};
+use bloomcast_core::normalize::{Delimiters, normalize_part};
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|xml: &[u8]| {

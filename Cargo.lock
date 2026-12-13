@@ -243,6 +243,140 @@ dependencies = [
 ]
 
 [[package]]
+name = "bloomcast-cli"
+version = "0.0.0"
+dependencies = [
+ "bloomcast-core",
+ "clap",
+ "serde_json",
+ "zip",
+]
+
+[[package]]
+name = "bloomcast-convert"
+version = "0.0.0"
+dependencies = [
+ "axum",
+ "reqwest",
+ "thiserror",
+ "tokio",
+]
+
+[[package]]
+name = "bloomcast-core"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "bloomcast-ooxml",
+ "proptest",
+ "quick-xml 0.42.0",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "unicode-normalization",
+ "zip",
+]
+
+[[package]]
+name = "bloomcast-fidelity"
+version = "0.0.0"
+dependencies = [
+ "bloomcast-convert",
+ "bloomcast-typst",
+ "clap",
+ "hayro",
+ "png 0.18.1",
+ "serde",
+ "serde_json",
+ "tokio",
+ "typst-assets",
+]
+
+[[package]]
+name = "bloomcast-node"
+version = "0.0.0"
+dependencies = [
+ "bloomcast-core",
+ "napi",
+ "napi-build",
+ "napi-derive",
+ "serde_json",
+]
+
+[[package]]
+name = "bloomcast-ooxml"
+version = "0.0.0"
+dependencies = [
+ "quick-xml 0.42.0",
+ "thiserror",
+ "zip",
+]
+
+[[package]]
+name = "bloomcast-python"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "bloomcast-core",
+ "pyo3",
+ "pyo3-build-config",
+ "serde_json",
+]
+
+[[package]]
+name = "bloomcast-server"
+version = "0.0.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "bloomcast-convert",
+ "bloomcast-core",
+ "bloomcast-typst",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+ "tower",
+ "tower-http",
+ "tracing",
+ "tracing-subscriber",
+ "typst-assets",
+ "zip",
+]
+
+[[package]]
+name = "bloomcast-typst"
+version = "0.0.0"
+dependencies = [
+ "bloomcast-convert",
+ "bloomcast-ooxml",
+ "comemo",
+ "metafile",
+ "quick-xml 0.42.0",
+ "thiserror",
+ "tokio",
+ "ttf-parser",
+ "typst",
+ "typst-assets",
+ "typst-layout",
+ "typst-pdf",
+ "unicode-normalization",
+]
+
+[[package]]
+name = "bloomcast-wasm"
+version = "0.0.0"
+dependencies = [
+ "bloomcast-core",
+ "js-sys",
+ "serde",
+ "serde-wasm-bindgen",
+ "serde_json",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "bumpalo"
 version = "3.20.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -637,140 +771,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
-]
-
-[[package]]
-name = "docgen-cli"
-version = "0.0.0"
-dependencies = [
- "clap",
- "docgen-core",
- "serde_json",
- "zip",
-]
-
-[[package]]
-name = "docgen-convert"
-version = "0.0.0"
-dependencies = [
- "axum",
- "reqwest",
- "thiserror",
- "tokio",
-]
-
-[[package]]
-name = "docgen-core"
-version = "0.0.0"
-dependencies = [
- "base64 0.22.1",
- "docgen-ooxml",
- "proptest",
- "quick-xml 0.42.0",
- "serde",
- "serde_json",
- "thiserror",
- "unicode-normalization",
- "zip",
-]
-
-[[package]]
-name = "docgen-fidelity"
-version = "0.0.0"
-dependencies = [
- "clap",
- "docgen-convert",
- "docgen-typst",
- "hayro",
- "png 0.18.1",
- "serde",
- "serde_json",
- "tokio",
- "typst-assets",
-]
-
-[[package]]
-name = "docgen-node"
-version = "0.0.0"
-dependencies = [
- "docgen-core",
- "napi",
- "napi-build",
- "napi-derive",
- "serde_json",
-]
-
-[[package]]
-name = "docgen-ooxml"
-version = "0.0.0"
-dependencies = [
- "quick-xml 0.42.0",
- "thiserror",
- "zip",
-]
-
-[[package]]
-name = "docgen-python"
-version = "0.0.0"
-dependencies = [
- "base64 0.22.1",
- "docgen-core",
- "pyo3",
- "pyo3-build-config",
- "serde_json",
-]
-
-[[package]]
-name = "docgen-server"
-version = "0.0.0"
-dependencies = [
- "axum",
- "base64 0.22.1",
- "docgen-convert",
- "docgen-core",
- "docgen-typst",
- "reqwest",
- "serde",
- "serde_json",
- "sha2",
- "tokio",
- "tower",
- "tower-http",
- "tracing",
- "tracing-subscriber",
- "typst-assets",
- "zip",
-]
-
-[[package]]
-name = "docgen-typst"
-version = "0.0.0"
-dependencies = [
- "comemo",
- "docgen-convert",
- "docgen-ooxml",
- "metafile",
- "quick-xml 0.42.0",
- "thiserror",
- "tokio",
- "ttf-parser",
- "typst",
- "typst-assets",
- "typst-layout",
- "typst-pdf",
- "unicode-normalization",
-]
-
-[[package]]
-name = "docgen-wasm"
-version = "0.0.0"
-dependencies = [
- "docgen-core",
- "js-sys",
- "serde",
- "serde-wasm-bindgen",
- "serde_json",
- "wasm-bindgen",
 ]
 
 [[package]]

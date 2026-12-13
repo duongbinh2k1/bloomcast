@@ -10,9 +10,9 @@ use super::{Generator, pt};
 use crate::model::{Block, Columns, Section};
 
 /// Label of the metadata written when a grid of columns runs past its page.
-pub const OVERFLOW_LABEL: &str = "docgen-columns-overflow";
+pub const OVERFLOW_LABEL: &str = "bloomcast-columns-overflow";
 /// Marks columns that could not be balanced on their page.
-pub const UNBALANCED_LABEL: &str = "docgen-columns-unbalanced";
+pub const UNBALANCED_LABEL: &str = "bloomcast-columns-unbalanced";
 
 /// Lays out `body` in `n` columns as Word does before a continuous break:
 /// the shortest height that holds all of it, found by halving between an
@@ -20,14 +20,14 @@ pub const UNBALANCED_LABEL: &str = "docgen-columns-unbalanced";
 /// with an available height report the height of their tallest column,
 /// or the whole height when the text does not fit. Text taller than the
 /// room left flows on as plain columns.
-const BALANCE_HELPER: &str = "#let docgen-balance(n, gap, width, bottom, body) = context {
+const BALANCE_HELPER: &str = "#let bloomcast-balance(n, gap, width, bottom, body) = context {
   let cols(h) = measure(width: width, height: h, block(columns(n, gutter: gap, body))).height
   let fits(h) = cols(h) < h
   let full = measure(width: (width - gap * (n - 1)) / n, body).height
   let room = bottom - here().position().y
   if full / n > room or not fits(room) {
     columns(n, gutter: gap, body)
-    [#metadata(none) <docgen-columns-unbalanced>]
+    [#metadata(none) <bloomcast-columns-unbalanced>]
   } else {
     let lo = full / n
     let hi = room
@@ -59,7 +59,7 @@ impl Generator<'_> {
             .iter()
             .map(|(_, space)| pt(*space))
             .collect();
-        let start = format!("docgen-columns-{index}");
+        let start = format!("bloomcast-columns-{index}");
         let _ = writeln!(
             self.out,
             "#metadata(none) <{start}>\n#grid(columns: ({},), column-gutter: ({},),",
@@ -114,7 +114,7 @@ impl Generator<'_> {
                 })
                 .collect()
         };
-        let _ = writeln!(self.out, "#metadata(none) <docgen-sep-start-{index}>");
+        let _ = writeln!(self.out, "#metadata(none) <bloomcast-sep-start-{index}>");
         Separator {
             index,
             xs,
@@ -127,7 +127,7 @@ impl Generator<'_> {
     pub(super) fn separator_end(&mut self, separator: Separator) {
         let _ = writeln!(
             self.out,
-            "#metadata(none) <docgen-sep-end-{}>",
+            "#metadata(none) <bloomcast-sep-end-{}>",
             separator.index
         );
         self.separators.push(separator);
@@ -147,7 +147,7 @@ impl Generator<'_> {
             .map(|s| {
                 let xs: Vec<String> = s.xs.iter().map(|x| pt(*x)).collect();
                 format!(
-                    "(<docgen-sep-start-{i}>, <docgen-sep-end-{i}>, ({},), {}, {})",
+                    "(<bloomcast-sep-start-{i}>, <bloomcast-sep-end-{i}>, ({},), {}, {})",
                     xs.join(", "),
                     pt(s.top),
                     pt(s.bottom),
@@ -178,7 +178,7 @@ impl Generator<'_> {
         let width = self.page.width - self.page.margin_left - self.page.margin_right;
         let _ = writeln!(
             self.out,
-            "#docgen-balance({}, {}, {}, {})[",
+            "#bloomcast-balance({}, {}, {}, {})[",
             columns.count,
             pt(columns.gap),
             pt(width),

@@ -8,7 +8,7 @@ use axum::body::Bytes;
 use axum::extract::{FromRequest, Multipart, Path, Query, Request, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use docgen_core::{Engine, Options};
+use bloomcast_core::{Engine, Options};
 use serde::Deserialize;
 use serde_json::{Value, json};
 

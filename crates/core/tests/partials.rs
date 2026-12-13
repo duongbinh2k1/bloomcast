@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::io::{Cursor, Read, Write};
 
-use docgen_core::{CoreError, Engine, Options};
+use bloomcast_core::{CoreError, Engine, Options};
 use serde_json::json;
 use zip::write::SimpleFileOptions;
 use zip::{ZipArchive, ZipWriter};
@@ -70,7 +70,7 @@ fn document(docx: &[u8]) -> String {
     text
 }
 
-fn errors(result: Result<docgen_core::CompiledTemplate, CoreError>) -> Vec<String> {
+fn errors(result: Result<bloomcast_core::CompiledTemplate, CoreError>) -> Vec<String> {
     match result {
         Err(CoreError::Template(diagnostics)) => diagnostics
             .iter()

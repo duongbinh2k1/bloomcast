@@ -1,7 +1,7 @@
 //! Run normalization (S2): tags split across runs are merged into the first run,
 //! everything else stays byte-identical.
 
-use docgen_core::normalize::{Delimiters, NormalizedPart, SpanKind, normalize_part};
+use bloomcast_core::normalize::{Delimiters, NormalizedPart, SpanKind, normalize_part};
 
 const W: &str = r#"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main""#;
 

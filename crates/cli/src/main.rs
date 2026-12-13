@@ -1,4 +1,4 @@
-//! `docgen` command-line interface (`docs/07-api.md` §CLI).
+//! `bloomcast` command-line interface (`docs/07-api.md` §CLI).
 //!
 //! Exit codes: 0 success, 1 template/data/IO error (or warnings with
 //! `--deny-warnings`), 2 invalid command line.
@@ -7,14 +7,18 @@ use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
 
+use bloomcast_core::{CoreError, Diagnostic, Engine, Options};
 use clap::{Parser, Subcommand, ValueEnum};
-use docgen_core::{CoreError, Diagnostic, Engine, Options};
 
 /// Path meaning standard input/output.
 const STDIO: &str = "-";
 
 #[derive(Parser)]
-#[command(name = "docgen", version, about = "Fill JSON data into DOCX templates")]
+#[command(
+    name = "bloomcast",
+    version,
+    about = "Fill JSON data into DOCX templates"
+)]
 struct Cli {
     #[command(subcommand)]
     command: Command,

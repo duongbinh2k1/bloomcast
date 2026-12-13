@@ -183,7 +183,7 @@ impl Generator<'_> {
 
 /// The label marking where section `index` starts.
 fn section_label(index: usize) -> String {
-    format!("docgen-section-{index}")
+    format!("bloomcast-section-{index}")
 }
 
 /// `image(...)` for a picture of the document at its Word size.

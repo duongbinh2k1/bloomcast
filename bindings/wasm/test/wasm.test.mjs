@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { Engine, version } = require("../pkg/node/docgen.js");
+const { Engine, version } = require("../pkg/node/bloomcast.js");
 const fixture = (name, file = "template.docx") =>
   new Uint8Array(readFileSync(new URL(`../../../fixtures/${name}/${file}`, import.meta.url)));
 const json = (name) => JSON.parse(Buffer.from(fixture(name, "data.json")).toString("utf8"));
@@ -35,11 +35,11 @@ test("renderWithReport returns warnings", () => {
   assert.equal(warnings[0].location.part, "word/document.xml");
 });
 
-test("errors are DocgenErrors with a code and diagnostics", () => {
+test("errors are BloomcastErrors with a code and diagnostics", () => {
   const strict = new Engine({ strict: true }).compile(fixture("formatters-vi"));
   assert.throws(() => strict.render({}), (err) => {
     assert.ok(err instanceof Error);
-    assert.equal(err.name, "DocgenError");
+    assert.equal(err.name, "BloomcastError");
     assert.equal(err.code, "E011");
     assert.ok(Array.isArray(err.diagnostics));
     return true;

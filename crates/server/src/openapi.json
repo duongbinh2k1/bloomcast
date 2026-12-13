@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "docgen",
+    "title": "bloomcast",
     "version": "0.0.0",
     "license": {
       "name": "Apache-2.0",
@@ -81,29 +81,29 @@
           "200": {
             "description": "The file",
             "headers": {
-              "X-Docgen-Engine": {
+              "X-Bloomcast-Engine": {
                 "schema": {
                   "type": "string"
                 },
-                "description": "`docgen` for DOCX, else the PDF backend"
+                "description": "`bloomcast` for DOCX, else the PDF backend"
               },
-              "X-Docgen-Warnings": {
+              "X-Bloomcast-Warnings": {
                 "schema": {
                   "type": "integer"
                 }
               },
-              "X-Docgen-Warning-Codes": {
+              "X-Bloomcast-Warning-Codes": {
                 "schema": {
                   "type": "string"
                 }
               },
-              "X-Docgen-Template": {
+              "X-Bloomcast-Template": {
                 "schema": {
                   "type": "string"
                 },
                 "description": "`id@version` of a stored template"
               },
-              "X-Docgen-Fallback": {
+              "X-Bloomcast-Fallback": {
                 "schema": {
                   "type": "string"
                 },
@@ -1119,7 +1119,7 @@
             }
           },
           "400": {
-            "description": "Malformed job (`BAD_REQUEST`): no or too many items, a bad engine, or a webhook URL whose host is not allowed (webhooks are off unless the operator sets `DOCGEN_WEBHOOK_HOSTS`)",
+            "description": "Malformed job (`BAD_REQUEST`): no or too many items, a bad engine, or a webhook URL whose host is not allowed (webhooks are off unless the operator sets `BLOOMCAST_WEBHOOK_HOSTS`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1418,7 +1418,7 @@
       "apiKey": {
         "type": "http",
         "scheme": "bearer",
-        "description": "Needed on /v1/* when the server sets DOCGEN_API_KEY"
+        "description": "Needed on /v1/* when the server sets BLOOMCAST_API_KEY"
       }
     },
     "schemas": {
@@ -1700,7 +1700,7 @@
             "type": "array",
             "minItems": 1,
             "items": {},
-            "description": "One data value per document; at most `DOCGEN_JOB_MAX_ITEMS` (default 1000)"
+            "description": "One data value per document; at most `BLOOMCAST_JOB_MAX_ITEMS` (default 1000)"
           },
           "output": {
             "type": "string",
@@ -1717,7 +1717,7 @@
           "webhook": {
             "type": "string",
             "format": "uri",
-            "description": "Called with the final `JobStatus` (POST, JSON) when the job ends; `X-Docgen-Job` names the job and, with `DOCGEN_WEBHOOK_SECRET`, `X-Docgen-Signature: sha256=<HMAC-SHA256 of the body>`. Up to 3 attempts, no redirects. Only hosts in `DOCGEN_WEBHOOK_HOSTS`."
+            "description": "Called with the final `JobStatus` (POST, JSON) when the job ends; `X-Bloomcast-Job` names the job and, with `BLOOMCAST_WEBHOOK_SECRET`, `X-Bloomcast-Signature: sha256=<HMAC-SHA256 of the body>`. Up to 3 attempts, no redirects. Only hosts in `BLOOMCAST_WEBHOOK_HOSTS`."
           }
         }
       },
@@ -1741,7 +1741,7 @@
           },
           "engine": {
             "type": "string",
-            "description": "`docgen` for DOCX, else the PDF backend"
+            "description": "`bloomcast` for DOCX, else the PDF backend"
           },
           "size": {
             "type": "integer"
@@ -1815,7 +1815,7 @@
           "expires": {
             "type": "string",
             "format": "date-time",
-            "description": "When a finished job and its files are forgotten (`DOCGEN_JOB_TTL_SECS`)"
+            "description": "When a finished job and its files are forgotten (`BLOOMCAST_JOB_TTL_SECS`)"
           },
           "url": {
             "type": "string"

@@ -29,7 +29,7 @@ Docmosis, Aspose.Words, Windward, Foxit Document Generation, Adobe Document Gene
 DocuGenerate, PDFMonkey, APITemplate, CraftMyPDF, PDF Generator API, DocRaptor… Phần lớn dựa trên HTML hoặc trình kéo thả, trả phí theo số tài liệu.
 
 ## 5. Mảnh ghép (không phải đối thủ — dùng lại)
-| Mảnh | Giấy phép | Vai trò với docgen |
+| Mảnh | Giấy phép | Vai trò với bloomcast |
 |---|---|---|
 | **office2pdf** | Apache-2.0 | Thư viện Rust thuần chuyển DOCX/XLSX/PPTX → PDF **qua Typst** (typst 0.15), không cần LibreOffice/Chromium/Docker; có WASM, PDF/A-2b, CLI. v0.11.1 (23/11/2026), ~21 bản phát hành từ 02/2026. **Tài liệu tham khảo chính** cho backend Typst tự viết, và chuẩn so sánh trong spike — xem [ADR-0006](adr/0006-own-typst-backend-reference-office2pdf.md) |
 | **Gotenberg** | MIT | API Docker bọc Chromium + LibreOffice. Bản 8.x (8.30.x); image đầy đủ ~669 MiB, biến thể chỉ LibreOffice ~422 MiB. Image chính thức là `gotenberg/gotenberg` (repo `thecodingmachine/gotenberg` đã deprecated) → converter dự phòng |
@@ -37,7 +37,7 @@ DocuGenerate, PDFMonkey, APITemplate, CraftMyPDF, PDF Generator API, DocRaptor�
 | **docx-rs** | MIT | Đọc/ghi DOCX mức cao; office2pdf dùng bản fork `office2pdf-docx-rs` |
 
 ## Khoảng trống
-| Khoảng trống | Ai đang bỏ ngỏ | docgen làm gì |
+| Khoảng trống | Ai đang bỏ ngỏ | bloomcast làm gì |
 |---|---|---|
 | Đủ tính năng + mở thật + được làm SaaS | Carbone, docxtemplater | Apache-2.0, không paywall |
 | Một engine cho nhiều ngôn ngữ | Hầu hết (docx-handlebars có WASM nhưng tính năng mỏng) | Lõi Rust + binding/WASM |
@@ -48,7 +48,7 @@ DocuGenerate, PDFMonkey, APITemplate, CraftMyPDF, PDF Generator API, DocRaptor�
 
 ## Kết luận định vị (sau research 12/2026)
 - Ý tưởng "lõi Rust + WASM + Handlebars cho DOCX" **không còn mới** (docx-handlebars). Khác biệt thật nằm ở: **linter + JSON Schema + quy tắc scope + formatter VN + server/PDF trọn gói + fidelity test công khai**.
-- Bài toán khó nhất về kỹ thuật (DOCX→PDF không LibreOffice) **đã có người làm tốt dưới Apache-2.0** → docgen tự viết nhưng đọc code của họ để làm theo, không mò từ đầu (ADR-0006).
+- Bài toán khó nhất về kỹ thuật (DOCX→PDF không LibreOffice) **đã có người làm tốt dưới Apache-2.0** → bloomcast tự viết nhưng đọc code của họ để làm theo, không mò từ đầu (ADR-0006).
 
 ## Việc cần làm
 - [ ] Thử poi-tl, docxtpl, docxtemplater (bản free), Carbone CE, **docx-handlebars** trên 5 template thật → ghi tính năng thiếu/lỗi vào `10-open-questions.md`.

@@ -16,7 +16,7 @@ pub(crate) use drawing::inline;
 pub(crate) use media::{Media, relative};
 pub(crate) use size::Size;
 
-/// Supplies image bytes for `{"ref": "…"}` values. docgen-core never reads
+/// Supplies image bytes for `{"ref": "…"}` values. bloomcast-core never reads
 /// files or URLs itself; the host decides what a reference means.
 pub trait ImageResolver: Send + Sync {
     /// The image bytes (PNG, JPEG, GIF or BMP), or a message saying why not.

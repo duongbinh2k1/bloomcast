@@ -29,7 +29,7 @@ Docmosis, Aspose.Words, Windward, Foxit Document Generation, Adobe Document Gene
 DocuGenerate, PDFMonkey, APITemplate, CraftMyPDF, PDF Generator API, DocRaptor… Mostly HTML- or drag-and-drop-based, priced per document.
 
 ## 5. Building blocks (not competitors — reuse)
-| Block | License | Role for docgen |
+| Block | License | Role for bloomcast |
 |---|---|---|
 | **office2pdf** | Apache-2.0 | Pure-Rust library converting DOCX/XLSX/PPTX → PDF **via Typst** (typst 0.15), no LibreOffice/Chromium/Docker; has WASM, PDF/A-2b, CLI. v0.11.1 (2026-11-23), ~21 releases since 02/2026. **Main reference** for our own Typst backend, and the comparison baseline in the spike — see [ADR-0006](adr/0006-own-typst-backend-reference-office2pdf.md) |
 | **Gotenberg** | MIT | Docker API wrapping Chromium + LibreOffice. 8.x (8.30.x); full image ~669 MiB, LibreOffice-only variant ~422 MiB. The official image is `gotenberg/gotenberg` (repo `thecodingmachine/gotenberg` is deprecated) → fallback converter |
@@ -37,7 +37,7 @@ DocuGenerate, PDFMonkey, APITemplate, CraftMyPDF, PDF Generator API, DocRaptor�
 | **docx-rs** | MIT | High-level DOCX read/write; office2pdf uses a fork, `office2pdf-docx-rs` |
 
 ## Gaps
-| Gap | Who leaves it open | What docgen does |
+| Gap | Who leaves it open | What bloomcast does |
 |---|---|---|
 | Full features + truly open + SaaS allowed | Carbone, docxtemplater | Apache-2.0, no paywall |
 | One engine for many languages | Most (docx-handlebars has WASM but few features) | Rust core + bindings/WASM |
@@ -48,7 +48,7 @@ DocuGenerate, PDFMonkey, APITemplate, CraftMyPDF, PDF Generator API, DocRaptor�
 
 ## Positioning conclusion (after research, 12/2026)
 - The idea "Rust core + WASM + Handlebars for DOCX" is **no longer new** (docx-handlebars). The real difference is: **linter + JSON Schema + scope rules + Vietnamese formatters + complete server/PDF + public fidelity tests**.
-- The hardest technical problem (DOCX→PDF without LibreOffice) **has already been solved well under Apache-2.0** → docgen writes its own but reads their code and follows it, rather than starting from scratch (ADR-0006).
+- The hardest technical problem (DOCX→PDF without LibreOffice) **has already been solved well under Apache-2.0** → bloomcast writes its own but reads their code and follows it, rather than starting from scratch (ADR-0006).
 
 ## To do
 - [ ] Try poi-tl, docxtpl, docxtemplater (free tier), Carbone CE, **docx-handlebars** on 5 real templates → record missing features/bugs in `10-open-questions.md`.

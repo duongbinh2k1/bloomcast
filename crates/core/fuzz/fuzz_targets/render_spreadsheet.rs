@@ -4,8 +4,8 @@
 //! Run: `cargo +nightly fuzz run render_spreadsheet` in `crates/core`.
 #![no_main]
 
-use docgen_core::ooxml::{Limits, Package};
-use docgen_core::{CoreError, Engine};
+use bloomcast_core::ooxml::{Limits, Package};
+use bloomcast_core::{CoreError, Engine};
 use libfuzzer_sys::fuzz_target;
 
 const TEMPLATE: &[u8] = include_bytes!("../../../../fixtures/spreadsheet-report/template.xlsx");

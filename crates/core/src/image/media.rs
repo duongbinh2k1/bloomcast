@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use base64::Engine as _;
-use docgen_ooxml::{Package, PackageError};
+use bloomcast_ooxml::{Package, PackageError};
 use serde_json::Value;
 
 use super::ImageResolver;
@@ -153,7 +153,7 @@ impl Media {
         let name = (1..)
             .map(|n| {
                 let folder = self.folder.as_deref().unwrap_or(MEDIA_FOLDER);
-                format!("{folder}docgen-image{n}.{}", format.extension())
+                format!("{folder}bloomcast-image{n}.{}", format.extension())
             })
             .find(|name| !self.taken_names.contains(name))
             .unwrap_or_default();
@@ -176,7 +176,7 @@ impl Media {
             return id.clone();
         }
         let id = (1..)
-            .map(|n| format!("rIdDocgenImage{n}"))
+            .map(|n| format!("rIdBloomcastImage{n}"))
             .find(|id| !links.used_ids.contains(id))
             .unwrap_or_default();
         links.used_ids.insert(id.clone());
@@ -191,7 +191,7 @@ impl Media {
             return id.clone();
         }
         let id = (1..)
-            .map(|n| format!("rIdDocgenLink{n}"))
+            .map(|n| format!("rIdBloomcastLink{n}"))
             .find(|id| !links.used_ids.contains(id))
             .unwrap_or_default();
         links.used_ids.insert(id.clone());

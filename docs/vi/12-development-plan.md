@@ -67,7 +67,7 @@
 - Chế độ lenient (W101) / strict.
 - `strip_comments`: xóa `comments*.xml`, relationship, content type và mọi `commentRangeStart/End`/`commentReference` trong thân; phát W104 khi template có comment.
 
-**Đầu ra mốc**: **end-to-end đầu tiên** `docgen render -t t.docx -d d.json -o out.docx` (CLI tối thiểu làm luôn ở đây). Mở bằng Word/LibreOffice không báo lỗi.
+**Đầu ra mốc**: **end-to-end đầu tiên** `bloomcast render -t t.docx -d d.json -o out.docx` (CLI tối thiểu làm luôn ở đây). Mở bằng Word/LibreOffice không báo lỗi.
 
 ### S6 — Formatter (1 tuần)
 - Registry formatter + API đăng ký formatter của host.
@@ -80,7 +80,7 @@
 - Header/footer render với context root.
 
 ### S8 — CLI hoàn chỉnh + bộ fixture (1 tuần)
-- `docgen lint` (mức cơ bản: lỗi cú pháp/scope), `docgen render`, đọc data từ file/stdin.
+- `bloomcast lint` (mức cơ bản: lỗi cú pháp/scope), `bloomcast render`, đọc data từ file/stdin.
 - Bộ fixture theo `08-testing-fidelity.md` cho mọi nhóm case; harness XML golden (chuẩn hóa: bỏ rsid, sắp xếp attribute) + lệnh cập nhật golden có review.
 
 ### S9 — Server tối thiểu + Gotenberg (1–1,5 tuần)
@@ -97,11 +97,11 @@
 
 ## v0.2 — Trải nghiệm người soạn (khung)
 1. Linter đầy đủ + sinh JSON Schema + validate dữ liệu theo schema. **Đã xong: JSON Schema và kiểm dữ liệu (`docs/04-template-syntax.md` §10; CLI, server, Node), W105 cho track changes, W201 từ backend PDF trong `/v1/lint` của server.**
-2. Server: quản lý template có version (`TemplateStore` filesystem), `/lint`, `/schema`, API key, OpenAPI (`utoipa`). **Đã xong (`07-api.md` §Template): kho trong `DOCGEN_TEMPLATE_DIR`, cache template đã compile, `GET /openapi.json` viết tay và đối chiếu với các route.**
+2. Server: quản lý template có version (`TemplateStore` filesystem), `/lint`, `/schema`, API key, OpenAPI (`utoipa`). **Đã xong (`07-api.md` §Template): kho trong `BLOOMCAST_TEMPLATE_DIR`, cache template đã compile, `GET /openapi.json` viết tay và đối chiếu với các route.**
 3. Binding Python (PyO3 + maturin), WASM (wasm-bindgen) + trang demo preview. **Đã xong (`07-api.md` §Python, §WASM); CI test cả hai.**
 4. Visual regression: PDF → PNG, so pixel/SSIM; báo cáo fidelity trong CI.
 5. **Backend Typst tự viết** (ADR-0006, 6–10 tuần), làm theo thứ tự, mỗi bước có fixture + visual test so với Word và office2pdf:
-   - T1: `World` + `FontSet` + trang/lề + đoạn/run cơ bản → PDF đầu tiên. **Đã xong (crate `docgen-typst`), kèm T2, T3, T4 (danh sách) và phần lớn T5 (ảnh, header/footer, `PAGE`/`NUMPAGES`, chú thích cuối trang); T6 đã xong (`engine=auto` thử Typst, chuyển sang LibreOffice khi cần); trạng thái ở `06-converters.md`.**
+   - T1: `World` + `FontSet` + trang/lề + đoạn/run cơ bản → PDF đầu tiên. **Đã xong (crate `bloomcast-typst`), kèm T2, T3, T4 (danh sách) và phần lớn T5 (ảnh, header/footer, `PAGE`/`NUMPAGES`, chú thích cuối trang); T6 đã xong (`engine=auto` thử Typst, chuyển sang LibreOffice khi cần); trạng thái ở `06-converters.md`.**
    - T2: style kế thừa (`styles.xml`, docDefaults), căn lề, khoảng cách, line spacing.
    - T3: bảng (độ rộng cột, viền, nền, gộp ô ngang/dọc, header lặp).
    - T4: danh sách (bullet, đánh số đa cấp cơ bản).

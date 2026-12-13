@@ -1,4 +1,4 @@
-//! docgen core: compiles Office templates and renders them with JSON data.
+//! bloomcast core: compiles Office templates and renders them with JSON data.
 //!
 //! This crate must stay free of file and network I/O so it compiles to `wasm32`.
 //! Compilation and rendering land in later sprints (see `docs/12-development-plan.md`).
@@ -20,9 +20,9 @@ mod slide;
 pub mod syntax;
 mod track_changes;
 
+pub use bloomcast_ooxml as ooxml;
 pub use compile::{CompiledPart, CompiledTemplate, Engine, Options, Rendered};
 pub use diagnostic::{CODES, Diagnostic, Location, TableCell};
-pub use docgen_ooxml as ooxml;
 pub use error::CoreError;
 pub use partial::PartialResolver;
 

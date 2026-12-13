@@ -1,6 +1,6 @@
 [package]
-name = "docgen-wasm"
-description = "WebAssembly binding of docgen (wasm-bindgen), for browsers and Node."
+name = "bloomcast-wasm"
+description = "WebAssembly binding of bloomcast (wasm-bindgen), for browsers and Node."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,7 +11,7 @@ publish.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-docgen-core.workspace = true
+bloomcast-core.workspace = true
 js-sys = "0.3"
 serde.workspace = true
 serde_json.workspace = true

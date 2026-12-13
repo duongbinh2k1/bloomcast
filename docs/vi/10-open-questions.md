@@ -5,7 +5,7 @@
 ## Cần quyết
 | # | Câu hỏi | Lựa chọn | Ghi chú |
 |---|---|---|---|
-| Q1 | Tên dự án | — | **`docgen`, `docgen-core`, `docgen-render` đã bị chiếm trên crates.io** (12/2026) → phải đổi tên trước khi publish. Kiểm tra cả npm, PyPI, GitHub |
+| Q1 | Tên dự án | — | **`bloomcast`, `bloomcast-core`, `bloomcast-render` đã bị chiếm trên crates.io** (12/2026) → phải đổi tên trước khi publish. Kiểm tra cả npm, PyPI, GitHub |
 | Q2 | Nhắm thị trường đầu tiên | VN trước / quốc tế ngay | Ảnh hưởng thứ tự formatter. Tài liệu đã song ngữ: tiếng Anh là bản gốc, tiếng Việt ở `docs/vi/` (2026-12-12) |
 | Q3 | Delimiter mặc định | **Đã chốt**: `{{ }}` (2026-12-12) | Người dùng đồng ý giữ sau khi xem template mẫu. Vẫn cấu hình được. Giữ ADR-0003 |
 | Q4 | Mô hình bền vững | Sponsor / dịch vụ hỗ trợ / bản cloud host | Không ảnh hưởng giấy phép lõi |
@@ -15,7 +15,7 @@
 | Q8 | Dùng `docx-rs` hay tự viết lớp OOXML | docx-rs / quick-xml tự viết | Đề xuất: **tự viết trên quick-xml** cho core — cần giữ nguyên byte các phần không đụng tới để không mất định dạng; docx-rs dựng mô hình đầy đủ nên dễ làm rơi thuộc tính lạ |
 
 ## Cần kiểm chứng (spike)
-- [x] Đã đo so với office2pdf (12/2026, `08-testing-fidelity.md`): backend Typst của docgen đạt điểm cao hơn trên template thật; gộp ô, lặp header bảng và NUMPAGES đã xong. Còn mở: safe subset mở rộng dần theo template thật. Mục gốc: chốt safe subset (đo office2pdf để tham chiếu): justify tiếng Việt, bảng gộp ô (rowspan hiện chỉ cảnh báo), lặp header bảng, NUMPAGES. Typst bản thân đã hỗ trợ `rowspan/colspan`, `table.header(repeat: true)` và `counter(page).final()`.
+- [x] Đã đo so với office2pdf (12/2026, `08-testing-fidelity.md`): backend Typst của bloomcast đạt điểm cao hơn trên template thật; gộp ô, lặp header bảng và NUMPAGES đã xong. Còn mở: safe subset mở rộng dần theo template thật. Mục gốc: chốt safe subset (đo office2pdf để tham chiếu): justify tiếng Việt, bảng gộp ô (rowspan hiện chỉ cảnh báo), lặp header bảng, NUMPAGES. Typst bản thân đã hỗ trợ `rowspan/colspan`, `table.header(repeat: true)` và `counter(page).final()`.
 - [ ] Độ lệch giữa Typst và Word trên template thật có chấp nhận được không.
 - [ ] Chuẩn hóa run xử lý được template Word thật (track changes, field, content control `w:sdt`).
 - [ ] Content control (`w:sdt`) — có nên hỗ trợ làm cách đánh dấu tag thay thế không.
@@ -39,15 +39,15 @@
 ### 2026-12-12 — research bàn giấy
 - Đã có engine template DOCX bằng Rust: **docx-handlebars** (MIT, WASM) và **docxide-template** (MIT, chỉ thay biến). Xem `02-competitors.md`.
 - Đã có **office2pdf** (Apache-2.0): DOCX/XLSX/PPTX → PDF qua Typst, không LibreOffice → đề xuất ADR-0005, sau đó chốt tự viết và tham khảo code của họ (ADR-0006).
-- Tên `docgen*` đã bị chiếm trên crates.io (Q1).
+- Tên `bloomcast*` đã bị chiếm trên crates.io (Q1).
 - Gotenberg 8.30.x, image 422–669 MiB. Chicory → Endive.
 - Chưa xác minh: Typst có mẫu hyphenation tiếng Việt không — **không quan trọng** vì tiếng Việt là ngôn ngữ đơn âm tiết cách nhau bằng dấu cách, justify chỉ cần giãn khoảng trắng, không cần ngắt từ.
 
 ### 2026-12-12 — đọc code office2pdf 0.11.1
-- Ghi chú đầy đủ ở `13-office2pdf-notes.md`. Ý chính: ~105k dòng không tính test; dùng docx-rs nhưng vẫn quét XML thô rất nhiều (củng cố Q8: tự viết `ooxml`); escape markup Typst là nguồn lỗi lớn → docgen đưa text dạng chuỗi code-mode; World không đọc đĩa + evict comemo.
+- Ghi chú đầy đủ ở `13-office2pdf-notes.md`. Ý chính: ~105k dòng không tính test; dùng docx-rs nhưng vẫn quét XML thô rất nhiều (củng cố Q8: tự viết `ooxml`); escape markup Typst là nguồn lỗi lớn → bloomcast đưa text dạng chuỗi code-mode; World không đọc đĩa + evict comemo.
 
 ### 2026-12-12 — đọc code docx-handlebars 0.3.3
-- Ghi chú ở `14-docx-handlebars-notes.md`. Ý chính: ~1.500 dòng; ghép run bằng đếm `{`/`}` trên toàn file (lỗi với `{` lẻ, `delText`, xóa im lặng tab/br); render handlebars thẳng trên XML thô → lặp hàng bảng phải dùng mẹo `removeTableRow`; không giới hạn zip, output không tất định. Củng cố khác biệt của docgen (G3 vẫn cần chạy trên template thật).
+- Ghi chú ở `14-docx-handlebars-notes.md`. Ý chính: ~1.500 dòng; ghép run bằng đếm `{`/`}` trên toàn file (lỗi với `{` lẻ, `delText`, xóa im lặng tab/br); render handlebars thẳng trên XML thô → lặp hàng bảng phải dùng mẹo `removeTableRow`; không giới hạn zip, output không tất định. Củng cố khác biệt của bloomcast (G3 vẫn cần chạy trên template thật).
 
 ## Nhật ký kết quả spike
 ### 2026-12-12 — M0.1 đợt 1: bộ template mẫu của người dùng

@@ -11,7 +11,7 @@
 - [x] Read the office2pdf code → `13-office2pdf-notes.md`.
 - [x] Read the docx-handlebars code (run merging) → `14-docx-handlebars-notes.md`.
 - [x] Run normalization spike on real templates.
-- [ ] Choose the project name (`docgen` is taken on crates.io), check crate/npm/PyPI name availability (Q1; `docgen` is a working name).
+- [ ] Choose the project name (`bloomcast` is taken on crates.io), check crate/npm/PyPI name availability (Q1; `bloomcast` is a working name).
 
 **Done when**: a spike report exists in `10-open-questions.md` and gates G1–G4 have results.
 
@@ -31,12 +31,12 @@
 - [x] Full linter + JSON Schema (data checks, W105 tracked changes, W201 from the PDF backends in the server).
 - [x] Versioned template management on the server, `/lint`, `/schema`, OpenAPI.
 - [x] Python and WASM bindings; in-browser preview (demo page).
-- [x] Visual regression tests + fidelity report (`docgen-fidelity`; Word reference PDFs for the fixtures still to come).
+- [x] Visual regression tests + fidelity report (`bloomcast-fidelity`; Word reference PDFs for the fixtures still to come).
 - [x] Multi-row/table loops, `pagebreak`, section loops (`scope="section"`), strict mode.
 - [ ] Our own Typst backend (referencing office2pdf, ADR-0006) for the safe subset, experimental via `engine=typst`.
 
 ## v0.3 — Fast path
-- [x] `docgen-convert` + Converter trait + Router (done early, in S9/T6).
+- [x] `bloomcast-convert` + Converter trait + Router (done early, in S9/T6).
 - [x] Router picks the backend automatically; safe subset measured against office2pdf; W201 in the linter. (`engine=auto` falls back from Typst; W201 in the server's `/v1/lint`; against office2pdf see `08-testing-fidelity.md`.)
 - [x] Batch jobs + webhooks (`/v1/jobs`, in memory, ADR-0007).
 - [x] Sub-templates (`{{> name}}`, fixture `sub-templates`).

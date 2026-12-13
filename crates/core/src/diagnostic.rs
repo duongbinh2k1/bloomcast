@@ -71,7 +71,7 @@ impl fmt::Display for Diagnostic {
     }
 }
 
-/// Every diagnostic code docgen emits (`docs/04-template-syntax.md` §9).
+/// Every diagnostic code bloomcast emits (`docs/04-template-syntax.md` §9).
 pub const CODES: &[&str] = &[
     "E001", "E002", "E003", "E004", "E005", "E006", "E007", "E008", "E009", "E010", "E011", "E999",
     "W101", "W102", "W103", "W104", "W105", "W201",

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>docgen — in-browser preview</title>
+<title>bloomcast — in-browser preview</title>
 <style>
   :root {
     --paper: oklch(97.5% 0.008 85);
@@ -67,7 +67,7 @@
 </head>
 <body>
 <header>
-  <h1>docgen in the browser</h1>
+  <h1>bloomcast in the browser</h1>
   <p>Lint a DOCX template, see the data it expects, and render it with your JSON. Everything runs here in WebAssembly: the template and the data never leave this page.</p>
 </header>
 <main>
@@ -98,11 +98,11 @@
   </section>
 </main>
 <script type="module">
-import init, { Engine, version } from "../pkg/web/docgen.js";
+import init, { Engine, version } from "../pkg/web/bloomcast.js";
 
 await init();
 const $ = (id) => document.getElementById(id);
-$("version").textContent = `docgen ${version()} (WebAssembly)`;
+$("version").textContent = `bloomcast ${version()} (WebAssembly)`;
 
 let bytes = null, name = "document";
 const engine = () => new Engine({ strict: $("strict").checked, locale: $("locale").value });

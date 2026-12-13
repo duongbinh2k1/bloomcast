@@ -2,7 +2,7 @@
 
 use std::io::{Cursor, Read, Write};
 
-use docgen_core::{CoreError, Engine};
+use bloomcast_core::{CoreError, Engine};
 use serde_json::{Value, json};
 use zip::write::SimpleFileOptions;
 use zip::{ZipArchive, ZipWriter};

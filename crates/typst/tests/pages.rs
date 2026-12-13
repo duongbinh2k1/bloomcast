@@ -2,15 +2,15 @@
 
 mod common;
 
+use bloomcast_typst::model::Block;
+use bloomcast_typst::{Error, Options, convert, read_model, typst_source};
 use common::{BEST_EFFORT, docx_with_body, fixture, fonts};
-use docgen_typst::model::Block;
-use docgen_typst::{Error, Options, convert, read_model, typst_source};
 
 #[test]
 fn headers_and_footers_carry_page_numbers() {
     let body = r#"<w:p><w:r><w:t>Body</w:t></w:r></w:p><w:p><w:r><w:br w:type="page"/></w:r><w:r><w:t>Two</w:t></w:r></w:p><w:sectPr><w:headerReference w:type="default" r:id="rIdH" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"/><w:footerReference w:type="default" r:id="rIdF" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"/><w:titlePg/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440" w:header="720" w:footer="720"/></w:sectPr>"#;
     let mut package =
-        docgen_ooxml::Package::read(&docx_with_body(body), &Default::default()).unwrap();
+        bloomcast_ooxml::Package::read(&docx_with_body(body), &Default::default()).unwrap();
     let w = r#"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main""#;
     package
         .set_part(
@@ -59,7 +59,7 @@ fn headers_and_footers_carry_page_numbers() {
     );
     // titlePg without a first-page header: page 1 has none.
     assert!(
-        source.contains("if p == locate(<docgen-section-0>).page() { none }"),
+        source.contains("if p == locate(<bloomcast-section-0>).page() { none }"),
         "{source}"
     );
 
@@ -81,7 +81,7 @@ fn sections_change_the_page_and_inherit_headers() {
 <w:sectPr><w:pgNumType w:start="5"/>{landscape}</w:sectPr>"#
     );
     let mut package =
-        docgen_ooxml::Package::read(&docx_with_body(&body), &Default::default()).unwrap();
+        bloomcast_ooxml::Package::read(&docx_with_body(&body), &Default::default()).unwrap();
     let w = r#"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main""#;
     package
         .set_part(
@@ -113,7 +113,7 @@ fn sections_change_the_page_and_inherit_headers() {
 #[test]
 fn a_footer_taller_than_its_margin_pushes_the_text_up() {
     let mut package =
-        docgen_ooxml::Package::read(&fixture("invoice-basic"), &Default::default()).unwrap();
+        bloomcast_ooxml::Package::read(&fixture("invoice-basic"), &Default::default()).unwrap();
     let main = package.main_document().unwrap();
     let w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
     let r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -260,15 +260,15 @@ fn lines_between_columns_are_drawn_on_the_page_background() {
     // margin: lines mid-gap at 213.79pt and 381.51pt; between the unequal
     // ones at 56.7 + 150 + 15.
     assert!(
-        source.contains("<docgen-sep-end-0>, (213.79pt, 381.51pt,)"),
+        source.contains("<bloomcast-sep-end-0>, (213.79pt, 381.51pt,)"),
         "{source}"
     );
     assert!(
-        source.contains("<docgen-sep-end-1>, (221.7pt,)"),
+        source.contains("<bloomcast-sep-end-1>, (221.7pt,)"),
         "{source}"
     );
     assert!(
-        source.contains("#metadata(none) <docgen-sep-start-1>"),
+        source.contains("#metadata(none) <bloomcast-sep-start-1>"),
         "{source}"
     );
     assert!(
@@ -293,9 +293,9 @@ fn columns_before_a_continuous_break_are_balanced() {
     let docx = columns_between_continuous_breaks(9);
     let rendered = convert(&docx, &fonts(), Options::default()).unwrap();
     let source = &rendered.source;
-    assert!(source.contains("#let docgen-balance("), "{source}");
+    assert!(source.contains("#let bloomcast-balance("), "{source}");
     assert!(
-        source.contains("#docgen-balance(2, 28.35pt, 481.9pt, 785.2pt)["),
+        source.contains("#bloomcast-balance(2, 28.35pt, 481.9pt, 785.2pt)["),
         "{source}"
     );
     assert!(

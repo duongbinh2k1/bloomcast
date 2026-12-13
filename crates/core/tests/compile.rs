@@ -2,7 +2,7 @@
 
 use std::io::{Cursor, Write};
 
-use docgen_core::{CoreError, Engine, Options};
+use bloomcast_core::{CoreError, Engine, Options};
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
 
@@ -56,7 +56,7 @@ fn compiles_document_and_header_and_keeps_warnings() {
     assert_eq!(names, ["word/document.xml", "word/header1.xml"]);
     let codes: Vec<&str> = compiled.diagnostics.iter().map(|d| d.code).collect();
     assert_eq!(codes, ["W103"]);
-    assert_eq!(compiled.engine_version, docgen_core::ENGINE_VERSION);
+    assert_eq!(compiled.engine_version, bloomcast_core::ENGINE_VERSION);
 }
 
 #[test]
@@ -66,7 +66,7 @@ fn compiled_template_round_trips_through_serde() {
         .compile(&docx(body, "<w:p/>"))
         .unwrap();
     let json = serde_json::to_string(&compiled).unwrap();
-    let back: docgen_core::CompiledTemplate = serde_json::from_str(&json).unwrap();
+    let back: bloomcast_core::CompiledTemplate = serde_json::from_str(&json).unwrap();
     assert_eq!(back, compiled);
 }
 
@@ -104,8 +104,8 @@ fn custom_formatters_are_accepted() {
     let rendered = engine
         .render(&compiled, &serde_json::json!({"x": "hi"}))
         .unwrap();
-    let limits = docgen_core::ooxml::Limits::default();
-    let out = docgen_core::ooxml::Package::read(&rendered.docx, &limits).unwrap();
+    let limits = bloomcast_core::ooxml::Limits::default();
+    let out = bloomcast_core::ooxml::Package::read(&rendered.docx, &limits).unwrap();
     let document = String::from_utf8(out.part("word/document.xml").unwrap().to_vec()).unwrap();
     assert!(document.contains(">HI!</w:t>"), "{document}");
 }
@@ -158,9 +158,9 @@ fn renders_end_to_end_and_keeps_other_parts() {
     let data = serde_json::json!({"name": "An", "company": "ACME"});
     let rendered = engine.render(&compiled, &data).unwrap();
     assert!(rendered.diagnostics.is_empty());
-    let limits = docgen_core::ooxml::Limits::default();
-    let out = docgen_core::ooxml::Package::read(&rendered.docx, &limits).unwrap();
-    let source = docgen_core::ooxml::Package::read(&template, &limits).unwrap();
+    let limits = bloomcast_core::ooxml::Limits::default();
+    let out = bloomcast_core::ooxml::Package::read(&rendered.docx, &limits).unwrap();
+    let source = bloomcast_core::ooxml::Package::read(&template, &limits).unwrap();
     let document = String::from_utf8(out.part("word/document.xml").unwrap().to_vec()).unwrap();
     assert!(document.contains(">Hello An</w:t>"), "{document}");
     let header = String::from_utf8(out.part("word/header1.xml").unwrap().to_vec()).unwrap();
@@ -256,8 +256,8 @@ fn comments_are_stripped_by_default() {
     let rendered = engine
         .render(&compiled, &serde_json::json!({"name": "An"}))
         .unwrap();
-    let limits = docgen_core::ooxml::Limits::default();
-    let out = docgen_core::ooxml::Package::read(&rendered.docx, &limits).unwrap();
+    let limits = bloomcast_core::ooxml::Limits::default();
+    let out = bloomcast_core::ooxml::Package::read(&rendered.docx, &limits).unwrap();
     assert!(out.part("word/comments.xml").is_none());
     assert!(
         out.relationships_of("word/document.xml")
@@ -278,8 +278,8 @@ fn comments_can_be_kept() {
     let rendered = engine
         .render(&compiled, &serde_json::json!({"name": "An"}))
         .unwrap();
-    let limits = docgen_core::ooxml::Limits::default();
-    let out = docgen_core::ooxml::Package::read(&rendered.docx, &limits).unwrap();
+    let limits = bloomcast_core::ooxml::Limits::default();
+    let out = bloomcast_core::ooxml::Package::read(&rendered.docx, &limits).unwrap();
     assert!(out.part("word/comments.xml").is_some());
     let document = String::from_utf8(out.part("word/document.xml").unwrap().to_vec()).unwrap();
     assert!(document.contains("commentReference"));

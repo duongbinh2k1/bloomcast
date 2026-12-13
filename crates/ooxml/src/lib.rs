@@ -1,4 +1,4 @@
-//! Low-level OOXML package access for docgen.
+//! Low-level OOXML package access for bloomcast.
 //!
 //! Reads an Office package (zip) with safety limits, gives access to parts as bytes,
 //! parses `[Content_Types].xml` and relationships, and writes the package back

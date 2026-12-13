@@ -14,7 +14,7 @@ mod text;
 
 use std::ops::Range;
 
-use docgen_ooxml::{Package, TargetMode};
+use bloomcast_ooxml::{Package, TargetMode};
 
 use crate::{CoreError, Diagnostic, Location};
 use plan::{Edit, PendingSpan};
@@ -153,7 +153,7 @@ pub fn normalize_package(
         .iter()
         .map(|name| {
             let xml = package.part(name).ok_or_else(|| {
-                CoreError::Package(docgen_ooxml::PackageError::MissingPart(name.clone()))
+                CoreError::Package(bloomcast_ooxml::PackageError::MissingPart(name.clone()))
             })?;
             normalize_part(name, xml, delimiters)
         })

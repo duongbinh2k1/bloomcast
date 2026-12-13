@@ -1,4 +1,4 @@
-# docgen — Project documentation
+# bloomcast — Project documentation
 
 > Tiếng Việt: [vi/README.md](vi/README.md)
 

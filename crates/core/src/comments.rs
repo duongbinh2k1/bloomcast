@@ -1,7 +1,7 @@
 //! Comments (internal review notes) in a template: W104 at compile time, and
 //! the `strip_comments` option that removes them from the output.
 
-use docgen_ooxml::{Package, TargetMode};
+use bloomcast_ooxml::{Package, TargetMode};
 
 use crate::CoreError;
 use crate::ir::tree;

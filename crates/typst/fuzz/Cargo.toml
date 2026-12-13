@@ -1,5 +1,5 @@
 [package]
-name = "docgen-typst-fuzz"
+name = "bloomcast-typst-fuzz"
 version = "0.0.0"
 edition = "2024"
 publish = false
@@ -9,7 +9,7 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
-# The conversion docgen-typst makes, without Typst (too big to build with
+# The conversion bloomcast-typst makes, without Typst (too big to build with
 # the address sanitizer in a small VM).
 metafile = "=1.0.1"
 

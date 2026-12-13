@@ -1,6 +1,6 @@
 [package]
-name = "docgen-node"
-description = "Node.js binding of docgen (napi-rs)."
+name = "bloomcast-node"
+description = "Node.js binding of bloomcast (napi-rs)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,7 +11,7 @@ publish.workspace = true
 crate-type = ["cdylib"]
 
 [dependencies]
-docgen-core.workspace = true
+bloomcast-core.workspace = true
 napi = { version = "3", default-features = false, features = ["napi8", "serde-json"] }
 napi-derive = "3"
 serde_json.workspace = true

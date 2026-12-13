@@ -11,10 +11,10 @@ license = "Apache-2.0"
 publish = false
 
 [workspace.dependencies]
-docgen-ooxml = { path = "crates/ooxml" }
-docgen-core = { path = "crates/core" }
-docgen-convert = { path = "crates/convert" }
-docgen-typst = { path = "crates/typst" }
+bloomcast-ooxml = { path = "crates/ooxml" }
+bloomcast-core = { path = "crates/core" }
+bloomcast-convert = { path = "crates/convert" }
+bloomcast-typst = { path = "crates/typst" }
 clap = { version = "4", features = ["derive"] }
 proptest = { version = "1", default-features = false, features = ["std"] }
 quick-xml = "0.42"

@@ -3,8 +3,8 @@
 use axum::Json;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use docgen_convert::ConvertError;
-use docgen_core::{CoreError, Diagnostic};
+use bloomcast_convert::ConvertError;
+use bloomcast_core::{CoreError, Diagnostic};
 use serde_json::json;
 
 #[derive(Debug)]
@@ -51,7 +51,7 @@ impl ApiError {
         Self::new(
             StatusCode::NOT_IMPLEMENTED,
             "STORE_UNAVAILABLE",
-            "template storage is not configured (set DOCGEN_TEMPLATE_DIR); send template.inline instead",
+            "template storage is not configured (set BLOOMCAST_TEMPLATE_DIR); send template.inline instead",
         )
     }
 

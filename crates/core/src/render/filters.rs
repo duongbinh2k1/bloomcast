@@ -7,7 +7,7 @@ use crate::format::{self, FormatError, Formatters, Locale};
 use crate::syntax::Filter;
 
 pub(super) enum FilterError {
-    /// Not a formatter docgen or the host knows (should not pass compilation).
+    /// Not a formatter bloomcast or the host knows (should not pass compilation).
     Unknown(String),
     /// The value does not suit the formatter: a data problem.
     Input(String),

@@ -9,9 +9,9 @@ use std::time::Duration;
 use axum::body::{Body, Bytes};
 use axum::http::{HeaderMap, Request, StatusCode};
 use axum::routing::post;
+use bloomcast_convert::Router;
+use bloomcast_server::Config;
 use common::*;
-use docgen_convert::Router;
-use docgen_server::Config;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
@@ -62,7 +62,7 @@ async fn a_job_renders_every_item_and_keeps_going_past_a_failure() {
         (Some(3), Some(2), Some(1))
     );
     assert_eq!(status["items"][1]["error"]["code"], "E011");
-    assert_eq!(status["items"][0]["engine"], "docgen");
+    assert_eq!(status["items"][0]["engine"], "bloomcast");
 
     let first = call(app.clone(), get(&format!("/v1/jobs/{id}/items/0"))).await;
     assert_eq!(first.status, StatusCode::OK);
@@ -243,9 +243,9 @@ async fn a_finished_job_calls_its_signed_webhook() {
     let sent: Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(sent["id"], id.as_str());
     assert_eq!(sent["status"], "done");
-    assert_eq!(headers["x-docgen-job"], id.as_str());
+    assert_eq!(headers["x-bloomcast-job"], id.as_str());
     assert_eq!(
-        headers["x-docgen-signature"].to_str().unwrap(),
+        headers["x-bloomcast-signature"].to_str().unwrap(),
         format!("sha256={}", hmac_sha256(b"s3cret", &body))
     );
     // The job records the delivery.

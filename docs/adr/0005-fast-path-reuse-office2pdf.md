@@ -16,10 +16,10 @@ ADR-0004 planned to write "DOCX reading → intermediate model → Typst code ge
 Rewriting this part would cost an estimated several months and fully duplicate a project with the same license.
 
 ## Decision (proposed)
-1. The `typst` backend of `docgen-convert` is a **thin adapter wrapping office2pdf** (crate dependency, not a fork) — provided the spike meets the thresholds.
-2. docgen's linter still determines the "safe subset" itself (W201), but **the subset is defined by office2pdf's actual capabilities**, measured with docgen's fixture suite.
+1. The `typst` backend of `bloomcast-convert` is a **thin adapter wrapping office2pdf** (crate dependency, not a fork) — provided the spike meets the thresholds.
+2. bloomcast's linter still determines the "safe subset" itself (W201), but **the subset is defined by office2pdf's actual capabilities**, measured with bloomcast's fixture suite.
 3. Bugs/gaps found → file issues/PRs upstream first; fork only if upstream declines and it blocks a milestone.
-4. office2pdf does not go into `docgen-core` — core still has no Typst dependency, keeping WASM small.
+4. office2pdf does not go into `bloomcast-core` — core still has no Typst dependency, keeping WASM small.
 
 ## Spike acceptance criteria
 - ≥ 4/5 real templates (contract, invoice, quotation, minutes, official letter) produce an "acceptable" PDF next to the one printed from Word: no lost content, no broken tables, page count off by ≤ 1.
@@ -30,5 +30,5 @@ Rewriting this part would cost an estimated several months and fully duplicate a
 ## Consequences
 - The PDF fast path could move from v0.3 to **v0.2 (experimental)**.
 - Dependence on an external project's release cadence and longevity → pin versions, keep our own regression fixtures, LibreOffice remains the default fallback.
-- office2pdf's bus factor is low → if the project stops, docgen may have to maintain a fork (acceptable, same Apache-2.0).
+- office2pdf's bus factor is low → if the project stops, bloomcast may have to maintain a fork (acceptable, same Apache-2.0).
 - If the spike fails: return to ADR-0004's approach (write DOCX→Typst ourselves for a narrow subset), possibly reusing what we learned from office2pdf.

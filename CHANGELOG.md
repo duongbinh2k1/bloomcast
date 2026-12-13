@@ -28,20 +28,20 @@ First usable version: DOCX templates filled from JSON, output as DOCX or PDF.
 - Vertical cell merges in row loops: `{{#each items merge="field"}}` merges the cells showing the field over consecutive rows with the same value (`w:vMerge`, cell properties kept); E005 when misused. Fixture `table-vertical-merge`.
 
 ### Fidelity
-- Measured against office2pdf 0.11.1 on real templates with Word PDFs: docgen's Typst backend scores higher on layout and line breaks (`docs/08-testing-fidelity.md`).
+- Measured against office2pdf 0.11.1 on real templates with Word PDFs: bloomcast's Typst backend scores higher on layout and line breaks (`docs/08-testing-fidelity.md`).
 - Typst backend: lines break one at a time as in Word (`linebreaks: "simple"`), words with a slash inside stay whole, the pen after wrapped text before a tab is measured right, and a paragraph's last line of tabs keeps its height.
 - Typst backend: tables wider than their column keep a right or centre alignment (running past the left margin as in Word); row minimum heights (`w:trHeight`) are kept; widow control is on unless turned off, as Word and LibreOffice lay it out.
 - Typst backend: a centred or right-aligned paragraph keeps its first-line indent (Typst only indents start-aligned text), so date and signature blocks sit in the right half as in Word; the empty rest of a paragraph after a page or column break takes no line (measured against Word 2016 PDFs; the old note said otherwise).
-- `docgen-fidelity` (`crates/fidelity`): rasterizes PDFs in process (hayro) and scores a PDF against a reference page by page — layout (ink density SSIM), pixel SSIM, ink difference, missing pages — with diff images; `compare` for any two PDFs, `report` for every fixture with Typst and LibreOffice against `reference-word.pdf` (or each other), `--check` against `visual_min_layout`.
+- `bloomcast-fidelity` (`crates/fidelity`): rasterizes PDFs in process (hayro) and scores a PDF against a reference page by page — layout (ink density SSIM), pixel SSIM, ink difference, missing pages — with diff images; `compare` for any two PDFs, `report` for every fixture with Typst and LibreOffice against `reference-word.pdf` (or each other), `--check` against `visual_min_layout`.
 
 ### Server
-- Stored, versioned templates in `DOCGEN_TEMPLATE_DIR`: `GET/POST /v1/templates`, `GET/PUT/DELETE /v1/templates/{id}`, `…/schema`, `…/file`; render, lint and schema by `template.id` (+ `version`). Uploads with errors are refused; re-uploading the same bytes adds no version.
+- Stored, versioned templates in `BLOOMCAST_TEMPLATE_DIR`: `GET/POST /v1/templates`, `GET/PUT/DELETE /v1/templates/{id}`, `…/schema`, `…/file`; render, lint and schema by `template.id` (+ `version`). Uploads with errors are refused; re-uploading the same bytes adds no version.
 - Compiled templates cached in memory by SHA-256 (inline ones too).
 - `GET /openapi.json` (OpenAPI 3.1).
-- Batch jobs (ADR-0007): `POST /v1/jobs` renders one template with many data items in the background; `GET /v1/jobs/{id}` (status per item), `…/items/{n}`, `…/result` (ZIP), `DELETE`. Webhook on completion, only to hosts in `DOCGEN_WEBHOOK_HOSTS`, signed with `DOCGEN_WEBHOOK_SECRET` (HMAC-SHA256). Jobs live in memory (`DOCGEN_JOB_TTL_SECS`, `DOCGEN_JOB_MAX`, `DOCGEN_JOB_MAX_ITEMS`).
+- Batch jobs (ADR-0007): `POST /v1/jobs` renders one template with many data items in the background; `GET /v1/jobs/{id}` (status per item), `…/items/{n}`, `…/result` (ZIP), `DELETE`. Webhook on completion, only to hosts in `BLOOMCAST_WEBHOOK_HOSTS`, signed with `BLOOMCAST_WEBHOOK_SECRET` (HMAC-SHA256). Jobs live in memory (`BLOOMCAST_JOB_TTL_SECS`, `BLOOMCAST_JOB_MAX`, `BLOOMCAST_JOB_MAX_ITEMS`).
 
 ### Bindings
-- Python (`bindings/python`, PyO3 + abi3 wheels): `Engine`, `compile`, `render`, `render_with_report`, `lint`, `schema`, `DocgenError`; takes `bytes`, `Decimal` and `date` in data; renders without the GIL.
+- Python (`bindings/python`, PyO3 + abi3 wheels): `Engine`, `compile`, `render`, `render_with_report`, `lint`, `schema`, `BloomcastError`; takes `bytes`, `Decimal` and `date` in data; renders without the GIL.
 - WASM (`bindings/wasm`, wasm-bindgen) for browsers and Node, byte-identical to the native engine, with an in-browser demo page (lint, schema, sample data, render).
 
 ### Engine
@@ -54,10 +54,10 @@ First usable version: DOCX templates filled from JSON, output as DOCX or PDF.
 - Safety limits on packages (zip bomb, zip slip, DTD); templates cannot run code or read files.
 
 ### Tools
-- CLI: `docgen lint` (text/JSON, `--data` to check data), `docgen schema`, `docgen render` (stdin/stdout, `--strict`, `--locale`, `--image-dir`).
+- CLI: `bloomcast lint` (text/JSON, `--data` to check data), `bloomcast schema`, `bloomcast render` (stdin/stdout, `--strict`, `--locale`, `--image-dir`).
 - Server: `POST /v1/render` (DOCX, PDF, PDF/A through Gotenberg), `POST /v1/lint` (with optional `data`; W201 for features a PDF backend cannot lay out), `POST /v1/schema`, `GET /healthz`; Docker compose with fonts.
-- In-process Typst PDF backend (experimental, `DOCGEN_FONT_DIR`): paragraphs, styles, tables, lists, footnotes, headers/footers with page numbers, pictures, paragraph borders and shading, sections, endnotes, columns, tab stops with leaders, text wrapped around pictures at the column edge, frames and drop caps, EMF/WMF and legacy VML pictures, columns of unequal widths that fit on their page, lines between columns, columns balanced before a continuous break; vertical layout follows Word's rules closely enough that page breaks on real templates land on the same word as Word's. `engine=auto` tries it first and falls back to LibreOffice for documents outside its subset (`DOCGEN_AUTO_ORDER`, `X-Docgen-Fallback`).
-- Node binding: `Engine`, `compile`, `render`, `renderWithReport`, `renderAsync`, `lint` (with optional data), `schema`, `DocgenError`.
+- In-process Typst PDF backend (experimental, `BLOOMCAST_FONT_DIR`): paragraphs, styles, tables, lists, footnotes, headers/footers with page numbers, pictures, paragraph borders and shading, sections, endnotes, columns, tab stops with leaders, text wrapped around pictures at the column edge, frames and drop caps, EMF/WMF and legacy VML pictures, columns of unequal widths that fit on their page, lines between columns, columns balanced before a continuous break; vertical layout follows Word's rules closely enough that page breaks on real templates land on the same word as Word's. `engine=auto` tries it first and falls back to LibreOffice for documents outside its subset (`BLOOMCAST_AUTO_ORDER`, `X-Bloomcast-Fallback`).
+- Node binding: `Engine`, `compile`, `render`, `renderWithReport`, `renderAsync`, `lint` (with optional data), `schema`, `BloomcastError`.
 
 ### Known limits
 - The Typst backend does not yet draw frames placed from the page that text runs beside, unequal columns whose text flows on to the next column or page, or text wrapped around pictures in cells or centred between text; those documents go to LibreOffice.

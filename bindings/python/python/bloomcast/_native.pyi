@@ -28,7 +28,7 @@ class LintReport(TypedDict):
 #: tuples (lists).
 Data = Mapping[str, Any]
 
-class DocgenError(Exception):
+class BloomcastError(Exception):
     """Template errors, data errors in strict mode, bad files and options."""
 
     #: First error code, e.g. "E001".
@@ -61,7 +61,7 @@ class Engine:
         delimiters: Optional[Tuple[str, str]] = None,
     ) -> None: ...
     def compile(self, template: bytes) -> Template:
-        """Raises `DocgenError` when the template has errors."""
+        """Raises `BloomcastError` when the template has errors."""
     def lint(self, template: bytes) -> LintReport:
         """Errors and warnings without raising on template errors."""
 

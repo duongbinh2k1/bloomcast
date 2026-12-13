@@ -39,11 +39,11 @@ jobs:
         run: pip install ziglang && cargo install --locked cargo-zigbuild
       # musl: a cdylib needs the C runtime linked dynamically.
       - if: matrix.zig
-        run: cargo zigbuild --release -p docgen-node --target ${{ matrix.target }}
+        run: cargo zigbuild --release -p bloomcast-node --target ${{ matrix.target }}
         env:
           RUSTFLAGS: -C target-feature=-crt-static
       - if: ${{ !matrix.zig }}
-        run: cargo build --release -p docgen-node --target ${{ matrix.target }}
+        run: cargo build --release -p bloomcast-node --target ${{ matrix.target }}
       - run: node scripts-copy.mjs release ${{ matrix.target }}
         working-directory: bindings/node
       - if: ${{ !matrix.zig }}
@@ -52,7 +52,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: node-${{ matrix.target }}
-          path: bindings/node/docgen.*.node
+          path: bindings/node/bloomcast.*.node
 
   cli:
     name: cli ${{ matrix.target }}
@@ -72,13 +72,13 @@ jobs:
         with:
           toolchain: "1.100"
           targets: ${{ matrix.target }}
-      - run: cargo build --release --locked -p docgen-cli --target ${{ matrix.target }}
+      - run: cargo build --release --locked -p bloomcast-cli --target ${{ matrix.target }}
       - uses: actions/upload-artifact@v4
         with:
           name: cli-${{ matrix.target }}
           path: |
-            target/${{ matrix.target }}/release/docgen
-            target/${{ matrix.target }}/release/docgen.exe
+            target/${{ matrix.target }}/release/bloomcast
+            target/${{ matrix.target }}/release/bloomcast.exe
           if-no-files-found: error
 
   server-image:

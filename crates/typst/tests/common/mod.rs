@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use docgen_typst::{FontSet, Mode, Options};
+use bloomcast_typst::{FontSet, Mode, Options};
 
 pub fn fonts() -> Arc<FontSet> {
     Arc::new(FontSet::from_data(
@@ -28,7 +28,7 @@ pub fn docx_with_body(body: &str) -> Vec<u8> {
 
 /// A fixture's package with its document body replaced.
 pub fn docx_from(case: &str, body: &str) -> Vec<u8> {
-    let mut package = docgen_ooxml::Package::read(&fixture(case), &Default::default()).unwrap();
+    let mut package = bloomcast_ooxml::Package::read(&fixture(case), &Default::default()).unwrap();
     let main = package.main_document().unwrap();
     let xml = format!(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>{body}</w:body></w:document>"#
@@ -46,7 +46,7 @@ pub const BEST_EFFORT: Options = Options {
 /// A package with `body` and the media files `(relationship id, name, bytes)`.
 pub fn docx_with_media(body: &str, media: &[(&str, &str, Vec<u8>)]) -> Vec<u8> {
     let mut package =
-        docgen_ooxml::Package::read(&docx_with_body(body), &Default::default()).unwrap();
+        bloomcast_ooxml::Package::read(&docx_with_body(body), &Default::default()).unwrap();
     for (id, name, bytes) in media {
         package
             .set_part(&format!("word/media/{name}"), bytes.clone())

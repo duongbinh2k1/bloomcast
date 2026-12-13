@@ -10,7 +10,7 @@ import pathlib
 import threading
 import unittest
 
-import docgen
+import bloomcast
 
 FIXTURES = pathlib.Path(__file__).resolve().parents[3] / "fixtures"
 
@@ -25,50 +25,50 @@ def data(name):
 
 class EngineTests(unittest.TestCase):
     def test_version(self):
-        self.assertRegex(docgen.version(), r"^\d+\.\d+\.\d+")
-        self.assertEqual(docgen.__version__, docgen.version())
+        self.assertRegex(bloomcast.version(), r"^\d+\.\d+\.\d+")
+        self.assertEqual(bloomcast.__version__, bloomcast.version())
 
     def test_render_a_fixture_gives_the_same_docx_twice(self):
-        template = docgen.Engine(strict=True).compile(fixture("formatters-vi"))
+        template = bloomcast.Engine(strict=True).compile(fixture("formatters-vi"))
         docx = template.render(data("formatters-vi"))
         self.assertIsInstance(docx, bytes)
         self.assertEqual(docx[:2], b"PK")
         self.assertEqual(template.render(data("formatters-vi")), docx)
 
     def test_render_with_report_returns_warnings(self):
-        template = docgen.Engine().compile(fixture("formatters-vi"))
+        template = bloomcast.Engine().compile(fixture("formatters-vi"))
         docx, warnings = template.render_with_report({})
         self.assertEqual(docx[:2], b"PK")
         self.assertEqual(warnings[0]["code"], "W101")
         self.assertEqual(warnings[0]["location"]["part"], "word/document.xml")
 
-    def test_strict_data_errors_raise_docgen_error(self):
-        template = docgen.Engine(strict=True).compile(fixture("formatters-vi"))
-        with self.assertRaises(docgen.DocgenError) as caught:
+    def test_strict_data_errors_raise_bloomcast_error(self):
+        template = bloomcast.Engine(strict=True).compile(fixture("formatters-vi"))
+        with self.assertRaises(bloomcast.BloomcastError) as caught:
             template.render({})
         self.assertEqual(caught.exception.code, "E011")
         self.assertIn("E011", str(caught.exception))
         self.assertIsInstance(caught.exception.diagnostics, list)
 
     def test_bad_files_and_options(self):
-        with self.assertRaises(docgen.DocgenError) as caught:
-            docgen.Engine().compile(b"not a docx")
+        with self.assertRaises(bloomcast.BloomcastError) as caught:
+            bloomcast.Engine().compile(b"not a docx")
         self.assertEqual(caught.exception.code, "E006")
-        with self.assertRaises(docgen.DocgenError) as caught:
-            docgen.Engine(locale="xx").compile(fixture("formatters-vi"))
+        with self.assertRaises(bloomcast.BloomcastError) as caught:
+            bloomcast.Engine(locale="xx").compile(fixture("formatters-vi"))
         self.assertEqual(caught.exception.code, "E010")
-        with self.assertRaises(docgen.DocgenError):
-            docgen.Engine(delimiters=("", "}}"))
+        with self.assertRaises(bloomcast.BloomcastError):
+            bloomcast.Engine(delimiters=("", "}}"))
 
     def test_template_errors_carry_locations(self):
         source = fixture("invoice-basic")
-        report = docgen.Engine().lint(source)
+        report = bloomcast.Engine().lint(source)
         self.assertEqual(report, {"ok": True, "errors": [], "warnings": []})
-        template = docgen.Engine().compile(source)
+        template = bloomcast.Engine().compile(source)
         self.assertEqual(template.lint(), report)
 
     def test_data_must_be_a_dict_or_omitted(self):
-        template = docgen.Engine().compile(fixture("invoice-basic"))
+        template = bloomcast.Engine().compile(fixture("invoice-basic"))
         self.assertEqual(template.render()[:2], b"PK")
         self.assertEqual(template.render(None)[:2], b"PK")
         with self.assertRaises(TypeError):
@@ -85,7 +85,7 @@ class EngineTests(unittest.TestCase):
             template.render({"x": cycle})
 
     def test_python_values_render_like_their_json_form(self):
-        template = docgen.Engine(strict=True).compile(fixture("formatters-vi"))
+        template = bloomcast.Engine(strict=True).compile(fixture("formatters-vi"))
         expected = template.render(data("formatters-vi"))
         typed = data("formatters-vi")
         typed["amount"] = decimal.Decimal("51500000")
@@ -94,7 +94,7 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(template.render(typed), expected)
 
     def test_image_bytes_are_sent_as_base64(self):
-        template = docgen.Engine(strict=True).compile(fixture("images"))
+        template = bloomcast.Engine(strict=True).compile(fixture("images"))
         source = data("images")
         expected = template.render(source)
         raw = copy.deepcopy(source)
@@ -104,7 +104,7 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(template.render(raw), expected)
 
     def test_schema_and_data_checks(self):
-        template = docgen.Engine().compile(fixture("invoice-basic"))
+        template = bloomcast.Engine().compile(fixture("invoice-basic"))
         schema = template.schema()
         self.assertEqual(schema["type"], "object")
         self.assertIn("items", schema["required"])
@@ -114,11 +114,11 @@ class EngineTests(unittest.TestCase):
         self.assertTrue(
             any(w["code"] == "W101" and w["message"].startswith("/items/0/") for w in report["warnings"])
         )
-        strict = docgen.Engine(strict=True).compile(fixture("invoice-basic"))
+        strict = bloomcast.Engine(strict=True).compile(fixture("invoice-basic"))
         self.assertFalse(strict.lint({})["ok"])
 
     def test_rendering_from_threads_gives_the_same_bytes(self):
-        template = docgen.Engine().compile(fixture("large-table"))
+        template = bloomcast.Engine().compile(fixture("large-table"))
         source = data("large-table")
         expected = template.render(source)
         results = []

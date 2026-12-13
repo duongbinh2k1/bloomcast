@@ -1,10 +1,10 @@
-//! docgen-server: Stored, versioned templates and sub-templates from the store.
+//! bloomcast-server: Stored, versioned templates and sub-templates from the store.
 
 mod common;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
-use docgen_convert::Router;
+use bloomcast_convert::Router;
 use serde_json::json;
 
 use common::{
@@ -82,11 +82,11 @@ async fn stored_templates_have_versions_and_render_by_id() {
     let body = json!({"template": {"id": "greeting"}, "data": {"name": "An"}});
     let reply = call(router(), post_json("/v1/render", &body)).await;
     assert_eq!(reply.status, StatusCode::OK);
-    assert_eq!(reply.header("x-docgen-template"), "greeting@2");
+    assert_eq!(reply.header("x-bloomcast-template"), "greeting@2");
     assert!(document_xml(reply.body).contains("Kính gửi An"));
     let body = json!({"template": {"id": "greeting", "version": 1}, "data": {"name": "An"}});
     let reply = call(router(), post_json("/v1/render", &body)).await;
-    assert_eq!(reply.header("x-docgen-template"), "greeting@1");
+    assert_eq!(reply.header("x-bloomcast-template"), "greeting@1");
     assert!(document_xml(reply.body).contains("Xin chào An"));
     let lint = json!({"template": {"id": "greeting"}, "data": {}});
     let report = call(router(), post_json("/v1/lint", &lint)).await.json();

@@ -3,7 +3,7 @@
 
 use std::io::{Cursor, Write};
 
-use docgen_core::{CompiledTemplate, Engine, Options};
+use bloomcast_core::{CompiledTemplate, Engine, Options};
 use serde_json::{Value, json};
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;

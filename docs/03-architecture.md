@@ -8,15 +8,15 @@
 flowchart TB
   subgraph Clients
     B[In-process bindings<br/>Node · Python · Java · WASM]
-    S[docgen-server<br/>REST · queue · webhook]
+    S[bloomcast-server<br/>REST · queue · webhook]
   end
-  subgraph Core["docgen-core (Rust)"]
+  subgraph Core["bloomcast-core (Rust)"]
     P[Parser / Compiler<br/>IR + cache]
     R[Renderer<br/>fills data]
     L[Linter<br/>errors + JSON Schema]
     F[Formatters<br/>money, dates, VN number→words]
   end
-  subgraph Convert["docgen-convert (Converter trait)"]
+  subgraph Convert["bloomcast-convert (Converter trait)"]
     T[Typst<br/>safe subset, fast]
     LO[LibreOffice / Gotenberg<br/>fallback]
     G[Graph / Aspose<br/>plugin]
@@ -29,7 +29,7 @@ flowchart TB
 
 ## Layers
 
-### 1. docgen-core (Rust, no network I/O)
+### 1. bloomcast-core (Rust, no network I/O)
 - **Parser/Compiler**: unzip OOXML, normalize runs, find tags, build the tag tree, determine the scope of each block → **IR**. The IR is serialized/cached by template hash.
 - **Renderer**: takes IR + JSON data → rewrites XML parts → zips into DOCX. Streaming, no full DOM.
 - **Linter**: checks tags (open/close, formatter names, syntax), detects Word features outside the safe subset, generates the **JSON Schema** of the data.
@@ -47,10 +47,10 @@ Requirements: no side effects, no file/network reads (images are passed in as by
 
 Bindings only output Office files. For PDF → call the server or run a converter yourself.
 
-### 3. docgen-convert
+### 3. bloomcast-convert
 The `Converter` trait + backends (details in `06-converters.md`). The router decides from the linter report: template within the safe subset → Typst; otherwise → LibreOffice.
 
-### 4. docgen-server (Rust + axum)
+### 4. bloomcast-server (Rust + axum)
 - REST API (see `07-api.md`): render, lint, schema, versioned template management.
 - Batch jobs in memory (one instance), webhook on completion to allowed hosts (ADR-0007); a shared queue can come later.
 - Template storage: filesystem/S3 (`TemplateStore` trait).
@@ -78,7 +78,7 @@ sequenceDiagram
 ## Repo layout
 
 ```
-docgen/
+bloomcast/
 ├─ Cargo.toml                 (workspace)
 ├─ crates/
 │  ├─ core/                   parser, ir, renderer, linter, schema, formatters
@@ -101,7 +101,7 @@ docgen/
 | JSON / schema | `serde_json`, `schemars` or our own JSON Schema generation; validation with `jsonschema` |
 | Tag syntax parser | `winnow` or `chumsky` (or hand-written) |
 | Server | `axum`, `tokio`, `tower` |
-| PDF fast path | Our own DOCX → DocModel → Typst on docgen's `ooxml` crate, calling `typst` + `typst-pdf` directly (ADR-0006). office2pdf code as reference |
+| PDF fast path | Our own DOCX → DocModel → Typst on bloomcast's `ooxml` crate, calling `typst` + `typst-pdf` directly (ADR-0006). office2pdf code as reference |
 | PDF fallback | Gotenberg 8 (`gotenberg/gotenberg`) over HTTP (`reqwest`) |
 | Image tests | render PDF → PNG (`pdfium`/`mupdf`), compare with a difference threshold |
 

@@ -1,5 +1,5 @@
 [package]
-name = "docgen-fidelity"
+name = "bloomcast-fidelity"
 description = "Visual fidelity: rasterizes PDFs and scores how far a backend's PDF is from a reference (docs/08-testing-fidelity.md)."
 version.workspace = true
 edition.workspace = true
@@ -8,12 +8,12 @@ license.workspace = true
 publish.workspace = true
 
 [[bin]]
-name = "docgen-fidelity"
+name = "bloomcast-fidelity"
 path = "src/main.rs"
 
 [dependencies]
-docgen-convert.workspace = true
-docgen-typst.workspace = true
+bloomcast-convert.workspace = true
+bloomcast-typst.workspace = true
 clap.workspace = true
 serde.workspace = true
 serde_json.workspace = true

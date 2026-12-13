@@ -1,4 +1,4 @@
-//! Stored templates (`DOCGEN_TEMPLATE_DIR`): one folder per template id,
+//! Stored templates (`BLOOMCAST_TEMPLATE_DIR`): one folder per template id,
 //! one `<n>.docx` per version with its `<n>.json` metadata. Versions are
 //! never changed once written; a version exists once its metadata does
 //! (both are written to a temporary name and renamed into place).

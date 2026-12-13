@@ -1,17 +1,17 @@
 //! Node.js binding (`docs/07-api.md` §Node). `index.js` wraps it: errors
-//! thrown here carry a JSON payload that becomes a `DocgenError`.
+//! thrown here carry a JSON payload that becomes a `BloomcastError`.
 
 use std::sync::Arc;
 
-use docgen_core::normalize::Delimiters;
-use docgen_core::{CompiledTemplate, CoreError, Diagnostic, Engine as CoreEngine, Options};
+use bloomcast_core::normalize::Delimiters;
+use bloomcast_core::{CompiledTemplate, CoreError, Diagnostic, Engine as CoreEngine, Options};
 use napi::bindgen_prelude::{AsyncTask, Buffer};
 use napi::{Env, Error, Status, Task};
 use napi_derive::napi;
 use serde_json::{Value, json};
 
-/// Marks a structured docgen error inside a JS `Error` message.
-const ERROR_MARKER: &str = "DOCGEN_ERROR:";
+/// Marks a structured bloomcast error inside a JS `Error` message.
+const ERROR_MARKER: &str = "BLOOMCAST_ERROR:";
 
 #[napi(object)]
 pub struct EngineOptions {

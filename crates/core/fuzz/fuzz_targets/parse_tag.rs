@@ -2,7 +2,7 @@
 //! Run: `cargo +nightly fuzz run parse_tag` in `crates/core`.
 #![no_main]
 
-use docgen_core::syntax::parse_tag;
+use bloomcast_core::syntax::parse_tag;
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|source: &str| {

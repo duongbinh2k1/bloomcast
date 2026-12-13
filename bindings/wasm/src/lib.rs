@@ -1,9 +1,9 @@
 //! WebAssembly binding (`docs/07-api.md` §WASM): the same engine in a
 //! browser or in Node, no server and no native module. Errors are thrown
-//! as JS `Error`s named `DocgenError` with `code` and `diagnostics`.
+//! as JS `Error`s named `BloomcastError` with `code` and `diagnostics`.
 
-use docgen_core::normalize::Delimiters;
-use docgen_core::{CompiledTemplate, CoreError, Diagnostic, Engine as CoreEngine, Options};
+use bloomcast_core::normalize::Delimiters;
+use bloomcast_core::{CompiledTemplate, CoreError, Diagnostic, Engine as CoreEngine, Options};
 use serde::Deserialize;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -170,14 +170,14 @@ fn invalid_option(message: &str) -> JsValue {
     core_error(CoreError::InvalidOption(message.to_string()))
 }
 
-/// An `Error` named `DocgenError` with `code` and `diagnostics`.
+/// An `Error` named `BloomcastError` with `code` and `diagnostics`.
 fn core_error(error: CoreError) -> JsValue {
     let diagnostics = match &error {
         CoreError::Template(diagnostics) => json!(diagnostics),
         _ => json!([]),
     };
     let js = js_sys::Error::new(&format!("{} {error}", error.code()));
-    js.set_name("DocgenError");
+    js.set_name("BloomcastError");
     let object: &js_sys::Object = js.as_ref();
     // Setting properties on a fresh Error cannot fail; if it did, the
     // message still carries the code.

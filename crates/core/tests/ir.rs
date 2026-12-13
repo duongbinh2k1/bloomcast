@@ -1,9 +1,9 @@
 //! Scope detection and IR building (S4). Each test shows the IR dump: `S "…"` is
 //! static XML, `= x` an output, blocks print their resolved scope in brackets.
 
-use docgen_core::ir::{build_part, dump};
-use docgen_core::normalize::{Delimiters, normalize_part};
-use docgen_core::syntax::{BUILTIN_FORMATTERS, parse_part};
+use bloomcast_core::ir::{build_part, dump};
+use bloomcast_core::normalize::{Delimiters, normalize_part};
+use bloomcast_core::syntax::{BUILTIN_FORMATTERS, parse_part};
 
 const HEAD: &str = r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>"#;
 const TAIL: &str = "</w:body></w:document>";
@@ -610,8 +610,8 @@ fn else_sharing_a_paragraph_with_text_is_e005() {
 // ---------- every IR expands to well-formed XML ----------
 
 /// Loops twice, first branch of every condition, `X` for values.
-fn expand(nodes: &[docgen_core::ir::Node], out: &mut Vec<u8>) {
-    use docgen_core::ir::Node;
+fn expand(nodes: &[bloomcast_core::ir::Node], out: &mut Vec<u8>) {
+    use bloomcast_core::ir::Node;
     for node in nodes {
         match node {
             Node::Static(bytes) => out.extend_from_slice(bytes),

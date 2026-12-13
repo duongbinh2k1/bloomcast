@@ -1,4 +1,4 @@
-//! docgen-server: Rendering to DOCX and PDF over HTTP, and the health check.
+//! bloomcast-server: Rendering to DOCX and PDF over HTTP, and the health check.
 
 mod common;
 
@@ -7,8 +7,8 @@ use std::time::Duration;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
-use docgen_convert::Router;
-use docgen_server::Config;
+use bloomcast_convert::Router;
+use bloomcast_server::Config;
 use serde_json::json;
 
 use common::{DOCX_TYPE, app, b64, call, config, docx, hello, pdf_app, post_json, render};
@@ -36,8 +36,8 @@ async fn renders_an_inline_template_to_docx() {
         String::from_utf8_lossy(&reply.body)
     );
     assert_eq!(reply.header("content-type"), DOCX_TYPE);
-    assert_eq!(reply.header("x-docgen-engine"), "docgen");
-    assert_eq!(reply.header("x-docgen-warnings"), "0");
+    assert_eq!(reply.header("x-bloomcast-engine"), "bloomcast");
+    assert_eq!(reply.header("x-bloomcast-warnings"), "0");
     assert!(
         reply
             .header("content-disposition")
@@ -81,8 +81,8 @@ async fn renders_a_presentation_to_pptx() {
 async fn data_warnings_are_counted_in_headers() {
     let reply = render(json!({"template": {"inline": hello()}})).await;
     assert_eq!(reply.status, StatusCode::OK);
-    assert_eq!(reply.header("x-docgen-warnings"), "1");
-    assert_eq!(reply.header("x-docgen-warning-codes"), "W101");
+    assert_eq!(reply.header("x-bloomcast-warnings"), "1");
+    assert_eq!(reply.header("x-bloomcast-warning-codes"), "W101");
 }
 
 #[tokio::test]
@@ -221,7 +221,7 @@ async fn pdf_goes_through_the_converter() {
         String::from_utf8_lossy(&reply.body)
     );
     assert_eq!(reply.header("content-type"), "application/pdf");
-    assert_eq!(reply.header("x-docgen-engine"), "libreoffice");
+    assert_eq!(reply.header("x-bloomcast-engine"), "libreoffice");
     assert!(reply.header("content-disposition").contains("document.pdf"));
     assert_eq!(reply.body, b"%PDF-1.7 fake");
     assert_eq!(*seen.lock().unwrap(), ["files=document.docx:PK"]);

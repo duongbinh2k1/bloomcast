@@ -6,7 +6,7 @@
 
 use std::sync::OnceLock;
 
-use docgen_core::{CompiledTemplate, Engine};
+use bloomcast_core::{CompiledTemplate, Engine};
 use libfuzzer_sys::fuzz_target;
 
 const TEMPLATE: &[u8] = include_bytes!("../../../../fixtures/rich-text/template.docx");

@@ -1,11 +1,11 @@
-//! `cargo run --release -p docgen-typst --example topdf -- in.docx out.pdf --fonts DIR [--best-effort] [--typ out.typ] [--repeat N]`
+//! `cargo run --release -p bloomcast-typst --example topdf -- in.docx out.pdf --fonts DIR [--best-effort] [--typ out.typ] [--repeat N]`
 //! Converts a DOCX with the Typst backend and prints the time of each phase.
 
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
-use docgen_typst::{FontSet, Mode, Options, convert};
+use bloomcast_typst::{FontSet, Mode, Options, convert};
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();

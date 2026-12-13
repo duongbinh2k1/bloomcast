@@ -1,6 +1,6 @@
 [package]
-name = "docgen-ooxml"
-description = "Low-level, byte-preserving OOXML package reading and writing for docgen."
+name = "bloomcast-ooxml"
+description = "Low-level, byte-preserving OOXML package reading and writing for bloomcast."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

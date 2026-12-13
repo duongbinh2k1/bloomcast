@@ -1,7 +1,7 @@
 //! Parsing all tags of a part: E001/E004 per tag, E002/E003 block structure.
 
-use docgen_core::normalize::{Delimiters, normalize_part};
-use docgen_core::syntax::{BUILTIN_FORMATTERS, ParsedPart, Tag, parse_part};
+use bloomcast_core::normalize::{Delimiters, normalize_part};
+use bloomcast_core::syntax::{BUILTIN_FORMATTERS, ParsedPart, Tag, parse_part};
 
 fn parse(paragraphs: &[&str]) -> ParsedPart {
     let body: String = paragraphs

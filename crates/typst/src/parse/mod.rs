@@ -1,10 +1,10 @@
-//! DOCX → DocModel. Reads the parts through `docgen-ooxml` (shared with core),
+//! DOCX → DocModel. Reads the parts through `bloomcast-ooxml` (shared with core),
 //! resolves styles, and records every feature outside the safe subset in
 //! `Document::unsupported` instead of failing.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use docgen_ooxml::{Limits, Package};
+use bloomcast_ooxml::{Limits, Package};
 use unicode_normalization::UnicodeNormalization;
 
 use crate::Error;
@@ -122,7 +122,7 @@ fn relationships(package: &Package, part: &str) -> HashMap<String, String> {
         .relationships_of(part)
         .unwrap_or_default()
         .into_iter()
-        .filter(|r| r.mode == docgen_ooxml::TargetMode::Internal)
+        .filter(|r| r.mode == bloomcast_ooxml::TargetMode::Internal)
         .map(|r| (r.id, r.target))
         .collect()
 }

@@ -20,7 +20,7 @@ pub(crate) const TIMEOUT: Duration = Duration::from_secs(10);
 pub(crate) fn check(hosts: &[String], url: &str) -> Result<String, ApiError> {
     if hosts.is_empty() {
         return Err(ApiError::bad_request(
-            "webhooks are off on this server (the operator sets DOCGEN_WEBHOOK_HOSTS); poll the job instead",
+            "webhooks are off on this server (the operator sets BLOOMCAST_WEBHOOK_HOSTS); poll the job instead",
         ));
     }
     let parsed = reqwest::Url::parse(url)
@@ -57,10 +57,10 @@ pub(crate) async fn deliver(state: &AppState, id: &str) {
             .http
             .post(&url)
             .header(header::CONTENT_TYPE, "application/json")
-            .header("x-docgen-job", id);
+            .header("x-bloomcast-job", id);
         if let Some(secret) = &state.config.webhook_secret {
             let signature = hex(&hmac_sha256(secret.as_bytes(), body.as_bytes()));
-            request = request.header("x-docgen-signature", format!("sha256={signature}"));
+            request = request.header("x-bloomcast-signature", format!("sha256={signature}"));
         }
         let outcome = request.body(body).send().await;
         let delivered = match &outcome {

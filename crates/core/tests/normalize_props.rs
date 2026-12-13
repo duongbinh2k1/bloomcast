@@ -1,6 +1,6 @@
 //! Property tests for run normalization.
 
-use docgen_core::normalize::{Delimiters, normalize_part};
+use bloomcast_core::normalize::{Delimiters, normalize_part};
 use proptest::prelude::*;
 
 const HEAD: &str = r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>"#;

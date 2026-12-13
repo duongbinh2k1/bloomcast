@@ -1,4 +1,4 @@
-//! docgen HTTP server (`docs/07-api.md` §REST): render inline templates to
+//! bloomcast HTTP server (`docs/07-api.md` §REST): render inline templates to
 //! DOCX, or to PDF through a converter (Gotenberg in v0.1).
 //!
 //! Routes: `GET /healthz`, `GET /openapi.json`, `POST /v1/render`,
@@ -24,8 +24,8 @@ use axum::http::header;
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
+use bloomcast_convert::Router as Converters;
 use cache::Cache;
-use docgen_convert::Router as Converters;
 use store::Store;
 use tokio::sync::Semaphore;
 
@@ -49,7 +49,7 @@ pub struct Config {
     pub max_jobs: usize,
     /// Hosts a job's webhook may call (`*`: any); empty turns webhooks off.
     pub webhook_hosts: Vec<String>,
-    /// Signs webhook bodies (`X-Docgen-Signature: sha256=<HMAC>`).
+    /// Signs webhook bodies (`X-Bloomcast-Signature: sha256=<HMAC>`).
     pub webhook_secret: Option<String>,
 }
 

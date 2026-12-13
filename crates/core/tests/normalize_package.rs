@@ -2,8 +2,8 @@
 
 use std::io::{Cursor, Write};
 
-use docgen_core::normalize::{Delimiters, normalize_package, template_parts};
-use docgen_core::ooxml::{Limits, Package};
+use bloomcast_core::normalize::{Delimiters, normalize_package, template_parts};
+use bloomcast_core::ooxml::{Limits, Package};
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
 

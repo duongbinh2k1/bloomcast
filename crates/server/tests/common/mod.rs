@@ -1,4 +1,4 @@
-//! Helpers shared by the docgen-server HTTP tests: the app called in process
+//! Helpers shared by the bloomcast-server HTTP tests: the app called in process
 //! (`tower::ServiceExt::oneshot`) with a fake Gotenberg for PDF.
 
 // Each test binary uses a different part of these.
@@ -12,8 +12,8 @@ use axum::body::{Body, to_bytes};
 use axum::http::{Request, StatusCode, header};
 use axum::routing::post;
 use base64::Engine as _;
-use docgen_convert::{Gotenberg, Router};
-use docgen_server::Config;
+use bloomcast_convert::{Gotenberg, Router};
+use bloomcast_server::Config;
 use serde_json::Value;
 use tower::ServiceExt;
 use zip::ZipWriter;
@@ -59,7 +59,7 @@ pub fn config() -> Config {
 }
 
 pub fn app(converters: Router, config: Config) -> axum::Router {
-    docgen_server::app(converters, config).unwrap()
+    bloomcast_server::app(converters, config).unwrap()
 }
 
 pub struct Reply {
@@ -168,7 +168,8 @@ pub async fn pdf_app(
 pub fn store_dir(name: &str) -> std::path::PathBuf {
     static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!("docgen-store-{name}-{}-{n}", std::process::id()));
+    let dir =
+        std::env::temp_dir().join(format!("bloomcast-store-{name}-{}-{n}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     dir
 }

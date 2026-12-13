@@ -8,7 +8,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use axum::body::Bytes;
 use axum::http::StatusCode;
-use docgen_core::Diagnostic;
+use bloomcast_core::Diagnostic;
 use serde_json::{Value, json};
 
 use crate::ApiError;

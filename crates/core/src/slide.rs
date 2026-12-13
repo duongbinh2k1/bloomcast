@@ -9,7 +9,7 @@
 
 use std::ops::Range;
 
-use docgen_ooxml::{Package, TargetMode};
+use bloomcast_ooxml::{Package, TargetMode};
 
 use crate::ir::tree::{self, Tree};
 use crate::ir::{Branch, Node, Scope};
@@ -387,7 +387,7 @@ pub(crate) fn place_copies(
         package.set_part(&name, copy)?;
         package.ensure_override_content_type(&name, SLIDE_TYPE)?;
         copy_relationships(package, &name, &slide_rels)?;
-        let rel_id = free_id(package, presentation, "rIdDocgenSlide")?;
+        let rel_id = free_id(package, presentation, "rIdBloomcastSlide")?;
         let target = crate::image::relative(presentation, &name);
         package.add_relationship(presentation, &rel_id, &rel.rel_type, &target)?;
         inserted.push_str(&format!(r#"<{prefix}sldId id="{id}" r:id="{rel_id}"/>"#));
@@ -428,7 +428,7 @@ fn free_id(package: &Package, part: &str, prefix: &str) -> Result<String, CoreEr
 fn copy_relationships(
     package: &mut Package,
     copy: &str,
-    rels: &[docgen_ooxml::Relationship],
+    rels: &[bloomcast_ooxml::Relationship],
 ) -> Result<(), CoreError> {
     for r in rels {
         match r.mode {

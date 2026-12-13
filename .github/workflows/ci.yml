@@ -22,8 +22,8 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
-      # docgen-core must stay free of I/O so it builds for wasm32.
-      - run: cargo build -p docgen-core --target wasm32-unknown-unknown
+      # bloomcast-core must stay free of I/O so it builds for wasm32.
+      - run: cargo build -p bloomcast-core --target wasm32-unknown-unknown
 
   node:
     strategy:
@@ -62,8 +62,8 @@ jobs:
       - run: pip install "maturin>=1.8,<2"
       - run: maturin build --release --out dist
         working-directory: bindings/python
-      - run: pip install --no-index --find-links bindings/python/dist docgen
-      # From the tests folder, so `import docgen` is the installed wheel.
+      - run: pip install --no-index --find-links bindings/python/dist bloomcast
+      # From the tests folder, so `import bloomcast` is the installed wheel.
       - run: python -m unittest discover -s .
         working-directory: bindings/python/tests
 

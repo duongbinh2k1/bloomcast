@@ -2,9 +2,9 @@
 
 mod common;
 
+use bloomcast_typst::model::Block;
+use bloomcast_typst::{Mode, Options, convert, read_model, typst_source};
 use common::{BEST_EFFORT, docx_with_body, fonts};
-use docgen_typst::model::Block;
-use docgen_typst::{Mode, Options, convert, read_model, typst_source};
 
 #[test]
 fn paragraph_borders_and_shading_share_one_frame() {
@@ -88,10 +88,13 @@ fn tab_stops_align_text_with_leaders() {
     // Each tab may move to the next line when its stop is past the end;
     // the pen follows wrapped text up to the line end (page width less
     // 90pt margins).
-    assert_eq!(source.matches("docgen-tab(pen, w, stops, 36pt)").count(), 6);
+    assert_eq!(
+        source.matches("bloomcast-tab(pen, w, stops, 36pt)").count(),
+        6
+    );
     assert_eq!(source.matches("let end = 415.3pt").count(), 2, "{source}");
     assert!(
-        source.contains("pen = docgen-pen(pen + a, s, left, end)"),
+        source.contains("pen = bloomcast-pen(pen + a, s, left, end)"),
         "{source}"
     );
     assert!(
@@ -103,7 +106,7 @@ fn tab_stops_align_text_with_leaders() {
 
 #[test]
 fn paragraph_stops_merge_with_style_stops() {
-    use docgen_typst::model::{TabKind, TabLeader, TabStop, merge_tabs};
+    use bloomcast_typst::model::{TabKind, TabLeader, TabStop, merge_tabs};
     let stop = |position, kind| TabStop {
         position,
         kind,

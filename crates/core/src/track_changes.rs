@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use docgen_ooxml::{Package, TargetMode};
+use bloomcast_ooxml::{Package, TargetMode};
 use quick_xml::Reader;
 use quick_xml::events::Event;
 

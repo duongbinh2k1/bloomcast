@@ -1,6 +1,6 @@
 //! Converters (`docs/06-converters.md`): rendered Office files → PDF through
 //! replaceable backends: LibreOffice through Gotenberg, and the in-process
-//! Typst backend (crate `docgen-typst`). `engine=auto` tries them in order
+//! Typst backend (crate `bloomcast-typst`). `engine=auto` tries them in order
 //! and falls back when one cannot convert a document.
 
 mod gotenberg;
@@ -92,7 +92,7 @@ pub struct Gap {
 
 /// A PDF backend.
 pub trait Converter: Send + Sync {
-    /// Name used in `engine=` and the `X-Docgen-Engine` header.
+    /// Name used in `engine=` and the `X-Bloomcast-Engine` header.
     fn name(&self) -> &'static str;
     fn convert(&self, input: Vec<u8>, request: ConvertRequest) -> ConvertFuture<'_>;
     /// Features of a DOCX this backend cannot lay out, as far as can be told

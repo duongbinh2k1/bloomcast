@@ -1,4 +1,4 @@
-//! End-to-end tests of the `docgen` binary.
+//! End-to-end tests of the `bloomcast` binary.
 
 use std::io::{Cursor, Write};
 use std::path::{Path, PathBuf};
@@ -19,7 +19,7 @@ fn fixture(case: &str, file: &str) -> PathBuf {
 }
 
 fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("docgen-cli-tests-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("bloomcast-cli-tests-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     dir.join(name)
 }
@@ -49,8 +49,8 @@ fn template(name: &str, body: &str) -> PathBuf {
     path
 }
 
-fn docgen(args: &[&str], stdin: Option<&[u8]>) -> Output {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_docgen"))
+fn bloomcast(args: &[&str], stdin: Option<&[u8]>) -> Output {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_bloomcast"))
         .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -75,7 +75,7 @@ fn path(p: &Path) -> &str {
 
 #[test]
 fn lint_clean_template_succeeds() {
-    let out = docgen(
+    let out = bloomcast(
         &["lint", path(&fixture("invoice-basic", "template.docx"))],
         None,
     );
@@ -93,7 +93,7 @@ fn lint_reports_errors_with_locations_and_fails() {
         "broken.docx",
         "<w:p><w:r><w:t>{{#each items}}{{name}}</w:t></w:r></w:p><w:p><w:r><w:t>{{ a b }}</w:t></w:r></w:p>",
     );
-    let out = docgen(&["lint", path(&t)], None);
+    let out = bloomcast(&["lint", path(&t)], None);
     assert_eq!(out.status.code(), Some(1));
     let stdout = text(&out.stdout);
     assert!(
@@ -113,7 +113,7 @@ fn lint_json_output() {
         "broken-json.docx",
         "<w:p><w:r><w:t>{{ a b }}</w:t></w:r></w:p>",
     );
-    let out = docgen(&["lint", "--format", "json", path(&t)], None);
+    let out = bloomcast(&["lint", "--format", "json", path(&t)], None);
     assert_eq!(out.status.code(), Some(1));
     let report: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(report["errors"][0]["code"], "E001");
@@ -128,16 +128,16 @@ fn lint_warnings_pass_unless_denied() {
     let body =
         "<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>{{na</w:t></w:r><w:r><w:t>me}}</w:t></w:r></w:p>";
     let t = template("warning.docx", body);
-    let out = docgen(&["lint", path(&t)], None);
+    let out = bloomcast(&["lint", path(&t)], None);
     assert!(out.status.success(), "{}", text(&out.stdout));
     assert!(text(&out.stdout).contains("W103"));
-    let denied = docgen(&["lint", "--deny-warnings", path(&t)], None);
+    let denied = bloomcast(&["lint", "--deny-warnings", path(&t)], None);
     assert_eq!(denied.status.code(), Some(1));
 }
 
 #[test]
 fn check_is_an_alias_of_lint() {
-    let out = docgen(
+    let out = bloomcast(
         &["check", path(&fixture("invoice-basic", "template.docx"))],
         None,
     );
@@ -146,12 +146,12 @@ fn check_is_an_alias_of_lint() {
 
 #[test]
 fn lint_unreadable_file_fails_with_its_name() {
-    let out = docgen(&["lint", "/nonexistent/x.docx"], None);
+    let out = bloomcast(&["lint", "/nonexistent/x.docx"], None);
     assert_eq!(out.status.code(), Some(1));
     assert!(text(&out.stderr).contains("/nonexistent/x.docx"));
     let not_docx = scratch("not.docx");
     std::fs::write(&not_docx, b"hello").unwrap();
-    let out = docgen(&["lint", path(&not_docx)], None);
+    let out = bloomcast(&["lint", path(&not_docx)], None);
     assert_eq!(out.status.code(), Some(1));
     assert!(text(&out.stderr).contains("E006"), "{}", text(&out.stderr));
 }
@@ -162,14 +162,14 @@ fn lint_unreadable_file_fails_with_its_name() {
 fn render_reads_stdin_and_writes_stdout() {
     let data = std::fs::read(fixture("invoice-basic", "data.json")).unwrap();
     let t = fixture("invoice-basic", "template.docx");
-    let out = docgen(
+    let out = bloomcast(
         &["render", "-t", path(&t), "-d", "-", "-o", "-"],
         Some(&data),
     );
     assert!(out.status.success(), "{}", text(&out.stderr));
     let file = scratch("from-files.docx");
     let data_path = fixture("invoice-basic", "data.json");
-    let out2 = docgen(
+    let out2 = bloomcast(
         &[
             "render",
             "-t",
@@ -194,13 +194,13 @@ fn render_reads_stdin_and_writes_stdout() {
 fn render_data_warnings_go_to_stderr_and_strict_fails() {
     let t = template("vars.docx", "<w:p><w:r><w:t>{{name}}</w:t></w:r></w:p>");
     let o = scratch("vars-out.docx");
-    let out = docgen(
+    let out = bloomcast(
         &["render", "-t", path(&t), "-d", "-", "-o", path(&o)],
         Some(b"{}"),
     );
     assert!(out.status.success());
     assert!(text(&out.stderr).contains("W101"), "{}", text(&out.stderr));
-    let strict = docgen(
+    let strict = bloomcast(
         &[
             "render",
             "--strict",
@@ -227,7 +227,7 @@ fn render_rejects_bad_json_pdf_output_and_unknown_locale() {
         "vars2.docx",
         "<w:p><w:r><w:t>{{n | number:1}}</w:t></w:r></w:p>",
     );
-    let bad = docgen(
+    let bad = bloomcast(
         &["render", "-t", path(&t), "-d", "-", "-o", "-"],
         Some(b"{oops"),
     );
@@ -237,13 +237,13 @@ fn render_rejects_bad_json_pdf_output_and_unknown_locale() {
         "{}",
         text(&bad.stderr)
     );
-    let pdf = docgen(
+    let pdf = bloomcast(
         &["render", "-t", path(&t), "-d", "-", "-o", "out.pdf"],
         Some(b"{}"),
     );
     assert_eq!(pdf.status.code(), Some(1));
     assert!(text(&pdf.stderr).contains("PDF"), "{}", text(&pdf.stderr));
-    let locale = docgen(
+    let locale = bloomcast(
         &[
             "render",
             "--locale",
@@ -272,7 +272,7 @@ fn render_with_locale() {
         "<w:p><w:r><w:t>{{n | number:1}}</w:t></w:r></w:p>",
     );
     let o = scratch("num-en.docx");
-    let out = docgen(
+    let out = bloomcast(
         &[
             "render",
             "--locale",
@@ -287,7 +287,7 @@ fn render_with_locale() {
         Some(br#"{"n": 1234.5}"#),
     );
     assert!(out.status.success(), "{}", text(&out.stderr));
-    let check = docgen(&["lint", path(&o)], None);
+    let check = bloomcast(&["lint", path(&o)], None);
     assert!(check.status.success());
     let bytes = std::fs::read(&o).unwrap();
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
@@ -306,7 +306,7 @@ fn schema_prints_the_data_schema() {
         "schema.docx",
         "<w:p><w:r><w:t>{{name}} {{total | money}}</w:t></w:r></w:p>",
     );
-    let out = docgen(&["schema", path(&t)], None);
+    let out = bloomcast(&["schema", path(&t)], None);
     assert!(out.status.success(), "{}", text(&out.stderr));
     let schema: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(schema["required"], serde_json::json!(["name", "total"]));
@@ -319,7 +319,7 @@ fn lint_checks_data_against_the_template() {
         "<w:p><w:r><w:t>{{name}} {{total | money}}</w:t></w:r></w:p>",
     );
     let bad = br#"{"total": "n/a"}"#;
-    let out = docgen(&["lint", path(&t), "--data", "-"], Some(bad));
+    let out = bloomcast(&["lint", path(&t), "--data", "-"], Some(bad));
     // Data problems are warnings unless --strict.
     assert!(out.status.success(), "{}", text(&out.stdout));
     let report = text(&out.stdout);
@@ -328,10 +328,10 @@ fn lint_checks_data_against_the_template() {
         "{report}"
     );
     assert!(report.contains("W102 /total"), "{report}");
-    let strict = docgen(&["lint", path(&t), "--data", "-", "--strict"], Some(bad));
+    let strict = bloomcast(&["lint", path(&t), "--data", "-", "--strict"], Some(bad));
     assert_eq!(strict.status.code(), Some(1));
     assert!(text(&strict.stdout).contains("E011 /name"));
-    let good = docgen(
+    let good = bloomcast(
         &["lint", path(&t), "--data", "-", "--deny-warnings"],
         Some(br#"{"name": "A", "total": 5}"#),
     );
@@ -346,20 +346,20 @@ fn sub_templates_come_from_the_template_folder_or_partials() {
     // Written next to each other in the scratch folder.
     template("cli-terms.docx", &p("Terms for {{name}}"));
     let main = template("cli-main.docx", &p("{{> cli-terms}}"));
-    let schema = docgen(&["schema", path(&main)], None);
+    let schema = bloomcast(&["schema", path(&main)], None);
     assert!(
         text(&schema.stdout).contains("\"name\""),
         "{}",
         text(&schema.stderr)
     );
-    let out = docgen(
+    let out = bloomcast(
         &["render", "-t", path(&main), "-d", "-", "-o", "-"],
         Some(br#"{"name":"Ann"}"#),
     );
     assert!(out.status.success(), "{}", text(&out.stderr));
     let empty = scratch("cli-no-partials");
     std::fs::create_dir_all(&empty).unwrap();
-    let lint = docgen(&["lint", path(&main), "--partials", path(&empty)], None);
+    let lint = bloomcast(&["lint", path(&main), "--partials", path(&empty)], None);
     assert!(!lint.status.success());
     assert!(
         text(&lint.stdout).contains("E012"),

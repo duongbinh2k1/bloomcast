@@ -1,8 +1,8 @@
 #!/bin/sh
 # Runs every fuzz target in parallel for SECONDS (default 3600) inside the
 # fuzz image. From the repository root:
-#   podman build -t docgen-fuzz -f docker/fuzz.Dockerfile docker
-#   podman run --rm -v "$PWD":/src -v docgen-fuzz-target:/target docgen-fuzz sh docker/fuzz.sh 3600
+#   podman build -t bloomcast-fuzz -f docker/fuzz.Dockerfile docker
+#   podman run --rm -v "$PWD":/src -v bloomcast-fuzz-target:/target bloomcast-fuzz sh docker/fuzz.sh 3600
 # (`docker` works the same.) Exit status is non-zero if any target crashed.
 set -u
 # The repository's rust-toolchain.toml pins a stable release; fuzzing needs nightly.

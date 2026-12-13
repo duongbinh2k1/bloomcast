@@ -3,8 +3,8 @@
 
 use std::path::Path;
 
-use docgen_core::ooxml::{Limits, Package};
-use docgen_core::{CoreError, Engine};
+use bloomcast_core::ooxml::{Limits, Package};
+use bloomcast_core::{CoreError, Engine};
 use serde_json::{Value, json};
 
 fn fixture() -> (Vec<u8>, Value) {

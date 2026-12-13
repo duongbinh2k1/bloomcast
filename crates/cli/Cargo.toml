@@ -1,6 +1,6 @@
 [package]
-name = "docgen-cli"
-description = "Command-line interface for docgen."
+name = "bloomcast-cli"
+description = "Command-line interface for bloomcast."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,12 +8,12 @@ license.workspace = true
 publish.workspace = true
 
 [[bin]]
-name = "docgen"
+name = "bloomcast"
 path = "src/main.rs"
 
 [dependencies]
 clap.workspace = true
-docgen-core.workspace = true
+bloomcast-core.workspace = true
 serde_json.workspace = true
 
 [lints]

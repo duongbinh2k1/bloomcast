@@ -1,6 +1,6 @@
 //! Formatters (S6): `money`, `number`, `date`, `words`, text helpers, locales.
 
-use docgen_core::format::{FormatError, Locale, builtin, vi_words};
+use bloomcast_core::format::{FormatError, Locale, builtin, vi_words};
 use serde_json::{Value, json};
 
 fn vi() -> Locale {

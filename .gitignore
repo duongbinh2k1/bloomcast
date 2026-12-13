@@ -5,6 +5,6 @@
 /fixtures/_real/
 # Build output of the bindings.
 /bindings/wasm/pkg/
-/bindings/python/python/docgen/*.so
-/bindings/python/python/docgen/*.pyd
+/bindings/python/python/bloomcast/*.so
+/bindings/python/python/bloomcast/*.pyd
 __pycache__/

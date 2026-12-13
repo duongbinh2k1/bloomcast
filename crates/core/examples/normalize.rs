@@ -1,12 +1,12 @@
-//! Dev tool: `cargo run -p docgen-core --example normalize -- file.docx [--out normalized.docx]`
+//! Dev tool: `cargo run -p bloomcast-core --example normalize -- file.docx [--out normalized.docx]`
 //! Normalizes runs in the document, headers and footers, parses every tag, prints
 //! the tags (canonical form) and diagnostics, and optionally writes the normalized package.
 
 use std::process::ExitCode;
 
-use docgen_core::normalize::{Delimiters, SpanKind, normalize_package};
-use docgen_core::ooxml::{Limits, Package};
-use docgen_core::syntax::{BUILTIN_FORMATTERS, parse_part};
+use bloomcast_core::normalize::{Delimiters, SpanKind, normalize_package};
+use bloomcast_core::ooxml::{Limits, Package};
+use bloomcast_core::syntax::{BUILTIN_FORMATTERS, parse_part};
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();

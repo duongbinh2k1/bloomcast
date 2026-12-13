@@ -1,6 +1,6 @@
 //! The tag parser never panics, and canonical forms re-parse to themselves.
 
-use docgen_core::syntax::parse_tag;
+use bloomcast_core::syntax::parse_tag;
 use proptest::prelude::*;
 
 proptest! {

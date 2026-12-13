@@ -67,7 +67,7 @@
 - Lenient (W101) / strict mode.
 - `strip_comments`: remove `comments*.xml`, their relationships and content types, and every `commentRangeStart/End`/`commentReference` in the body; emit W104 when the template has comments.
 
-**Milestone output**: **the first end-to-end run** `docgen render -t t.docx -d d.json -o out.docx` (a minimal CLI is built here). Opens in Word/LibreOffice without errors.
+**Milestone output**: **the first end-to-end run** `bloomcast render -t t.docx -d d.json -o out.docx` (a minimal CLI is built here). Opens in Word/LibreOffice without errors.
 
 ### S6 — Formatters (1 week)
 - Formatter registry + host API for registering formatters.
@@ -80,7 +80,7 @@
 - Headers/footers rendered with the root context.
 
 ### S8 — Complete CLI + fixture suite (1 week)
-- `docgen lint` (basic level: syntax/scope errors), `docgen render`, data from file/stdin.
+- `bloomcast lint` (basic level: syntax/scope errors), `bloomcast render`, data from file/stdin.
 - Fixture suite per `08-testing-fidelity.md` for every case group; XML golden harness (normalization: drop rsid, sort attributes) + a reviewed golden-update command.
 
 ### S9 — Minimal server + Gotenberg (1–1.5 weeks)
@@ -97,11 +97,11 @@
 
 ## v0.2 — Template author experience (outline)
 1. Full linter + JSON Schema generation + data validation against the schema. **Done: JSON Schema and data checks (`docs/04-template-syntax.md` §10; CLI, server, Node), W105 for tracked changes, W201 from the PDF backends in the server's `/v1/lint`.**
-2. Server: versioned template management (`TemplateStore` on the filesystem), `/lint`, `/schema`, API keys, OpenAPI (`utoipa`). **Done (`07-api.md` §Templates): store in `DOCGEN_TEMPLATE_DIR`, compiled-template cache, `GET /openapi.json` written by hand and checked against the routes.**
+2. Server: versioned template management (`TemplateStore` on the filesystem), `/lint`, `/schema`, API keys, OpenAPI (`utoipa`). **Done (`07-api.md` §Templates): store in `BLOOMCAST_TEMPLATE_DIR`, compiled-template cache, `GET /openapi.json` written by hand and checked against the routes.**
 3. Python binding (PyO3 + maturin), WASM (wasm-bindgen) + a preview demo page. **Done (`07-api.md` §Python, §WASM); CI tests both.**
 4. Visual regression: PDF → PNG, pixel/SSIM comparison; fidelity report in CI.
 5. **Our own Typst backend** (ADR-0006, 6–10 weeks), in this order, each step with fixtures + visual tests against Word and office2pdf:
-   - T1: `World` + `FontSet` + page/margins + basic paragraphs/runs → first PDF. **Done (crate `docgen-typst`), together with T2, T3, T4 (lists) and most of T5 (pictures, headers/footers, `PAGE`/`NUMPAGES`, footnotes); T6 done (`engine=auto` tries Typst, falls back to LibreOffice); status in `06-converters.md`.**
+   - T1: `World` + `FontSet` + page/margins + basic paragraphs/runs → first PDF. **Done (crate `bloomcast-typst`), together with T2, T3, T4 (lists) and most of T5 (pictures, headers/footers, `PAGE`/`NUMPAGES`, footnotes); T6 done (`engine=auto` tries Typst, falls back to LibreOffice); status in `06-converters.md`.**
    - T2: style inheritance (`styles.xml`, docDefaults), alignment, spacing, line spacing.
    - T3: tables (column widths, borders, shading, horizontal/vertical merges, repeated header).
    - T4: lists (bullets, basic multi-level numbering).

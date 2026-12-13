@@ -1,7 +1,7 @@
-//! `docgen-fidelity`: visual comparison of PDFs (`docs/08-testing-fidelity.md`).
+//! `bloomcast-fidelity`: visual comparison of PDFs (`docs/08-testing-fidelity.md`).
 //!
 //! - `compare REF.pdf CANDIDATE.pdf` scores one PDF against another (for
-//!   example a Word PDF of a private template against docgen's).
+//!   example a Word PDF of a private template against bloomcast's).
 //! - `report` converts every fixture's `expected.docx` with each backend and
 //!   scores it against `reference-word.pdf` when the fixture has one, else
 //!   Typst against LibreOffice; writes `report.md`, `report.json`, the PDFs
@@ -13,14 +13,14 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 
+use bloomcast_convert::{ConvertRequest, Converter, Gotenberg, InputFormat, OutputFormat};
+use bloomcast_fidelity::{Score, compare, diff_png, rasterize};
+use bloomcast_typst::{FontSet, Mode, Options};
 use clap::{Parser, Subcommand};
-use docgen_convert::{ConvertRequest, Converter, Gotenberg, InputFormat, OutputFormat};
-use docgen_fidelity::{Score, compare, diff_png, rasterize};
-use docgen_typst::{FontSet, Mode, Options};
 use serde::Serialize;
 
 #[derive(Parser)]
-#[command(name = "docgen-fidelity", version, about)]
+#[command(name = "bloomcast-fidelity", version, about)]
 struct Cli {
     #[command(subcommand)]
     command: Command,
@@ -175,15 +175,15 @@ impl Backends {
             mode: Mode::Strict,
             ..Options::default()
         };
-        match docgen_typst::convert(docx, &self.fonts, strict) {
+        match bloomcast_typst::convert(docx, &self.fonts, strict) {
             Ok(rendered) => Ok((rendered.pdf, String::new())),
-            Err(docgen_typst::Error::Unsupported(features)) => {
+            Err(bloomcast_typst::Error::Unsupported(features)) => {
                 let best = Options {
                     mode: Mode::BestEffort,
                     ..Options::default()
                 };
                 let rendered =
-                    docgen_typst::convert(docx, &self.fonts, best).map_err(|e| e.to_string())?;
+                    bloomcast_typst::convert(docx, &self.fonts, best).map_err(|e| e.to_string())?;
                 Ok((
                     rendered.pdf,
                     format!("outside the subset ({}); best effort", features.join(", ")),
@@ -341,7 +341,7 @@ fn markdown(rows: &[Row], dpi: f32) -> String {
     }
     out.push_str(&format!(
         "\nPages compared at {dpi} dpi, ink only (pixels darker than {}). Layout: SSIM of ink density in ~3 mm cells (same lines in the same places score high in another font). SSIM: pixel level (another font scores low). 1 = identical; a missing page scores 0.\n",
-        docgen_fidelity::INK
+        bloomcast_fidelity::INK
     ));
     out
 }

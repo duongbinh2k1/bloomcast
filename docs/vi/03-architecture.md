@@ -8,15 +8,15 @@
 flowchart TB
   subgraph Clients
     B[Bindings in-process<br/>Node · Python · Java · WASM]
-    S[docgen-server<br/>REST · queue · webhook]
+    S[bloomcast-server<br/>REST · queue · webhook]
   end
-  subgraph Core["docgen-core (Rust)"]
+  subgraph Core["bloomcast-core (Rust)"]
     P[Parser / Compiler<br/>IR + cache]
     R[Renderer<br/>điền data]
     L[Linter<br/>lỗi + JSON Schema]
     F[Formatters<br/>tiền, ngày, số→chữ VN]
   end
-  subgraph Convert["docgen-convert (trait Converter)"]
+  subgraph Convert["bloomcast-convert (trait Converter)"]
     T[Typst<br/>safe subset, nhanh]
     LO[LibreOffice / Gotenberg<br/>dự phòng]
     G[Graph / Aspose<br/>plugin]
@@ -29,7 +29,7 @@ flowchart TB
 
 ## Các tầng
 
-### 1. docgen-core (Rust, không I/O mạng)
+### 1. bloomcast-core (Rust, không I/O mạng)
 - **Parser/Compiler**: giải nén OOXML, chuẩn hóa run, tìm tag, dựng cây tag, xác định phạm vi (scope) của từng khối → **IR**. IR được serialize/cache theo hash template.
 - **Renderer**: nhận IR + dữ liệu JSON → ghi lại các part XML → nén thành DOCX. Streaming, không dựng DOM toàn bộ.
 - **Linter**: kiểm tra tag (đóng/mở, tên formatter, cú pháp), phát hiện tính năng Word ngoài safe subset, sinh **JSON Schema** của dữ liệu.
@@ -47,10 +47,10 @@ Yêu cầu: không có tác dụng phụ, không đọc file/mạng (ảnh đư�
 
 Binding chỉ ra được file Office. Muốn PDF → gọi server hoặc tự chạy converter.
 
-### 3. docgen-convert
+### 3. bloomcast-convert
 Trait `Converter` + các backend (chi tiết ở `06-converters.md`). Bộ chọn (router) dựa vào báo cáo của linter: template nằm trong safe subset → Typst; ngược lại → LibreOffice.
 
-### 4. docgen-server (Rust + axum)
+### 4. bloomcast-server (Rust + axum)
 - REST API (xem `07-api.md`): render, lint, schema, quản lý template có version.
 - Batch job trong bộ nhớ (một instance), webhook khi xong tới host được phép (ADR-0007); hàng đợi dùng chung có thể thêm sau.
 - Lưu trữ template: filesystem/S3 (trait `TemplateStore`).
@@ -78,7 +78,7 @@ sequenceDiagram
 ## Cấu trúc repo
 
 ```
-docgen/
+bloomcast/
 ├─ Cargo.toml                 (workspace)
 ├─ crates/
 │  ├─ core/                   parser, ir, renderer, linter, schema, formatters
@@ -101,7 +101,7 @@ docgen/
 | JSON / schema | `serde_json`, `schemars` hoặc tự sinh JSON Schema; validate bằng `jsonschema` |
 | Parser cú pháp tag | `winnow` hoặc `chumsky` (hoặc viết tay) |
 | Server | `axum`, `tokio`, `tower` |
-| PDF fast path | Tự viết DOCX → DocModel → Typst trên crate `ooxml` của docgen, gọi `typst` + `typst-pdf` trực tiếp (ADR-0006). Tham khảo code office2pdf |
+| PDF fast path | Tự viết DOCX → DocModel → Typst trên crate `ooxml` của bloomcast, gọi `typst` + `typst-pdf` trực tiếp (ADR-0006). Tham khảo code office2pdf |
 | PDF dự phòng | Gotenberg 8 (`gotenberg/gotenberg`) qua HTTP (`reqwest`) |
 | Test ảnh | render PDF → PNG (`pdfium`/`mupdf`), so sánh bằng ngưỡng sai khác |
 

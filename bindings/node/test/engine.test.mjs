@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { Engine, DocgenError, version } = require("../index.js");
+const { Engine, BloomcastError, version } = require("../index.js");
 const fixture = (name, file) => readFileSync(new URL(`../../../fixtures/${name}/${file}`, import.meta.url));
 const json = (name) => JSON.parse(fixture(name, "data.json").toString("utf8"));
 
@@ -44,10 +44,10 @@ test("renderAsync does not block and gives the same bytes", async () => {
   assert.deepEqual(a, template.render(json("invoice-basic")));
 });
 
-test("strict data errors throw a DocgenError with diagnostics", () => {
+test("strict data errors throw a BloomcastError with diagnostics", () => {
   const template = new Engine({ strict: true }).compile(fixture("formatters-vi", "template.docx"));
   assert.throws(() => template.render({}), (err) => {
-    assert.ok(err instanceof DocgenError);
+    assert.ok(err instanceof BloomcastError);
     assert.ok(err instanceof Error);
     assert.equal(err.code, "E011");
     assert.equal(err.diagnostics[0].code, "E011");
@@ -58,7 +58,7 @@ test("strict data errors throw a DocgenError with diagnostics", () => {
 
 test("compile errors throw with locations; bad files and options too", () => {
   const engine = new Engine();
-  assert.throws(() => engine.compile(Buffer.from("not a docx")), (err) => err instanceof DocgenError && err.code === "E006");
+  assert.throws(() => engine.compile(Buffer.from("not a docx")), (err) => err instanceof BloomcastError && err.code === "E006");
   assert.throws(() => new Engine({ locale: "xx" }).compile(fixture("formatters-vi", "template.docx")),
     (err) => err.code === "E010");
   assert.throws(() => new Engine({ delimiters: ["", "}}"] }), (err) => err.code === "E010");

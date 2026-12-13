@@ -1,4 +1,4 @@
-//! Dev tool: `cargo run -p docgen-core --example build_fixture -- fixtures/<case> ...`
+//! Dev tool: `cargo run -p bloomcast-core --example build_fixture -- fixtures/<case> ...`
 //! Packs `src/document.xml` (and optional `src/header1.xml`, `src/footer1.xml`,
 //! `src/comments.xml`, `src/numbering.xml`) of a fixture into a minimal `template.docx`. The document
 //! refers to them with relationship IDs `rIdHeader1`, `rIdFooter1`. A fixture with

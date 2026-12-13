@@ -1,7 +1,7 @@
 mod common;
 
+use bloomcast_ooxml::{Limits, Package, PackageError, TargetMode};
 use common::{build_zip, build_zip_with, minimal_docx, minimal_docx_entries, unzip};
-use docgen_ooxml::{Limits, Package, PackageError, TargetMode};
 use zip::CompressionMethod;
 
 fn read(bytes: &[u8]) -> Result<Package, PackageError> {

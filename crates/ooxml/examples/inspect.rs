@@ -1,10 +1,10 @@
-//! Dev tool: `cargo run -p docgen-ooxml --example inspect -- file.docx [more.docx…]`
+//! Dev tool: `cargo run -p bloomcast-ooxml --example inspect -- file.docx [more.docx…]`
 //! Prints the parts and main document of each package and checks that a
 //! read → write round trip keeps every part byte-identical.
 
 use std::process::ExitCode;
 
-use docgen_ooxml::{Limits, Package};
+use bloomcast_ooxml::{Limits, Package};
 
 fn main() -> ExitCode {
     let mut failed = false;

@@ -16,10 +16,10 @@ ADR-0004 dự định tự viết phần "đọc DOCX → mô hình trung gian �
 Tự viết lại phần này tốn ước tính nhiều tháng công và trùng lặp hoàn toàn với một dự án cùng giấy phép.
 
 ## Quyết định (đề xuất)
-1. Backend `typst` của `docgen-convert` là **adapter mỏng bọc office2pdf** (dependency crate, không fork) — miễn kết quả spike đạt ngưỡng.
-2. Linter của docgen vẫn tự xác định "safe subset" (W201) nhưng **subset được định nghĩa theo khả năng thực tế của office2pdf**, đo bằng bộ fixture của docgen.
+1. Backend `typst` của `bloomcast-convert` là **adapter mỏng bọc office2pdf** (dependency crate, không fork) — miễn kết quả spike đạt ngưỡng.
+2. Linter của bloomcast vẫn tự xác định "safe subset" (W201) nhưng **subset được định nghĩa theo khả năng thực tế của office2pdf**, đo bằng bộ fixture của bloomcast.
 3. Lỗi/thiếu sót tìm thấy → gửi issue/PR lên office2pdf trước; chỉ fork khi upstream không nhận và chặn milestone.
-4. Không đưa office2pdf vào `docgen-core` — core vẫn không phụ thuộc Typst, để giữ WASM nhỏ.
+4. Không đưa office2pdf vào `bloomcast-core` — core vẫn không phụ thuộc Typst, để giữ WASM nhỏ.
 
 ## Tiêu chí spike để chấp nhận
 - ≥ 4/5 template thật (hợp đồng, hóa đơn, báo giá, biên bản, công văn) ra PDF "chấp nhận được" khi đặt cạnh bản in từ Word: không mất nội dung, không vỡ bảng, số trang lệch ≤ 1.
@@ -30,5 +30,5 @@ Tự viết lại phần này tốn ước tính nhiều tháng công và trùng
 ## Hệ quả
 - Đường nhanh PDF có thể kéo từ v0.3 lên **v0.2 (thử nghiệm)**.
 - Phụ thuộc vào nhịp phát hành và độ bền của một dự án bên ngoài → pin phiên bản, có fixture hồi quy riêng, LibreOffice vẫn là dự phòng mặc định.
-- Bus factor của office2pdf thấp → nếu dự án dừng, docgen có thể phải nhận duy trì một fork (chấp nhận được vì cùng Apache-2.0).
+- Bus factor của office2pdf thấp → nếu dự án dừng, bloomcast có thể phải nhận duy trì một fork (chấp nhận được vì cùng Apache-2.0).
 - Nếu spike thất bại: quay về phương án ADR-0004 (tự viết DOCX→Typst cho subset hẹp), có thể dùng lại phần tham khảo từ office2pdf.

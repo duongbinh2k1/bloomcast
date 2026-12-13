@@ -4,7 +4,7 @@ use axum::body::Bytes;
 use axum::extract::{FromRequest, Multipart, Request};
 use axum::http::header;
 use base64::Engine as _;
-use docgen_convert::OutputFormat;
+use bloomcast_convert::OutputFormat;
 use serde::Deserialize;
 use serde_json::Value;
 

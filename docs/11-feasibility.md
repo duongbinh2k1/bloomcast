@@ -46,7 +46,7 @@ Part time (~50%) → double it. This is the biggest risk: **whether the project 
 ## 4. Legal feasibility
 - Apache-2.0 is compatible with every planned dependency (office2pdf Apache-2.0, typst Apache-2.0, quick-xml/zip MIT, Gotenberg MIT called over HTTP).
 - Fonts: bundle only fonts whose license allows redistribution (Carlito, Caladea, Liberation, Noto, Be Vietnam Pro…). Do not bundle Times New Roman/Arial/Calibri.
-- Name: `docgen` is taken on crates.io → **must rename before publishing** (Q1).
+- Name: `bloomcast` is taken on crates.io → **must rename before publishing** (Q1).
 
 ## 5. Decision gates after M0 (go / no-go)
 | Gate | Passes when | If it fails |

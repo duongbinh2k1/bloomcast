@@ -47,7 +47,7 @@ pub enum PackageError {
     #[error("corrupt package: {0}")]
     Corrupt(String),
 
-    /// An unexpected failure inside docgen (a bug), e.g. while writing the zip.
+    /// An unexpected failure inside bloomcast (a bug), e.g. while writing the zip.
     #[error("internal error: {0}")]
     Internal(String),
 }

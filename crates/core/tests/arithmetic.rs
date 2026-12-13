@@ -1,12 +1,12 @@
 //! Limited arithmetic (`docs/04-template-syntax.md` §8): `+ - * / %` on
 //! exact decimals and `sum`/`count`/`min`/`max`/`avg` over lists.
 
-use docgen_core::Engine;
-use docgen_core::Options;
-use docgen_core::ir::build_part;
-use docgen_core::normalize::{Delimiters, normalize_part};
-use docgen_core::render::render_part;
-use docgen_core::syntax::{BUILTIN_FORMATTERS, parse_part, parse_tag};
+use bloomcast_core::Engine;
+use bloomcast_core::Options;
+use bloomcast_core::ir::build_part;
+use bloomcast_core::normalize::{Delimiters, normalize_part};
+use bloomcast_core::render::render_part;
+use bloomcast_core::syntax::{BUILTIN_FORMATTERS, parse_part, parse_tag};
 use serde_json::{Value, json};
 
 const HEAD: &str = r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>"#;
@@ -23,7 +23,7 @@ fn render_with(
     let parsed = parse_part(&normalized, &delimiters, BUILTIN_FORMATTERS);
     assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
     let nodes = build_part(&normalized, &parsed).unwrap();
-    let strings = |d: &[docgen_core::Diagnostic]| d.iter().map(ToString::to_string).collect();
+    let strings = |d: &[bloomcast_core::Diagnostic]| d.iter().map(ToString::to_string).collect();
     let options = Options {
         strict,
         ..Options::default()

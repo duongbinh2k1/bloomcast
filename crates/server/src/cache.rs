@@ -6,7 +6,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
-use docgen_core::CompiledTemplate;
+use bloomcast_core::CompiledTemplate;
 
 /// Template bytes kept at most (a compiled template holds its package).
 const MAX_BYTES: usize = 256 * 1024 * 1024;

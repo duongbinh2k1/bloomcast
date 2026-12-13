@@ -2,7 +2,7 @@
 
 > Tiếng Việt: [vi/15-template-survey.md](vi/15-template-survey.md)
 
-> Date: 2026-12-12. The user provided a set of sample business templates (DOCX) written in docgen syntax.
+> Date: 2026-12-12. The user provided a set of sample business templates (DOCX) written in bloomcast syntax.
 > **Rule:** the original files and anything specific to them (domain, form names, field names, text) are **not** put in the repo. This document records general lessons only. Examples here are made up. Public fixtures will be re-created from the patterns below.
 
 ## 1. Overview

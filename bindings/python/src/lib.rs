@@ -1,12 +1,12 @@
-//! Python binding (`docs/07-api.md` §Python). The package `docgen`
-//! (`python/docgen/__init__.py`) re-exports this module, `docgen._native`.
+//! Python binding (`docs/07-api.md` §Python). The package `bloomcast`
+//! (`python/bloomcast/__init__.py`) re-exports this module, `bloomcast._native`.
 
 use std::sync::Arc;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use docgen_core::normalize::Delimiters;
-use docgen_core::{CompiledTemplate, CoreError, Diagnostic, Engine as CoreEngine, Options};
+use bloomcast_core::normalize::Delimiters;
+use bloomcast_core::{CompiledTemplate, CoreError, Diagnostic, Engine as CoreEngine, Options};
 use pyo3::create_exception;
 use pyo3::exceptions::{PyException, PyTypeError, PyValueError};
 use pyo3::prelude::*;
@@ -17,7 +17,7 @@ use serde_json::{Map, Number, Value, json};
 
 create_exception!(
     _native,
-    DocgenError,
+    BloomcastError,
     PyException,
     "Template errors, data errors in strict mode, bad files and options. \
      `code` is the first error code (e.g. \"E001\"), `diagnostics` the errors then warnings."
@@ -32,7 +32,7 @@ fn version() -> &'static str {
     env!("CARGO_PKG_VERSION")
 }
 
-#[pyclass(frozen, module = "docgen")]
+#[pyclass(frozen, module = "bloomcast")]
 struct Engine {
     inner: Arc<CoreEngine>,
 }
@@ -61,7 +61,7 @@ impl Engine {
         })
     }
 
-    /// Compiles a template; raises `DocgenError` on template errors.
+    /// Compiles a template; raises `BloomcastError` on template errors.
     fn compile(&self, py: Python<'_>, template: &[u8]) -> PyResult<Template> {
         let compiled = py
             .detach(|| self.inner.compile(template))
@@ -85,7 +85,7 @@ impl Engine {
 }
 
 /// A compiled template, reusable and safe to render from several threads.
-#[pyclass(frozen, module = "docgen")]
+#[pyclass(frozen, module = "bloomcast")]
 struct Template {
     engine: Arc<CoreEngine>,
     compiled: Arc<CompiledTemplate>,
@@ -258,7 +258,7 @@ fn report(diagnostics: &[Diagnostic]) -> Value {
     json!({"ok": errors.is_empty(), "errors": errors, "warnings": warnings})
 }
 
-/// A `DocgenError` carrying the code and diagnostics.
+/// A `BloomcastError` carrying the code and diagnostics.
 fn core_error(error: CoreError) -> PyErr {
     let message = format!("{} {error}", error.code());
     let code = error.code();
@@ -267,7 +267,7 @@ fn core_error(error: CoreError) -> PyErr {
         _ => json!([]),
     };
     Python::attach(|py| {
-        let err = DocgenError::new_err(message);
+        let err = BloomcastError::new_err(message);
         let instance = err.value(py);
         let filled = (|| -> PyResult<()> {
             instance.setattr("code", code)?;
@@ -286,6 +286,6 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(version, module)?)?;
     module.add_class::<Engine>()?;
     module.add_class::<Template>()?;
-    module.add("DocgenError", module.py().get_type::<DocgenError>())?;
+    module.add("BloomcastError", module.py().get_type::<BloomcastError>())?;
     Ok(())
 }

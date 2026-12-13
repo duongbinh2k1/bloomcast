@@ -1,27 +1,27 @@
-//! `docgen-server`: configured with environment variables.
+//! `bloomcast-server`: configured with environment variables.
 //!
 //! | Variable | Default | |
 //! |---|---|---|
-//! | `DOCGEN_ADDR` | `0.0.0.0:8080` | listen address |
-//! | `DOCGEN_GOTENBERG_URL` | (none) | LibreOffice backend, e.g. `http://gotenberg:3000` |
-//! | `DOCGEN_FONT_DIR` | (none) | enables the in-process Typst backend (`engine=typst`) with the fonts in this folder |
-//! | `DOCGEN_AUTO_ORDER` | `typst,libreoffice` | backends `engine=auto` tries, in order; the next one takes over when one cannot convert a document |
-//! | `DOCGEN_MAX_BODY_MB` | `50` | request body limit |
-//! | `DOCGEN_TIMEOUT_SECS` | `60` | time limit per request |
-//! | `DOCGEN_API_KEY` | (none: open) | `Authorization: Bearer <key>` on `/v1/*` |
-//! | `DOCGEN_TEMPLATE_DIR` | (none) | folder of stored, versioned templates (`/v1/templates`) |
-//! | `DOCGEN_JOB_TTL_SECS` | `3600` | how long a finished batch job and its files are kept (`/v1/jobs`) |
-//! | `DOCGEN_JOB_MAX_ITEMS` | `1000` | most data items in one job |
-//! | `DOCGEN_JOB_MAX` | `100` | most jobs kept in memory at once |
-//! | `DOCGEN_WEBHOOK_HOSTS` | (none: webhooks off) | comma-separated hosts job webhooks may call, `*` for any |
-//! | `DOCGEN_WEBHOOK_SECRET` | (none) | signs webhook bodies: `X-Docgen-Signature: sha256=<HMAC-SHA256>` |
+//! | `BLOOMCAST_ADDR` | `0.0.0.0:8080` | listen address |
+//! | `BLOOMCAST_GOTENBERG_URL` | (none) | LibreOffice backend, e.g. `http://gotenberg:3000` |
+//! | `BLOOMCAST_FONT_DIR` | (none) | enables the in-process Typst backend (`engine=typst`) with the fonts in this folder |
+//! | `BLOOMCAST_AUTO_ORDER` | `typst,libreoffice` | backends `engine=auto` tries, in order; the next one takes over when one cannot convert a document |
+//! | `BLOOMCAST_MAX_BODY_MB` | `50` | request body limit |
+//! | `BLOOMCAST_TIMEOUT_SECS` | `60` | time limit per request |
+//! | `BLOOMCAST_API_KEY` | (none: open) | `Authorization: Bearer <key>` on `/v1/*` |
+//! | `BLOOMCAST_TEMPLATE_DIR` | (none) | folder of stored, versioned templates (`/v1/templates`) |
+//! | `BLOOMCAST_JOB_TTL_SECS` | `3600` | how long a finished batch job and its files are kept (`/v1/jobs`) |
+//! | `BLOOMCAST_JOB_MAX_ITEMS` | `1000` | most data items in one job |
+//! | `BLOOMCAST_JOB_MAX` | `100` | most jobs kept in memory at once |
+//! | `BLOOMCAST_WEBHOOK_HOSTS` | (none: webhooks off) | comma-separated hosts job webhooks may call, `*` for any |
+//! | `BLOOMCAST_WEBHOOK_SECRET` | (none) | signs webhook bodies: `X-Bloomcast-Signature: sha256=<HMAC-SHA256>` |
 
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 
-use docgen_convert::{Gotenberg, Router};
-use docgen_server::{Config, app};
+use bloomcast_convert::{Gotenberg, Router};
+use bloomcast_server::{Config, app};
 
 const MIB: usize = 1024 * 1024;
 
@@ -46,16 +46,16 @@ async fn main() -> ExitCode {
 }
 
 async fn run() -> Result<(), String> {
-    let addr = env("DOCGEN_ADDR").unwrap_or_else(|| "0.0.0.0:8080".to_string());
+    let addr = env("BLOOMCAST_ADDR").unwrap_or_else(|| "0.0.0.0:8080".to_string());
     let config = Config {
-        max_body_bytes: number("DOCGEN_MAX_BODY_MB", 50)?.saturating_mul(MIB),
-        timeout: Duration::from_secs(number("DOCGEN_TIMEOUT_SECS", 60)? as u64),
-        api_key: env("DOCGEN_API_KEY"),
-        template_dir: env("DOCGEN_TEMPLATE_DIR").map(std::path::PathBuf::from),
-        job_ttl: Duration::from_secs(number("DOCGEN_JOB_TTL_SECS", 3600)? as u64),
-        max_job_items: number("DOCGEN_JOB_MAX_ITEMS", 1000)?,
-        max_jobs: number("DOCGEN_JOB_MAX", 100)?,
-        webhook_hosts: env("DOCGEN_WEBHOOK_HOSTS")
+        max_body_bytes: number("BLOOMCAST_MAX_BODY_MB", 50)?.saturating_mul(MIB),
+        timeout: Duration::from_secs(number("BLOOMCAST_TIMEOUT_SECS", 60)? as u64),
+        api_key: env("BLOOMCAST_API_KEY"),
+        template_dir: env("BLOOMCAST_TEMPLATE_DIR").map(std::path::PathBuf::from),
+        job_ttl: Duration::from_secs(number("BLOOMCAST_JOB_TTL_SECS", 3600)? as u64),
+        max_job_items: number("BLOOMCAST_JOB_MAX_ITEMS", 1000)?,
+        max_jobs: number("BLOOMCAST_JOB_MAX", 100)?,
+        webhook_hosts: env("BLOOMCAST_WEBHOOK_HOSTS")
             .map(|hosts| {
                 hosts
                     .split(',')
@@ -65,35 +65,35 @@ async fn run() -> Result<(), String> {
                     .collect()
             })
             .unwrap_or_default(),
-        webhook_secret: env("DOCGEN_WEBHOOK_SECRET"),
+        webhook_secret: env("BLOOMCAST_WEBHOOK_SECRET"),
     };
     if config.webhook_hosts.iter().any(|h| h == "*") {
         tracing::warn!(
-            "DOCGEN_WEBHOOK_HOSTS=*: job webhooks may call any host, internal ones included"
+            "BLOOMCAST_WEBHOOK_HOSTS=*: job webhooks may call any host, internal ones included"
         );
     }
     match &config.template_dir {
         Some(dir) => tracing::info!("stored templates in {}", dir.display()),
-        None => tracing::info!("DOCGEN_TEMPLATE_DIR is not set: /v1/templates is disabled"),
+        None => tracing::info!("BLOOMCAST_TEMPLATE_DIR is not set: /v1/templates is disabled"),
     }
     let mut converters = Router::default();
-    if let Some(url) = env("DOCGEN_GOTENBERG_URL") {
+    if let Some(url) = env("BLOOMCAST_GOTENBERG_URL") {
         let gotenberg = Gotenberg::new(&url, config.timeout).map_err(|e| e.to_string())?;
         converters = converters.with(Arc::new(gotenberg));
         tracing::info!("PDF through Gotenberg at {url}");
     }
-    if let Some(dir) = env("DOCGEN_FONT_DIR") {
-        let fonts = docgen_typst::FontSet::from_dir(std::path::Path::new(&dir))
-            .map_err(|e| format!("DOCGEN_FONT_DIR {dir}: {e}"))?;
+    if let Some(dir) = env("BLOOMCAST_FONT_DIR") {
+        let fonts = bloomcast_typst::FontSet::from_dir(std::path::Path::new(&dir))
+            .map_err(|e| format!("BLOOMCAST_FONT_DIR {dir}: {e}"))?;
         if fonts.is_empty() {
             return Err(format!(
-                "DOCGEN_FONT_DIR {dir}: no .ttf/.otf/.ttc fonts found"
+                "BLOOMCAST_FONT_DIR {dir}: no .ttf/.otf/.ttc fonts found"
             ));
         }
         tracing::info!("Typst backend with fonts from {dir} ({fonts:?})");
-        converters = converters.with(Arc::new(docgen_typst::TypstConverter::new(fonts)));
+        converters = converters.with(Arc::new(bloomcast_typst::TypstConverter::new(fonts)));
     }
-    let order = env("DOCGEN_AUTO_ORDER").unwrap_or_else(|| DEFAULT_AUTO_ORDER.to_string());
+    let order = env("BLOOMCAST_AUTO_ORDER").unwrap_or_else(|| DEFAULT_AUTO_ORDER.to_string());
     converters = converters.auto_order(
         order
             .split(',')
@@ -111,18 +111,18 @@ async fn run() -> Result<(), String> {
     }
     if converters.is_empty() {
         tracing::warn!(
-            "neither DOCGEN_GOTENBERG_URL nor DOCGEN_FONT_DIR is set: PDF output is disabled"
+            "neither BLOOMCAST_GOTENBERG_URL nor BLOOMCAST_FONT_DIR is set: PDF output is disabled"
         );
     }
     if config.api_key.is_none() {
-        tracing::warn!("DOCGEN_API_KEY is not set: the API is open to anyone who can reach it");
+        tracing::warn!("BLOOMCAST_API_KEY is not set: the API is open to anyone who can reach it");
     }
     let listener = tokio::net::TcpListener::bind(&addr)
         .await
         .map_err(|e| format!("{addr}: {e}"))?;
     tracing::info!("listening on {addr}");
     let router = app(converters, config)
-        .map_err(|e| format!("DOCGEN_TEMPLATE_DIR: {e}"))?
+        .map_err(|e| format!("BLOOMCAST_TEMPLATE_DIR: {e}"))?
         .layer(tower_http::trace::TraceLayer::new_for_http());
     axum::serve(listener, router)
         .with_graceful_shutdown(shutdown())

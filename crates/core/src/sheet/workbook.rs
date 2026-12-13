@@ -2,7 +2,7 @@
 //! conditional formats, validations, links, page breaks) and the workbook
 //! parts that point into sheets (defined names, tables, the calculation chain).
 
-use docgen_ooxml::{Package, TargetMode};
+use bloomcast_ooxml::{Package, TargetMode};
 use quick_xml::Reader;
 use quick_xml::escape::unescape;
 use quick_xml::events::Event;

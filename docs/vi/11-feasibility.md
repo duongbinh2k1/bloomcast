@@ -46,7 +46,7 @@ Làm bán thời gian (~50%) → nhân đôi. Đây là rủi ro lớn nhất: *
 ## 4. Khả thi pháp lý
 - Apache-2.0 tương thích với mọi dependency dự kiến (office2pdf Apache-2.0, typst Apache-2.0, quick-xml/zip MIT, Gotenberg MIT gọi qua HTTP).
 - Font: chỉ đóng gói font có giấy phép phân phối (Carlito, Caladea, Liberation, Noto, Be Vietnam Pro…). Không đóng gói Times New Roman/Arial/Calibri.
-- Tên: `docgen` đã bị chiếm trên crates.io → **phải đổi tên trước khi publish** (Q1).
+- Tên: `bloomcast` đã bị chiếm trên crates.io → **phải đổi tên trước khi publish** (Q1).
 
 ## 5. Cổng quyết định sau M0 (go / no-go)
 | Cổng | Đạt khi | Nếu không đạt |

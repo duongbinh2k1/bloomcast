@@ -1,13 +1,13 @@
 //! Golden fixtures (`fixtures/<case>/`, `docs/08-testing-fidelity.md`): render
 //! `template.docx` (or `.xlsx`, `.pptx`) with `data.json` and compare every
 //! part with `expected.docx` (same extension).
-//! `UPDATE_GOLDEN=1 cargo test -p docgen-core --test fixtures` rewrites the
+//! `UPDATE_GOLDEN=1 cargo test -p bloomcast-core --test fixtures` rewrites the
 //! goldens; review the diff by hand before committing.
 
 use std::path::{Path, PathBuf};
 
-use docgen_core::ooxml::{Limits, Package};
-use docgen_core::{Engine, Options};
+use bloomcast_core::ooxml::{Limits, Package};
+use bloomcast_core::{Engine, Options};
 
 fn fixture_dirs() -> Vec<PathBuf> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures");

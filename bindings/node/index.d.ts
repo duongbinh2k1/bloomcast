@@ -44,8 +44,8 @@ export interface RenderReport {
 }
 
 /** Thrown for template errors, data errors in strict mode, bad files and options. */
-export class DocgenError extends Error {
-  name: "DocgenError";
+export class BloomcastError extends Error {
+  name: "BloomcastError";
   /** First error code, e.g. `"E001"`. */
   code: string;
   /** Errors then warnings. */
@@ -73,7 +73,7 @@ export class Template {
 
 export class Engine {
   constructor(options?: EngineOptions);
-  /** Throws `DocgenError` when the template has errors. */
+  /** Throws `BloomcastError` when the template has errors. */
   compile(template: Buffer | Uint8Array): Template;
   /** Errors and warnings without throwing on template errors. */
   lint(template: Buffer | Uint8Array): LintReport;

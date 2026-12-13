@@ -4,8 +4,8 @@
 use std::io::{Cursor, Write};
 use std::sync::Arc;
 
-use docgen_core::ooxml::{Limits, Package};
-use docgen_core::{Engine, Options};
+use bloomcast_core::ooxml::{Limits, Package};
+use bloomcast_core::{Engine, Options};
 use serde_json::{Value, json};
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
@@ -132,7 +132,7 @@ fn run(engine: &Engine, body: &str, header: &str, data: Value) -> Result<Output,
         .compile(&docx(body, header))
         .map_err(|e| vec![e.to_string()])?;
     let rendered = engine.render(&compiled, &data).map_err(|e| match e {
-        docgen_core::CoreError::Template(d) => d.iter().map(ToString::to_string).collect(),
+        bloomcast_core::CoreError::Template(d) => d.iter().map(ToString::to_string).collect(),
         other => vec![other.to_string()],
     })?;
     let package = Package::read(&rendered.docx, &Limits::default()).unwrap();

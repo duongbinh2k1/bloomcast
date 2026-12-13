@@ -63,7 +63,7 @@ pub(crate) fn render_part_with(
         ..
     } = renderer;
     let xml = fixup::fix(part, &out).map_err(|message| {
-        let message = format!("rendered XML is broken (a docgen bug): {message}");
+        let message = format!("rendered XML is broken (a bloomcast bug): {message}");
         vec![data_diagnostic(part, "E999", message)]
     })?;
     if diagnostics.iter().any(Diagnostic::is_error) {
@@ -134,7 +134,7 @@ pub(crate) fn render_slide_copies(
         .map(|xml| fixup::fix(part, xml))
         .collect::<Result<Vec<_>, _>>()
         .map_err(|message| {
-            let message = format!("rendered XML is broken (a docgen bug): {message}");
+            let message = format!("rendered XML is broken (a bloomcast bug): {message}");
             vec![data_diagnostic(part, "E999", message)]
         })?;
     Ok((copies, diagnostics))

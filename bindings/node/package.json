@@ -1,16 +1,16 @@
 {
-  "name": "@docgen/node",
+  "name": "@bloomcast/node",
   "version": "0.0.0",
   "private": true,
   "description": "Fill JSON data into DOCX templates (native, Rust).",
   "license": "Apache-2.0",
   "main": "index.js",
   "types": "index.d.ts",
-  "files": ["index.js", "index.d.ts", "docgen.*.node"],
+  "files": ["index.js", "index.d.ts", "bloomcast.*.node"],
   "engines": { "node": ">=18" },
   "scripts": {
-    "build": "cargo build --release -p docgen-node && node scripts-copy.mjs release",
-    "build:debug": "cargo build -p docgen-node && node scripts-copy.mjs debug",
+    "build": "cargo build --release -p bloomcast-node && node scripts-copy.mjs release",
+    "build:debug": "cargo build -p bloomcast-node && node scripts-copy.mjs debug",
     "test": "node --test test/"
   }
 }

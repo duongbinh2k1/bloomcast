@@ -18,7 +18,7 @@ use crate::model::{Inline, Paragraph, RunProps, TabKind, TabLeader};
 
 /// Typst functions the tab code calls, written once in the preamble.
 pub(super) const HELPERS: &str = "\
-#let docgen-tab(pen, width, stops, interval) = {
+#let bloomcast-tab(pen, width, stops, interval) = {
   let stop = stops.find(s => s.at(0) > pen + 0.01pt)
   if stop == none {
     return ((calc.floor(pen / interval) + 1) * interval - pen, none)
@@ -27,7 +27,7 @@ pub(super) const HELPERS: &str = "\
   let advance = if kind == \"center\" { pos - pen - width / 2 } else if kind == \"right\" { pos - pen - width } else { pos - pen }
   (calc.max(advance, 0pt), leader)
 }
-#let docgen-pen(pen, piece, left, end) = {
+#let bloomcast-pen(pen, piece, left, end) = {
   let width = measure(piece).width
   if pen + width <= end + 0.01pt { return pen + width }
   // Wrapped: the widest box that still fits after it on its last line. The
@@ -41,7 +41,7 @@ pub(super) const HELPERS: &str = "\
   }
   end - lo
 }
-#let docgen-fill(advance, leader, style) = (if leader == none { h(advance) } else { box(width: advance, repeat(style(leader))) }) + style(\"\u{200B}\")
+#let bloomcast-fill(advance, leader, style) = (if leader == none { h(advance) } else { box(width: advance, repeat(style(leader))) }) + style(\"\u{200B}\")
 ";
 
 impl Generator<'_> {
@@ -101,14 +101,14 @@ impl Generator<'_> {
             let (family, _) = self.fonts.resolve(props.font.as_deref());
             let _ = writeln!(
                 self.out,
-                "let t = docgen-tab(pen, w, stops, {interval})\nif pen + t.at(0) > end + 0.01pt and pen > left + 0.01pt {{ out += linebreak(); pen = left; t = docgen-tab(pen, w, stops, {interval}) }}\nlet (a, l) = t\nout += docgen-fill(a, l, text.with(font: {}, size: {})) + s\npen = docgen-pen(pen + a, s, left, end)",
+                "let t = bloomcast-tab(pen, w, stops, {interval})\nif pen + t.at(0) > end + 0.01pt and pen > left + 0.01pt {{ out += linebreak(); pen = left; t = bloomcast-tab(pen, w, stops, {interval}) }}\nlet (a, l) = t\nout += bloomcast-fill(a, l, text.with(font: {}, size: {})) + s\npen = bloomcast-pen(pen + a, s, left, end)",
                 string(&family),
                 pt(props.size_or_default()),
                 interval = pt(self.page.default_tab),
             );
         } else {
             self.out
-                .push_str("out += s\npen = docgen-pen(pen, s, left, end)\n");
+                .push_str("out += s\npen = bloomcast-pen(pen, s, left, end)\n");
         }
     }
 

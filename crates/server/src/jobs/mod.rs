@@ -13,7 +13,7 @@ use axum::body::Bytes;
 use axum::extract::{FromRequest, Path, Request, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use docgen_core::{CompiledTemplate, Engine};
+use bloomcast_core::{CompiledTemplate, Engine};
 use serde::Deserialize;
 use serde_json::Value;
 

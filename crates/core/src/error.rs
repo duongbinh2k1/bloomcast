@@ -1,4 +1,4 @@
-use docgen_ooxml::PackageError;
+use bloomcast_ooxml::PackageError;
 
 use crate::Diagnostic;
 use thiserror::Error;
@@ -21,7 +21,7 @@ pub enum CoreError {
     #[error("{} error(s); first: {}", .0.iter().filter(|d| d.is_error()).count(), .0.first().map(ToString::to_string).unwrap_or_default())]
     Template(Vec<Diagnostic>),
 
-    /// An unexpected failure inside docgen (a bug).
+    /// An unexpected failure inside bloomcast (a bug).
     #[error("internal error: {0}")]
     Internal(String),
 }

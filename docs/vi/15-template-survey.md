@@ -2,7 +2,7 @@
 
 > English (bản gốc): [../15-template-survey.md](../15-template-survey.md)
 
-> Ngày: 2026-12-12. Người dùng cung cấp một bộ template mẫu nghiệp vụ (DOCX) viết theo cú pháp docgen.
+> Ngày: 2026-12-12. Người dùng cung cấp một bộ template mẫu nghiệp vụ (DOCX) viết theo cú pháp bloomcast.
 > **Quy tắc:** file gốc và mọi chi tiết riêng của chúng (lĩnh vực, tên mẫu, tên field, nội dung chữ) **không** đưa vào repo. Tài liệu này chỉ ghi bài học tổng quát. Ví dụ trong tài liệu là ví dụ tự đặt. Fixture công khai sẽ là bản tổng hợp lại theo các mẫu hình bên dưới.
 
 ## 1. Tổng quan

@@ -6,8 +6,8 @@ use axum::Json;
 use axum::extract::{Request, State};
 use axum::http::{HeaderValue, header};
 use axum::response::{IntoResponse, Response};
-use docgen_convert::{ConvertRequest, InputFormat};
-use docgen_core::{CompiledTemplate, CoreError, Diagnostic, Engine, Options, Rendered};
+use bloomcast_convert::{ConvertRequest, InputFormat};
+use bloomcast_core::{CompiledTemplate, CoreError, Diagnostic, Engine, Options, Rendered};
 use serde_json::{Value, json};
 
 use crate::cache::Key;
@@ -145,7 +145,9 @@ pub(crate) fn check_engine(state: &AppState, output: Output, engine: &str) -> Re
         .pick(engine)
         .map(|_| ())
         .map_err(|e| match e {
-            docgen_convert::ConvertError::Unavailable(message) if !state.converters.is_empty() => {
+            bloomcast_convert::ConvertError::Unavailable(message)
+                if !state.converters.is_empty() =>
+            {
                 ApiError::bad_request(message)
             }
             other => other.into(),
@@ -157,7 +159,7 @@ pub(crate) struct Produced {
     pub body: Vec<u8>,
     pub content_type: &'static str,
     pub extension: &'static str,
-    /// The PDF backend, or `docgen` for DOCX.
+    /// The PDF backend, or `bloomcast` for DOCX.
     pub engine: &'static str,
     /// Why `engine=auto` moved past its first backend.
     pub fallback: Option<String>,
@@ -199,7 +201,7 @@ pub(crate) async fn produce(
             body: rendered.docx,
             content_type,
             extension: input.extension(),
-            engine: "docgen",
+            engine: "bloomcast",
             fallback: None,
             warnings,
         });
@@ -249,26 +251,26 @@ async fn render_job(state: &Arc<AppState>, request: Request) -> Result<Response,
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
     let disposition = format!("attachment; filename=\"{file}\"");
     headers.insert(header::CONTENT_DISPOSITION, header_value(&disposition));
-    headers.insert("x-docgen-engine", HeaderValue::from_static(engine_name));
+    headers.insert("x-bloomcast-engine", HeaderValue::from_static(engine_name));
     if let Some((id, version)) = &loaded.stored {
         headers.insert(
-            "x-docgen-template",
+            "x-bloomcast-template",
             header_value(&format!("{id}@{version}")),
         );
     }
     if let Some(reason) = fallback {
         tracing::info!(engine = engine_name, %reason, "PDF engine fell back");
         let short: String = reason.chars().take(MAX_FALLBACK_HEADER).collect();
-        headers.insert("x-docgen-fallback", header_value(&short));
+        headers.insert("x-bloomcast-fallback", header_value(&short));
     }
     headers.insert(
-        "x-docgen-warnings",
+        "x-bloomcast-warnings",
         header_value(&warnings.len().to_string()),
     );
     if !warnings.is_empty() {
         let mut codes: Vec<&str> = warnings.iter().map(|d| d.code).collect();
         codes.dedup();
-        headers.insert("x-docgen-warning-codes", header_value(&codes.join(",")));
+        headers.insert("x-bloomcast-warning-codes", header_value(&codes.join(",")));
     }
     Ok(response)
 }
@@ -347,7 +349,7 @@ pub(crate) async fn schema(
 }
 
 /// W201 for one feature a PDF backend cannot lay out.
-fn gap(gap: &docgen_convert::Gap) -> Diagnostic {
+fn gap(gap: &bloomcast_convert::Gap) -> Diagnostic {
     let then = match gap.next {
         Some(next) => format!("engine=auto converts the PDF with {next} instead"),
         None => format!(
@@ -361,7 +363,7 @@ fn gap(gap: &docgen_convert::Gap) -> Diagnostic {
             "the {} PDF backend cannot lay out {} ({}): {then}",
             gap.backend, gap.description, gap.feature
         ),
-        location: docgen_core::Location {
+        location: bloomcast_core::Location {
             part: "word/document.xml".to_string(),
             paragraph: 0,
             table: None,
@@ -381,7 +383,7 @@ pub(crate) fn options(request: &RenderOptions) -> Options {
 }
 
 /// Header text we build ourselves is ASCII.
-/// Longest `X-Docgen-Fallback` value, in characters.
+/// Longest `X-Bloomcast-Fallback` value, in characters.
 const MAX_FALLBACK_HEADER: usize = 300;
 
 fn header_value(text: &str) -> HeaderValue {

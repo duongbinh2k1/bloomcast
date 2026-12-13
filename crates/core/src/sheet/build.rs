@@ -1,7 +1,7 @@
 //! Compiling a workbook: tags found in cell text, row blocks resolved,
 //! cells turned into [`CellValue`]s.
 
-use docgen_ooxml::Package;
+use bloomcast_ooxml::Package;
 
 use super::read::{self, SourceCell, Worksheet, get, write_attributes};
 use super::{Cell, CellValue, Row, RowItem, Sheet, SheetBranch};

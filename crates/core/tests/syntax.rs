@@ -1,7 +1,7 @@
 //! Tag syntax (S3): every tag parses into an AST, shown here in its canonical
 //! form (`Display`), or fails with a precise E001 message.
 
-use docgen_core::syntax::{Expr, Literal, PathRoot, Segment, Tag, parse_tag};
+use bloomcast_core::syntax::{Expr, Literal, PathRoot, Segment, Tag, parse_tag};
 
 fn canonical(source: &str) -> String {
     match parse_tag(source) {

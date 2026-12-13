@@ -2,7 +2,7 @@
 //! without panicking. Run: `cargo +nightly fuzz run read_package` in `crates/ooxml`.
 #![no_main]
 
-use docgen_ooxml::{Limits, Package};
+use bloomcast_ooxml::{Limits, Package};
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {

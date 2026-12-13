@@ -1,11 +1,11 @@
 //! Rendering (S5): data into IR, XML escaping, loops, conditions, ID fixups,
 //! empty cells/tables. Each test renders a `<w:body>` and compares the body XML.
 
-use docgen_core::Options;
-use docgen_core::ir::build_part;
-use docgen_core::normalize::{Delimiters, normalize_part};
-use docgen_core::render::render_part;
-use docgen_core::syntax::{BUILTIN_FORMATTERS, parse_part};
+use bloomcast_core::Options;
+use bloomcast_core::ir::build_part;
+use bloomcast_core::normalize::{Delimiters, normalize_part};
+use bloomcast_core::render::render_part;
+use bloomcast_core::syntax::{BUILTIN_FORMATTERS, parse_part};
 use serde_json::{Value, json};
 
 const HEAD: &str = concat!(
@@ -49,7 +49,7 @@ fn try_render(body: &str, data: &Value, strict: bool) -> Result<Output, Vec<Stri
     let parsed = parse_part(&normalized, &delimiters, BUILTIN_FORMATTERS);
     assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
     let nodes = build_part(&normalized, &parsed).unwrap();
-    let to_strings = |d: &[docgen_core::Diagnostic]| d.iter().map(ToString::to_string).collect();
+    let to_strings = |d: &[bloomcast_core::Diagnostic]| d.iter().map(ToString::to_string).collect();
     let (bytes, warnings) = render_part(
         "word/document.xml",
         &nodes,

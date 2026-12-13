@@ -2,12 +2,12 @@
 
 > Tiếng Việt: [vi/07-api.md](vi/07-api.md)
 
-## REST API (docgen-server)
+## REST API (bloomcast-server)
 
 ### Available now (v0.1)
-`docgen-server` (crate `crates/server`) serves `GET /healthz`, `GET /openapi.json`, `POST /v1/render`, `POST /v1/lint`, `POST /v1/schema`, the stored-template routes and the batch jobs below; metrics are still the target design.
+`bloomcast-server` (crate `crates/server`) serves `GET /healthz`, `GET /openapi.json`, `POST /v1/render`, `POST /v1/lint`, `POST /v1/schema`, the stored-template routes and the batch jobs below; metrics are still the target design.
 - **Request**: JSON with `template.inline` (base64 .docx), `data`, `output` (`docx` default, `pdf`, `pdfa` = PDF/A-2b) and `options` (`strict`, `locale`, `strip_comments`, `engine`: `auto` or `libreoffice`); or `multipart/form-data` with a `template` file and `data`, `output`, `options` text fields. Unknown fields → 400. A stored template is `template.id` (+ optional `template.version`, default the latest) in JSON, or `template_id`/`template_version` fields in multipart; send either it or an inline template.
-- **Success**: the file, with `Content-Type`, `Content-Disposition`, `X-Docgen-Engine` (`docgen` for DOCX, the converter's name for PDF), `X-Docgen-Warnings` (count) and `X-Docgen-Warning-Codes` (e.g. `W101,W102`), and `X-Docgen-Template: id@version` for a stored template.
+- **Success**: the file, with `Content-Type`, `Content-Disposition`, `X-Bloomcast-Engine` (`bloomcast` for DOCX, the converter's name for PDF), `X-Bloomcast-Warnings` (count) and `X-Bloomcast-Warning-Codes` (e.g. `W101,W102`), and `X-Bloomcast-Template: id@version` for a stored template.
 - **Errors**: JSON `{"code", "message", "errors"?, "warnings"?}`; template diagnostics carry their `location`.
 
   | Status | `code` | When |
@@ -20,13 +20,13 @@
   | 415 | `UNSUPPORTED_MEDIA_TYPE` | neither JSON nor multipart |
   | 422 | `E…` | template or data errors (E001–E011, strict mode), not a DOCX (E006), bad locale (E010) |
   | 501 | `PDF_UNAVAILABLE` | PDF asked for, no converter configured |
-  | 501 | `STORE_UNAVAILABLE` | stored templates used, `DOCGEN_TEMPLATE_DIR` not set |
+  | 501 | `STORE_UNAVAILABLE` | stored templates used, `BLOOMCAST_TEMPLATE_DIR` not set |
   | 502 | `CONVERTER_FAILED` | Gotenberg failed or is unreachable |
   | 504 | `TIMEOUT` | over the time limit (render + conversion) |
 - `POST /v1/lint` takes the same template forms and answers `200 {"ok", "errors", "warnings"}`; with `data`, the data is checked against the template too (`04-template-syntax.md` §10; `options.strict` makes its problems errors). Its warnings include W201 for each feature a configured PDF backend cannot lay out.
 - `POST /v1/schema` takes the same template forms and answers `200` with the JSON Schema of the data; template errors are `422` as for render.
 - `GET /healthz` → `{"status": "ok", "pdf": ["libreoffice"]}` (open even with an API key).
-- **Configuration** (environment): `DOCGEN_ADDR` (`0.0.0.0:8080`), `DOCGEN_GOTENBERG_URL` (unset: PDF disabled), `DOCGEN_MAX_BODY_MB` (50), `DOCGEN_TIMEOUT_SECS` (60), `DOCGEN_API_KEY` (unset: open; a warning is logged), `DOCGEN_TEMPLATE_DIR` (unset: no stored templates; the server image sets `/var/lib/docgen/templates`, a volume in `docker/compose.yaml`). Renders run on the blocking pool, at most one per CPU at a time. Images must be inline (`{"data": …}`): the server has no image resolver yet.
+- **Configuration** (environment): `BLOOMCAST_ADDR` (`0.0.0.0:8080`), `BLOOMCAST_GOTENBERG_URL` (unset: PDF disabled), `BLOOMCAST_MAX_BODY_MB` (50), `BLOOMCAST_TIMEOUT_SECS` (60), `BLOOMCAST_API_KEY` (unset: open; a warning is logged), `BLOOMCAST_TEMPLATE_DIR` (unset: no stored templates; the server image sets `/var/lib/bloomcast/templates`, a volume in `docker/compose.yaml`). Renders run on the blocking pool, at most one per CPU at a time. Images must be inline (`{"data": …}`): the server has no image resolver yet.
 - `docker compose -f docker/compose.yaml up --build` (or `podman compose`) starts the server and Gotenberg (with Carlito, Caladea, Liberation and Noto fonts); Gotenberg is not published outside the compose network.
 
 ### Templates
@@ -41,7 +41,7 @@
 | `DELETE` | `/v1/templates/{id}` | Delete the template and all its versions (`204`) |
 | `POST` | `/v1/lint` | Lint a template without storing it |
 
-Available when `DOCGEN_TEMPLATE_DIR` is set (otherwise `501 STORE_UNAVAILABLE`):
+Available when `BLOOMCAST_TEMPLATE_DIR` is set (otherwise `501 STORE_UNAVAILABLE`):
 - `{{> name}}` in a template (stored or inline) is the latest version of the stored template `name`; a cached compiled template is compiled again once one of its sub-templates has a new version. Upload sub-templates before the templates that use them; deleting one makes those fail with E012.
 - An upload is compiled first: a template with errors is refused (`422`, as for a render) and nothing is stored. Without an `id`, one is made from the content (`t-` + 12 hex digits of its SHA-256); `POST` with an id that exists is `409`.
 - Ids are names, not paths: letters, digits, `.`, `_`, `-`, starting with a letter or digit, at most 64 characters (`400` otherwise).
@@ -61,7 +61,7 @@ Content-Type: application/json
   "options": { "strict": false, "locale": "vi-VN", "engine": "auto", "strip_comments": true }   // engine: auto | typst | libreoffice | graph
 }
 ```
-- Synchronous: returns the file (`application/pdf` or docx), headers `X-Docgen-Engine`, `X-Docgen-Warnings`.
+- Synchronous: returns the file (`application/pdf` or docx), headers `X-Bloomcast-Engine`, `X-Bloomcast-Warnings`.
 - `strip_comments`: remove the template's comments from the output (see W104). Default `true`.
 - Errors: `422` with a list of errors with locations (format in `04-template-syntax.md` §9).
 
@@ -71,14 +71,14 @@ Available (ADR-0007): one template, many data items, rendered in the background.
 POST /v1/jobs
 { "template": {"inline": "<base64>"} | {"id": "...", "version": 2},
   "items": [ {data...}, ... ], "output": "pdf",
-  "options": {...}, "webhook": "https://hooks.example.com/docgen" }
+  "options": {...}, "webhook": "https://hooks.example.com/bloomcast" }
 ```
 - The template is loaded and compiled before the answer: template errors (422), a bad engine, too many items or a webhook host that is not allowed (400) fail at once. Otherwise `202` with the job status and `Location: /v1/jobs/{id}`.
 - Items render one after another with the same render permits as `/v1/render`, each within the request time limit; a failed item (bad data in strict mode, a converter error) does not stop the others.
 - `GET /v1/jobs/{id}`: `status` (`running`/`done`), `total`, `succeeded`, `failed`, and per item `status`, `engine`, `warnings`, `url` or `error`; once done, `finished`, `expires`, `result_url`.
 - `GET /v1/jobs/{id}/items/{n}`: one file (409 while pending; a failed item answers its error). `GET /v1/jobs/{id}/result`: a ZIP of the files made (`0.pdf`, `1.pdf`…, zero-padded) and `job.json`. `DELETE /v1/jobs/{id}`: forget it (a running job stops after its current item).
-- Webhook: when the job ends, `POST` of the final status as JSON, with `X-Docgen-Job` and, if `DOCGEN_WEBHOOK_SECRET` is set, `X-Docgen-Signature: sha256=<hex HMAC-SHA256 of the body>`; up to 3 attempts, redirects not followed. Off unless `DOCGEN_WEBHOOK_HOSTS` lists the allowed hosts (`*` = any; beware of internal hosts).
-- Jobs live in memory: lost on restart, kept `DOCGEN_JOB_TTL_SECS` (1 h) after they end, at most `DOCGEN_JOB_MAX` (100, 429 beyond) jobs and `DOCGEN_JOB_MAX_ITEMS` (1000) items each. Merging the items into one PDF is not offered.
+- Webhook: when the job ends, `POST` of the final status as JSON, with `X-Bloomcast-Job` and, if `BLOOMCAST_WEBHOOK_SECRET` is set, `X-Bloomcast-Signature: sha256=<hex HMAC-SHA256 of the body>`; up to 3 attempts, redirects not followed. Off unless `BLOOMCAST_WEBHOOK_HOSTS` lists the allowed hosts (`*` = any; beware of internal hosts).
+- Jobs live in memory: lost on restart, kept `BLOOMCAST_JOB_TTL_SECS` (1 h) after they end, at most `BLOOMCAST_JOB_MAX` (100, 429 beyond) jobs and `BLOOMCAST_JOB_MAX_ITEMS` (1000) items each. Merging the items into one PDF is not offered.
 
 ### Other
 - `GET /healthz`, `GET /metrics` (Prometheus).
@@ -90,9 +90,9 @@ POST /v1/jobs
 ### Node
 Available in v0.1 (`bindings/node`, types in `index.d.ts`):
 ```ts
-import { Engine, DocgenError } from "@docgen/node";
+import { Engine, BloomcastError } from "@bloomcast/node";
 const engine = new Engine({ locale: "vi-VN", strict: false, stripComments: true });
-const tpl = engine.compile(await fs.readFile("contract.docx")); // throws DocgenError on template errors
+const tpl = engine.compile(await fs.readFile("contract.docx")); // throws BloomcastError on template errors
 console.log(tpl.lint());                                         // { ok, errors, warnings }
 console.log(tpl.lint(data));                                     // + data problems (W101/W102)
 const schema = tpl.schema();                                     // JSON Schema of the data
@@ -101,16 +101,16 @@ const { docx: out, warnings } = tpl.renderWithReport(data);
 const viaPool: Buffer = await tpl.renderAsync(data);             // libuv thread pool
 engine.lint(buffer);                                             // report without throwing
 ```
-- `DocgenError` has `code` (first error code) and `diagnostics` (`{code, message, location}`); data that is not an object throws `TypeError`.
+- `BloomcastError` has `code` (first error code) and `diagnostics` (`{code, message, location}`); data that is not an object throws `TypeError`.
 - A compiled template is reusable and safe to render concurrently. Prebuilt binaries: linux x64/arm64 (glibc, musl), macOS x64/arm64, Windows x64.
 - Planned: host formatters and image resolvers from JS.
 
 ### Python
-Available (`bindings/python`, PyO3 + maturin, one abi3 wheel per platform for CPython 3.9+; types in `docgen/_native.pyi`):
+Available (`bindings/python`, PyO3 + maturin, one abi3 wheel per platform for CPython 3.9+; types in `bloomcast/_native.pyi`):
 ```python
-import docgen
-engine = docgen.Engine(locale="vi-VN", strict=False, strip_comments=True)
-tpl = engine.compile(open("contract.docx", "rb").read())  # raises docgen.DocgenError on template errors
+import bloomcast
+engine = bloomcast.Engine(locale="vi-VN", strict=False, strip_comments=True)
+tpl = engine.compile(open("contract.docx", "rb").read())  # raises bloomcast.BloomcastError on template errors
 tpl.lint()                                                 # {"ok", "errors", "warnings"}
 tpl.lint(data)                                             # + data problems (W101/W102)
 schema = tpl.schema()                                      # JSON Schema of the data
@@ -120,43 +120,43 @@ engine.lint(template_bytes)                                # report without rais
 ```
 - Data is a `dict`; besides JSON values it takes `bytes` (image data, sent as base64), `Decimal` (its exact text, for `number`/`money`), `date`/`datetime` (ISO text, for `date`) and tuples. Anything else, non-string keys, NaN, or nesting past 128 levels (a cycle) raises `TypeError`/`ValueError`.
 - Rendering releases the GIL: one compiled template renders from several threads at once.
-- `DocgenError` has `code` and `diagnostics`, as in Node.
+- `BloomcastError` has `code` and `diagnostics`, as in Node.
 - Build: `cd bindings/python && maturin develop` (or `maturin build --release`); tests: `python -m unittest discover -s tests`.
 
 ### WASM (browsers, Node, workers)
 Available (`bindings/wasm`, wasm-bindgen): the same engine with no server and no native module; output is byte-identical to the native engine.
 ```js
-import init, { Engine } from "./pkg/web/docgen.js";   // pkg/node/docgen.js for Node (CommonJS)
+import init, { Engine } from "./pkg/web/bloomcast.js";   // pkg/node/bloomcast.js for Node (CommonJS)
 await init();
 const tpl = new Engine({ locale: "vi-VN", strict: false }).compile(new Uint8Array(buffer));
 const docx /* Uint8Array */ = tpl.render(data);
 const { docx: out, warnings } = tpl.renderWithReport(data);
 tpl.lint(data); tpl.schema(); new Engine().lint(bytes);
 ```
-- Errors are `Error`s named `DocgenError` with `code` and `diagnostics`; unknown engine options are E010; data that is not a plain object throws `TypeError`. Images take base64 strings.
-- Build without rustup: `podman build -t docgen-wasm -f docker/wasm.Dockerfile docker && podman run --rm -v "$PWD":/src -v docgen-wasm-target:/target docgen-wasm sh docker/wasm.sh` → `bindings/wasm/pkg/{node,web}` (about 1.4 MB of WASM before compression); tests: `node --test bindings/wasm/test`.
+- Errors are `Error`s named `BloomcastError` with `code` and `diagnostics`; unknown engine options are E010; data that is not a plain object throws `TypeError`. Images take base64 strings.
+- Build without rustup: `podman build -t bloomcast-wasm -f docker/wasm.Dockerfile docker && podman run --rm -v "$PWD":/src -v bloomcast-wasm-target:/target bloomcast-wasm sh docker/wasm.sh` → `bindings/wasm/pkg/{node,web}` (about 1.4 MB of WASM before compression); tests: `node --test bindings/wasm/test`.
 - Demo page `bindings/wasm/demo/index.html` (serve `bindings/wasm` over HTTP and open `/demo/`): pick a template, see its lint report and JSON Schema, fill placeholder data from the schema, check the data, render and download the DOCX — all in the page, nothing is uploaded. PDF output still needs a converter (server).
 
 ### Java (via WASM or a REST client)
 > Pure-Java WASM runtime: Chicory reached 1.0 and was renamed **Endive** (a Bytecode Alliance project). Interpreter mode is slow; AOT (Wasm → JVM bytecode, with a Maven plugin generating it at build time) is much faster but still labeled experimental. Must be measured in a spike before promising support (Q5).
 ```java
-DocGen engine = DocGen.create();
+Bloomcast engine = Bloomcast.create();
 byte[] docx = engine.compile(templateBytes).render(jsonString);
 
-DocGenClient client = new DocGenClient("http://docgen:8080");
+BloomcastClient client = new BloomcastClient("http://bloomcast:8080");
 byte[] pdf = client.render(RenderRequest.of("sales-contract", data, Format.PDF));
 ```
 
 ### CLI
 ```
-docgen lint contract.docx                      # errors/warnings with locations; alias: check
-docgen lint --format json --deny-warnings contract.docx
-docgen render -t contract.docx -d data.json -o out.docx
-cat data.json | docgen render -t contract.docx -d - -o - > out.docx
-docgen render -t contract.docx -d data.json -o out.docx --strict --locale en-US --image-dir ./images --keep-comments
-docgen lint contract.docx --data data.json [--strict]   # also check data against the template
-docgen schema contract.docx > schema.json      # JSON Schema of the data
-docgen render -t contract.docx -d data.json -o out.pdf --engine typst   # planned (PDF output is refused for now)
+bloomcast lint contract.docx                      # errors/warnings with locations; alias: check
+bloomcast lint --format json --deny-warnings contract.docx
+bloomcast render -t contract.docx -d data.json -o out.docx
+cat data.json | bloomcast render -t contract.docx -d - -o - > out.docx
+bloomcast render -t contract.docx -d data.json -o out.docx --strict --locale en-US --image-dir ./images --keep-comments
+bloomcast lint contract.docx --data data.json [--strict]   # also check data against the template
+bloomcast schema contract.docx > schema.json      # JSON Schema of the data
+bloomcast render -t contract.docx -d data.json -o out.pdf --engine typst   # planned (PDF output is refused for now)
 ```
 - `-` reads data from standard input / writes the document to standard output. Warnings go to standard error; on failure no output file is written.
 - `lint --format json` prints `{"template", "ok", "errors": [...], "warnings": [...]}`, each diagnostic with `code`, `message` and `location` (`part`, `paragraph`, `table`, `snippet`).

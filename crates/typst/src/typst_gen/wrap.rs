@@ -23,7 +23,7 @@ use crate::model::{
 /// markup (`full`), its words, `head`/`tail` builders for a split, its line
 /// height (`lh`) and the gap above it (`gap`).
 pub(super) const HELPERS: &str = "\
-#let docgen-wrap(side, reserve, picture, bottom, paras) = layout(size => {
+#let bloomcast-wrap(side, reserve, picture, bottom, paras) = layout(size => {
   let reserve = if reserve == auto { measure(picture).width } else { reserve }
   let bottom = if bottom == auto { measure(picture).height } else { bottom }
   let narrow = size.width - reserve
@@ -149,7 +149,7 @@ impl Generator<'_> {
         self.wrap_region(&beside, blocks, index, Some(&first))
     }
 
-    /// Writes `docgen-wrap` for `beside` and the paragraphs from
+    /// Writes `bloomcast-wrap` for `beside` and the paragraphs from
     /// `blocks[start]` on that may run beside it (`first` in place of the
     /// first one). Returns how many blocks it took and the space after the
     /// last.
@@ -163,7 +163,7 @@ impl Generator<'_> {
         let length = |value: Option<f64>| value.map_or("auto".to_string(), |v| pt(v.max(0.0)));
         let _ = writeln!(
             self.out,
-            "#docgen-wrap(\"{}\", {}, {}, {}, (",
+            "#bloomcast-wrap(\"{}\", {}, {}, {}, (",
             beside.side,
             length(beside.reserve),
             beside.picture,

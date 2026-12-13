@@ -6,7 +6,7 @@ use std::time::Duration;
 use axum::extract::{Multipart, State};
 use axum::http::StatusCode;
 use axum::routing::post;
-use docgen_convert::{
+use bloomcast_convert::{
     ConvertError, ConvertRequest, Converter, Gotenberg, InputFormat, OutputFormat, Router,
 };
 
@@ -175,7 +175,7 @@ impl Fake {
     }
 }
 
-impl docgen_convert::Converter for Fake {
+impl bloomcast_convert::Converter for Fake {
     fn name(&self) -> &'static str {
         self.name
     }
@@ -184,7 +184,7 @@ impl docgen_convert::Converter for Fake {
         &self,
         _input: Vec<u8>,
         _request: ConvertRequest,
-    ) -> docgen_convert::ConvertFuture<'_> {
+    ) -> bloomcast_convert::ConvertFuture<'_> {
         self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let answer = self.answer.clone().map(<[u8]>::to_vec);
         Box::pin(async move { answer })
@@ -193,8 +193,8 @@ impl docgen_convert::Converter for Fake {
 
 fn pdf_request() -> ConvertRequest {
     ConvertRequest {
-        input: docgen_convert::InputFormat::Docx,
-        output: docgen_convert::OutputFormat::Pdf,
+        input: bloomcast_convert::InputFormat::Docx,
+        output: bloomcast_convert::OutputFormat::Pdf,
     }
 }
 
@@ -262,7 +262,7 @@ async fn auto_order_left_empty_keeps_registration_order() {
 /// A backend that cannot lay out one feature.
 struct Picky(&'static str);
 
-impl docgen_convert::Converter for Picky {
+impl bloomcast_convert::Converter for Picky {
     fn name(&self) -> &'static str {
         self.0
     }
@@ -271,12 +271,12 @@ impl docgen_convert::Converter for Picky {
         &self,
         _input: Vec<u8>,
         _request: ConvertRequest,
-    ) -> docgen_convert::ConvertFuture<'_> {
+    ) -> bloomcast_convert::ConvertFuture<'_> {
         Box::pin(async { Ok(Vec::new()) })
     }
 
-    fn gaps(&self, _docx: &[u8]) -> Vec<docgen_convert::Gap> {
-        vec![docgen_convert::Gap {
+    fn gaps(&self, _docx: &[u8]) -> Vec<bloomcast_convert::Gap> {
+        vec![bloomcast_convert::Gap {
             backend: self.0,
             feature: "shapes",
             description: "a shape",

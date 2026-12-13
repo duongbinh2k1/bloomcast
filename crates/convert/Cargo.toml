@@ -1,6 +1,6 @@
 [package]
-name = "docgen-convert"
-description = "Office → PDF converters for docgen (Converter trait, Gotenberg backend, router)."
+name = "bloomcast-convert"
+description = "Office → PDF converters for bloomcast (Converter trait, Gotenberg backend, router)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

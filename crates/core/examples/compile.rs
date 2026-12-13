@@ -1,12 +1,12 @@
-//! Dev tool: `cargo run -p docgen-core --example compile -- file.docx [--ir]`
+//! Dev tool: `cargo run -p bloomcast-core --example compile -- file.docx [--ir]`
 //! Compiles a template, prints diagnostics and a summary of the IR, and checks
 //! that expanding the IR (loops twice, first branch, `X` for values) gives
 //! well-formed XML. `--ir` prints the full IR dump.
 
 use std::process::ExitCode;
 
-use docgen_core::ir::{Node, dump};
-use docgen_core::{Engine, Options};
+use bloomcast_core::ir::{Node, dump};
+use bloomcast_core::{Engine, Options};
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -30,7 +30,7 @@ fn run(path: &str, full: bool) -> Result<(), String> {
     let compiled = Engine::new(Options::default())
         .compile(&bytes)
         .map_err(|e| match e {
-            docgen_core::CoreError::Template(diagnostics) => diagnostics
+            bloomcast_core::CoreError::Template(diagnostics) => diagnostics
                 .iter()
                 .map(|d| format!("\n  ! {d}"))
                 .collect::<String>(),

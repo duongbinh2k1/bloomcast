@@ -1,9 +1,9 @@
 "use strict";
-// Loads the native module and turns its structured errors into DocgenError.
+// Loads the native module and turns its structured errors into BloomcastError.
 const { existsSync } = require("node:fs");
 const { join } = require("node:path");
 
-const MARKER = "DOCGEN_ERROR:";
+const MARKER = "BLOOMCAST_ERROR:";
 
 /** Linux with musl libc (Alpine) needs its own build. */
 function isMusl() {
@@ -14,22 +14,22 @@ function isMusl() {
 
 function loadNative() {
   const target = `${process.platform}-${process.arch}${isMusl() ? "-musl" : ""}`;
-  const candidates = [`docgen.${target}.node`, "docgen.node"];
+  const candidates = [`bloomcast.${target}.node`, "bloomcast.node"];
   for (const name of candidates) {
     const path = join(__dirname, name);
     if (existsSync(path)) return require(path);
   }
   throw new Error(
-    `docgen: no native module for ${target} (looked for ${candidates.join(", ")}); run "npm run build"`,
+    `bloomcast: no native module for ${target} (looked for ${candidates.join(", ")}); run "npm run build"`,
   );
 }
 
 const native = loadNative();
 
-class DocgenError extends Error {
+class BloomcastError extends Error {
   constructor(payload) {
     super(payload.message);
-    this.name = "DocgenError";
+    this.name = "BloomcastError";
     /** First error code, e.g. "E001". */
     this.code = payload.code;
     /** Errors then warnings, each { code, message, location }. */
@@ -39,7 +39,7 @@ class DocgenError extends Error {
 
 function translate(error) {
   if (error instanceof Error && typeof error.message === "string" && error.message.startsWith(MARKER)) {
-    return new DocgenError(JSON.parse(error.message.slice(MARKER.length)));
+    return new BloomcastError(JSON.parse(error.message.slice(MARKER.length)));
   }
   if (error instanceof Error && error.code === "InvalidArg") {
     return new TypeError(error.message);
@@ -79,4 +79,4 @@ class Engine {
   lint(template) { return guard(() => this.#inner.lint(template))(); }
 }
 
-module.exports = { Engine, Template, DocgenError, version: native.version };
+module.exports = { Engine, Template, BloomcastError, version: native.version };

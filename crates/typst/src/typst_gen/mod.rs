@@ -151,7 +151,7 @@ struct Generator<'a> {
     body_bottom: f64,
     /// Lines between columns, drawn on the page background.
     separators: Vec<columns::Separator>,
-    /// `docgen-balance` has been defined.
+    /// `bloomcast-balance` has been defined.
     balance_helper: bool,
 }
 
