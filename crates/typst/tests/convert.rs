@@ -952,3 +952,36 @@ fn unreadable_metafiles_and_floating_vml_are_outside_the_subset() {
         "{error:?}"
     );
 }
+
+#[test]
+fn lines_between_columns_are_drawn_on_the_page_background() {
+    let page = r#"<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:bottom="1134" w:left="1134" w:right="1134"/>"#;
+    let text = "<w:p><w:r><w:t>Text</w:t></w:r></w:p>".repeat(80);
+    let body = format!(
+        r#"{text}<w:p><w:pPr><w:sectPr><w:cols w:num="3" w:space="425" w:sep="1"/>{page}</w:sectPr></w:pPr></w:p><w:p><w:r><w:t>A</w:t><w:br w:type="column"/><w:t>B</w:t></w:r></w:p><w:sectPr><w:cols w:num="2" w:sep="1" w:equalWidth="0"><w:col w:w="3000" w:space="600"/><w:col w:w="6000"/></w:cols>{page}</w:sectPr>"#
+    );
+    let docx = docx_with_body(&body);
+    let rendered = convert(&docx, &fonts(), Options::default()).unwrap();
+    let source = &rendered.source;
+    assert!(source.contains("#set page(background: context"), "{source}");
+    // Three equal columns of 146.47pt, 21.25pt apart, from a 56.7pt
+    // margin: lines mid-gap at 213.79pt and 381.51pt; between the unequal
+    // ones at 56.7 + 150 + 15.
+    assert!(
+        source.contains("<docgen-sep-end-0>, (213.79pt, 381.51pt,)"),
+        "{source}"
+    );
+    assert!(
+        source.contains("<docgen-sep-end-1>, (221.7pt,)"),
+        "{source}"
+    );
+    assert!(
+        source.contains("#metadata(none) <docgen-sep-start-1>"),
+        "{source}"
+    );
+    assert!(
+        rendered.approximations.is_empty(),
+        "{:?}",
+        rendered.approximations
+    );
+}

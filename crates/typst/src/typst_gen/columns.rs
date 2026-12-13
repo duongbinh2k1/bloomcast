@@ -7,7 +7,7 @@
 use std::fmt::Write;
 
 use super::{Generator, pt};
-use crate::model::{Block, Section};
+use crate::model::{Block, Columns, Section};
 
 /// Label of the metadata written when a grid of columns runs past its page.
 pub const OVERFLOW_LABEL: &str = "docgen-columns-overflow";
@@ -52,5 +52,89 @@ impl Generator<'_> {
             self.out,
             ")\n#context if locate(<{start}>).page() != here().page() [#metadata({index}) <{OVERFLOW_LABEL}>]"
         );
+    }
+}
+
+/// Word's line between columns (`w:sep`): from the top of the columns to
+/// the foot of the longest one on each page.
+pub(super) struct Separator {
+    index: usize,
+    /// Line positions from the page's left edge.
+    xs: Vec<f64>,
+    /// The page body's top and bottom, where lines start and end on pages
+    /// the columns fill.
+    top: f64,
+    bottom: f64,
+}
+
+impl Generator<'_> {
+    /// Marks where columns with lines between them begin.
+    pub(super) fn separator_start(&mut self, index: usize, columns: &Columns) -> Separator {
+        let left = self.page.margin_left;
+        let xs = if columns.unequal.is_empty() {
+            (1..columns.count)
+                .map(|k| left + k as f64 * (self.column_width + columns.gap) - columns.gap / 2.0)
+                .collect()
+        } else {
+            let mut x = left;
+            columns.unequal[..columns.unequal.len() - 1]
+                .iter()
+                .map(|(width, space)| {
+                    x += width + space;
+                    x - space / 2.0
+                })
+                .collect()
+        };
+        let _ = writeln!(self.out, "#metadata(none) <docgen-sep-start-{index}>");
+        Separator {
+            index,
+            xs,
+            top: self.body_top,
+            bottom: self.body_bottom,
+        }
+    }
+
+    /// Marks where they end; the lines are drawn by `separators_background`.
+    pub(super) fn separator_end(&mut self, separator: Separator) {
+        let _ = writeln!(
+            self.out,
+            "#metadata(none) <docgen-sep-end-{}>",
+            separator.index
+        );
+        self.separators.push(separator);
+    }
+
+    /// A page background drawing every separator on the pages its columns
+    /// cover. On the last page the lines stop at the end of the text when it
+    /// ends in the first column (columns fill in order, so the first is the
+    /// longest); otherwise they reach the foot of the page body.
+    pub(super) fn separators_background(&self) -> String {
+        if self.separators.is_empty() {
+            return String::new();
+        }
+        let regions: Vec<String> = self
+            .separators
+            .iter()
+            .map(|s| {
+                let xs: Vec<String> = s.xs.iter().map(|x| pt(*x)).collect();
+                format!(
+                    "(<docgen-sep-start-{i}>, <docgen-sep-end-{i}>, ({},), {}, {})",
+                    xs.join(", "),
+                    pt(s.top),
+                    pt(s.bottom),
+                    i = s.index
+                )
+            })
+            .collect();
+        format!(
+            "#set page(background: context {{ let p = here().page(); \
+             for (start, end, xs, body-top, body-bottom) in ({},) {{ \
+             let a = locate(start).position(); let b = locate(end).position(); \
+             if p >= a.page and p <= b.page {{ \
+             let y0 = if p == a.page {{ a.y }} else {{ body-top }}; \
+             let y1 = if p == b.page and b.x < xs.first() {{ b.y }} else {{ body-bottom }}; \
+             if y1 > y0 {{ for x in xs {{ place(top + left, dx: x, dy: y0, line(end: (0pt, y1 - y0), stroke: 0.5pt + black)) }} }} }} }} }})\n",
+            regions.join(", ")
+        )
     }
 }

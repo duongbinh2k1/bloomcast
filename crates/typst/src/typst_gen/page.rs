@@ -60,6 +60,8 @@ impl Generator<'_> {
             .map_or(page.margin_bottom, |h| {
                 page.margin_bottom.max(page.footer_distance + h)
             });
+        self.body_top = margin_top;
+        self.body_bottom = page.height - margin_bottom;
         let _ = writeln!(
             self.out,
             "#set page(width: {}, height: {}, margin: (top: {}, right: {}, bottom: {}, left: {}), columns: {columns})",

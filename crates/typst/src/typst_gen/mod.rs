@@ -57,14 +57,15 @@ pub fn generate(document: &Document, fonts: &FontSet) -> Generated {
         body: None,
         page_columns: 1,
         in_columns: false,
+        body_top: 0.0,
+        body_bottom: 0.0,
+        separators: Vec::new(),
     };
     generator.preamble(&document.separator);
+    let preamble_end = generator.out.len();
     for (index, section) in document.sections.iter().enumerate() {
         let columns = &section.columns;
         if columns.count > 1 {
-            if columns.separator {
-                generator.approximations.insert("column-separators");
-            }
             // Word balances the columns before a continuous break.
             let next = document.sections.get(index + 1);
             if next.is_some_and(|n| n.start == SectionStart::Continuous) {
@@ -77,8 +78,13 @@ pub fn generate(document: &Document, fonts: &FontSet) -> Generated {
             (page.width - page.margin_left - page.margin_right - columns.gap * (count - 1.0))
                 / count;
         let wrap = generator.section(index, section, document.sections[..index].last());
+        let separator = (columns.count > 1 && columns.separator)
+            .then(|| generator.separator_start(index, columns));
         if !columns.unequal.is_empty() {
             generator.unequal_columns(index, section);
+            if let Some(separator) = separator {
+                generator.separator_end(separator);
+            }
             continue;
         }
         if wrap {
@@ -95,7 +101,12 @@ pub fn generate(document: &Document, fonts: &FontSet) -> Generated {
             generator.out.push_str("]\n");
             generator.in_columns = false;
         }
+        if let Some(separator) = separator {
+            generator.separator_end(separator);
+        }
     }
+    let background = generator.separators_background();
+    generator.out.insert_str(preamble_end, &background);
     if !document.endnotes.is_empty() {
         // Word's endnote separator: a 2" rule on a line of its own.
         generator
@@ -128,6 +139,11 @@ struct Generator<'a> {
     page_columns: usize,
     /// Inside a `columns` block (a continuous section with its own columns).
     in_columns: bool,
+    /// Top and bottom of the page body, from the page top, in points.
+    body_top: f64,
+    body_bottom: f64,
+    /// Lines between columns, drawn on the page background.
+    separators: Vec<columns::Separator>,
 }
 
 /// A length in points, short and exact enough for layout.
