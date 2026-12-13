@@ -1,0 +1,4 @@
+description = "Vertical merge in a row loop: {{#each items as |it| merge=\"area\"}} merges the area cell over consecutive rows with the same area (cell borders, shading and vertical alignment kept); a null area is not merged; a single-row group is not merged"
+features = ["row-loop", "vertical-merge", "money"]
+strict = false
+strip_comments = true

@@ -39,6 +39,15 @@ impl Scope {
     }
 }
 
+/// `merge="field"` on a loop over table rows: in consecutive copies whose
+/// `key` has the same value (not null), the cells at `cells` (indices of
+/// the row's `w:tc`) become one vertically merged cell.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Merge {
+    pub key: Expr,
+    pub cells: Vec<usize>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Branch {
     pub cond: Expr,
@@ -62,6 +71,8 @@ pub enum Node {
         body: Vec<Node>,
         /// Rendered when the list is empty (`{{else}}` in `#each`).
         empty: Vec<Node>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        merge: Option<Box<Merge>>,
     },
     /// `#if`/`else if`/`else`; `#unless x` is `#if (not x)`.
     If {
@@ -265,13 +276,18 @@ fn dump_into(out: &mut String, nodes: &[Node], depth: usize) {
                 scope,
                 body,
                 empty,
+                merge,
             } => {
                 let alias = match (item, index) {
                     (Some(i), Some(n)) => format!(" as |{i} {n}|"),
                     (Some(i), None) => format!(" as |{i}|"),
                     _ => String::new(),
                 };
-                let _ = writeln!(out, "{pad}#each {list}{alias} [{}]", scope.name());
+                let merge = merge
+                    .as_ref()
+                    .map(|m| format!(" merge {} cells {:?}", m.key, m.cells))
+                    .unwrap_or_default();
+                let _ = writeln!(out, "{pad}#each {list}{alias} [{}]{merge}", scope.name());
                 dump_into(out, body, depth + 1);
                 if !empty.is_empty() {
                     let _ = writeln!(out, "{pad}else");

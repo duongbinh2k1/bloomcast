@@ -63,6 +63,15 @@ Details:
 - A marker paragraph (only control tags) that carries a section break is never removed, since that would merge two sections: it stays outside the block, empty, so hiding or repeating the block keeps exactly one break. The exception is the closing paragraph of a `scope="section"` block, which is the copies' own break.
 - `scope=` works on `#each`, `#if` and `#unless`. Example: inside one cell, `{{#if note scope="paragraph"}}` … `{{/if}}` hides only those paragraphs (without it, two paragraphs of the same cell mean the whole row).
 
+### Vertical cell merges
+```
+| {{#each items as |it| merge="area"}}{{it.area}} | {{it.name}} | {{it.price | money}}{{/each}} |
+```
+- `merge="field"` on a loop that repeats **one table row**: consecutive rows whose `field` has the same value become one tall cell (`w:vMerge`) in every column of the row that shows that field (`{{field}}`, or `{{alias.field}}`). The first row of a run keeps its content; the cells below it continue the merge, emptied (keeping the first paragraph's properties). Other columns are untouched.
+- `null` or a missing value never merges, and only neighbours merge: sort the data by the field first (`A, A, B, A` gives three groups).
+- The value names a field of the items (`merge="area"` or `merge="it.area"`), no formatter. Marker rows above and below the row are fine. On a paragraph or inline loop, a loop over several rows, or when no cell shows the field: E005.
+- Cell properties (width, borders, shading, vertical alignment) stay; `w:vMerge` goes in its place among them. One field per loop for now (nested groups: v1).
+
 ## 4. Conditions
 ```
 {{#if has_discount}} ... {{else if tier == "VIP"}} ... {{else}} ... {{/if}}
@@ -148,7 +157,6 @@ Supported HTML subset: `p, br, b/strong, i/em, u, s, a, ul/ol/li, h1–h3, table
 | Feature | Planned syntax | Milestone |
 |---|---|---|
 | QR / barcode | `{{%qr order_id}}` | v1 |
-| Vertical cell merge in loops | `{{#each items merge="group_name"}}` | v1 |
 | Arithmetic | `{{quantity * unit_price}}`, `{{sum items "amount"}}` | v1 (limited) |
 | Comment | `{{! note for the template author }}` | v0.1 |
 

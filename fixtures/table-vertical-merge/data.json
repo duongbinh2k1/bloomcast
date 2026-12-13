@@ -1,0 +1,11 @@
+{
+  "items": [
+    {"area": "Phần thô", "name": "Xi măng PCB40", "qty": 120, "price": 89000},
+    {"area": "Phần thô", "name": "Thép D10", "qty": 45, "price": 16500},
+    {"area": "Phần thô", "name": "Cát vàng", "qty": 30, "price": 350000},
+    {"area": "Điện nước", "name": "Dây điện 2,5 mm²", "qty": 8, "price": 720000},
+    {"area": "Điện nước", "name": "Ống nhựa D27", "qty": 60, "price": 21000},
+    {"area": null, "name": "Phí vận chuyển", "qty": 1, "price": 1500000},
+    {"area": "Hoàn thiện", "name": "Sơn nội thất", "qty": 12, "price": 1250000}
+  ]
+}

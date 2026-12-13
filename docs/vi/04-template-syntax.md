@@ -63,6 +63,15 @@ Chi tiết:
 - Đoạn đánh dấu (chỉ chứa tag điều khiển) mà mang dấu ngắt section thì không bao giờ bị xóa, vì xóa sẽ gộp hai section: nó nằm lại ngoài khối, để trống, nên ẩn hay lặp khối vẫn giữ đúng một dấu ngắt. Ngoại lệ là đoạn đóng của khối `scope="section"`, vì đó chính là dấu ngắt của các bản sao.
 - `scope=` dùng được với `#each`, `#if` và `#unless`. Ví dụ: trong một ô, `{{#if note scope="paragraph"}}` … `{{/if}}` chỉ ẩn các đoạn đó (không có nó thì hai đoạn trong cùng một ô nghĩa là cả hàng).
 
+### Gộp ô dọc
+```
+| {{#each items as |it| merge="area"}}{{it.area}} | {{it.name}} | {{it.price | money}}{{/each}} |
+```
+- `merge="field"` trên vòng lặp lặp **một hàng bảng**: các hàng liền nhau có `field` cùng giá trị thành một ô cao (`w:vMerge`) ở mọi cột của hàng có hiển thị field đó (`{{field}}`, hoặc `{{alias.field}}`). Hàng đầu của nhóm giữ nội dung; các ô bên dưới tiếp tục ô gộp và bị làm trống (giữ thuộc tính của đoạn đầu tiên). Các cột khác không đổi.
+- Giá trị `null` hoặc thiếu thì không bao giờ gộp, và chỉ các hàng kề nhau mới gộp: hãy sắp xếp dữ liệu theo field trước (`A, A, B, A` ra ba nhóm).
+- Giá trị là tên một field của phần tử (`merge="area"` hoặc `merge="it.area"`), không có formatter. Hàng đánh dấu ở trên và dưới hàng đó vẫn được. Dùng trên vòng lặp theo đoạn hoặc inline, vòng lặp nhiều hàng, hoặc khi không ô nào hiển thị field: E005.
+- Thuộc tính ô (độ rộng, viền, nền, căn dọc) được giữ; `w:vMerge` được đặt đúng chỗ giữa chúng. Hiện mỗi vòng lặp một field (nhóm lồng nhau: v1).
+
 ## 4. Điều kiện
 ```
 {{#if co_giam_gia}} ... {{else if loai == "VIP"}} ... {{else}} ... {{/if}}
@@ -148,7 +157,6 @@ HTML con được hỗ trợ: `p, br, b/strong, i/em, u, s, a, ul/ol/li, h1–h3
 | Tính năng | Cú pháp dự kiến | Milestone |
 |---|---|---|
 | QR / barcode | `{{%qr ma_don}}` | v1 |
-| Gộp ô dọc trong vòng lặp | `{{#each items merge="ten_nhom"}}` | v1 |
 | Phép tính | `{{so_luong * don_gia}}`, `{{sum items "thanh_tien"}}` | v1 (hạn chế) |
 | Comment | `{{! ghi chú cho người soạn }}` | v0.1 |
 

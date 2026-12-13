@@ -5,6 +5,7 @@
 mod eval;
 mod filters;
 mod fixup;
+mod merge;
 mod text;
 
 use std::borrow::Cow;
@@ -126,12 +127,14 @@ impl<'d> Renderer<'_, 'd> {
                 index,
                 body,
                 empty,
+                merge,
                 ..
             } => {
                 let items = self.list(list);
                 if items.is_empty() {
                     return self.nodes(empty);
                 }
+                let mut copies = Vec::new();
                 for (i, value) in items.iter().enumerate() {
                     self.scope.frames.push(Frame {
                         item: value,
@@ -140,8 +143,22 @@ impl<'d> Renderer<'_, 'd> {
                         index: i,
                         length: items.len(),
                     });
+                    let start = self.out.len();
+                    let key = merge.as_ref().and_then(|m| {
+                        self.scope
+                            .eval(&m.key)
+                            .map(std::borrow::Cow::into_owned)
+                            .filter(|v| !v.is_null())
+                    });
                     self.nodes(body);
                     self.scope.frames.pop();
+                    copies.push(merge::Copy {
+                        range: start..self.out.len(),
+                        key,
+                    });
+                }
+                if let Some(m) = merge {
+                    merge::apply(self.part, &mut self.out, &copies, &m.cells);
                 }
             }
             Node::If {

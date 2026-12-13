@@ -186,7 +186,12 @@ fn block_node(xml: &[u8], block: Built, cache: &mut [Option<Built>]) -> Node {
         .map(|(range, items)| emit(xml, range, items, cache))
         .collect();
     match plan.header {
-        Header::Each { list, item, index } => {
+        Header::Each {
+            list,
+            item,
+            index,
+            merge,
+        } => {
             let empty = if bodies.len() > 1 {
                 bodies.pop().unwrap_or_default()
             } else {
@@ -200,6 +205,7 @@ fn block_node(xml: &[u8], block: Built, cache: &mut [Option<Built>]) -> Node {
                 scope: plan.scope,
                 body,
                 empty,
+                merge: merge.map(Box::new),
             }
         }
         Header::If {

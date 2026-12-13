@@ -27,6 +27,7 @@ pub(super) enum Header {
         list: Expr,
         item: Option<String>,
         index: Option<String>,
+        merge: Option<super::Merge>,
     },
     /// One condition per branch; `has_else` adds a last branch without one.
     If {
@@ -339,7 +340,108 @@ impl<'a> Resolver<'a> {
             }
             Some(other) => Err(self.error(open, format!("scope=\"{other}\" is not supported yet"))),
         }?;
-        Ok(self.planned(block, resolved))
+        let merge = self.merge(block, &resolved, skips)?;
+        Ok(self.planned(block, resolved, merge))
+    }
+
+    /// `merge="field"`: the loop must repeat one table row, and the cells
+    /// to merge are those showing the field (`{{field}}` or `{{alias.field}}`).
+    fn merge(
+        &self,
+        block: &Block,
+        extent: &Extent,
+        skips: &[Event],
+    ) -> Result<Option<super::Merge>, Box<Diagnostic>> {
+        let open = block.open;
+        let Tag::Each { item, .. } = &open.tag else {
+            return Ok(None);
+        };
+        let Some(option) = open.tag.options().iter().find(|o| o.name == "merge") else {
+            return Ok(None);
+        };
+        let key = match crate::syntax::parse_tag(&option.value) {
+            Ok(Tag::Output {
+                expr: expr @ Expr::Path(_),
+                filters,
+            }) if filters.is_empty() => expr,
+            _ => {
+                return Err(self.error(
+                    open,
+                    format!(
+                        "merge=\"{}\" must name a field of the items, like merge=\"group\"",
+                        option.value
+                    ),
+                ));
+            }
+        };
+        let one_row = || {
+            self.error(
+                open,
+                format!(
+                    "merge= works on a loop that repeats one table row ({})",
+                    open.text
+                ),
+            )
+        };
+        let body = extent.branches.first().ok_or_else(one_row)?;
+        if extent.scope != Scope::Row {
+            return Err(one_row());
+        }
+        let skipped = |r: &Range<usize>| {
+            skips
+                .iter()
+                .any(|e| matches!(e, Event::Skip(s) if s.start <= r.start && r.end <= s.end))
+        };
+        let rows: Vec<usize> = (0..self.tree.elements.len())
+            .filter(|&i| self.tree.name(i) == "tr")
+            .filter(|&i| {
+                let r = self.tree.elements[i].range();
+                body.start <= r.start && r.end <= body.end && !skipped(&r)
+            })
+            .filter(|&i| {
+                // Rows of nested tables are inside a row already counted.
+                self.tree.chain(i)[..self.tree.chain(i).len() - 1]
+                    .iter()
+                    .all(|&a| {
+                        self.tree.name(a) != "tr" || !body.contains(&self.tree.elements[a].start)
+                    })
+            })
+            .collect();
+        let [row] = rows[..] else {
+            return Err(one_row());
+        };
+        let name = key.to_string();
+        let names: Vec<String> = match item {
+            Some(alias) => match name.strip_prefix(&format!("{alias}.")) {
+                Some(bare) => vec![name.clone(), bare.to_string()],
+                None => vec![name.clone(), format!("{alias}.{name}")],
+            },
+            None => vec![name.clone()],
+        };
+        let cells: Vec<usize> = self.tree.children[row]
+            .iter()
+            .filter(|&&c| self.tree.name(c) == "tc")
+            .enumerate()
+            .filter(|(_, c)| {
+                let r = self.tree.elements[**c].range();
+                self.tags.iter().any(|t| {
+                    r.start <= t.range.start
+                        && t.range.end <= r.end
+                        && matches!(&t.tag, Tag::Output { expr, .. } if names.contains(&expr.to_string()))
+                })
+            })
+            .map(|(i, _)| i)
+            .collect();
+        if cells.is_empty() {
+            return Err(self.error(
+                open,
+                format!(
+                    "merge=\"{}\": no cell of the repeated row shows {{{{{name}}}}}, so there is nothing to merge",
+                    option.value
+                ),
+            ));
+        }
+        Ok(Some(super::Merge { key, cells }))
     }
 
     fn planned(
@@ -350,6 +452,7 @@ impl<'a> Resolver<'a> {
             range,
             branches,
         }: Extent,
+        merge: Option<super::Merge>,
     ) -> Planned {
         let header = match &block.open.tag {
             Tag::Each {
@@ -358,6 +461,7 @@ impl<'a> Resolver<'a> {
                 list: list.clone(),
                 item: item.clone(),
                 index: index.clone(),
+                merge,
             },
             tag => {
                 let first = match tag {
@@ -419,14 +523,13 @@ impl<'a> Resolver<'a> {
         let cuts: Vec<Range<usize>> = block.elses.iter().map(|t| t.range.clone()).collect();
         let range = block.open.range.end..block.close.range.start;
         let branches = split(&range, &cuts);
-        Ok(self.planned(
-            block,
-            Extent {
-                scope: Scope::Inline,
-                range,
-                branches,
-            },
-        ))
+        let extent = Extent {
+            scope: Scope::Inline,
+            range,
+            branches,
+        };
+        let merge = self.merge(block, &extent, &[])?;
+        Ok(self.planned(block, extent, merge))
     }
 
     /// Block spanning sibling units `uo..=uc` (paragraphs, rows, content controls).

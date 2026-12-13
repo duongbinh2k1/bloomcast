@@ -43,7 +43,7 @@
 
 ## v1.0
 - [ ] XLSX, PPTX.
-- [ ] Rich text/HTML, QR/barcode, vertical cell merges, limited arithmetic.
+- [ ] Rich text/HTML, QR/barcode, limited arithmetic. (Vertical cell merges in row loops, `merge=`, done early: fixture `table-vertical-merge`.)
 - [ ] Microsoft Graph plugin.
 - [ ] Vietnamese sample templates, docs site, Java SDK (WASM + REST client).
 
