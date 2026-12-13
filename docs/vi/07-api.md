@@ -86,11 +86,36 @@ engine.lint(buffer);                                            // báo cáo, kh
 - Dự kiến: formatter và image resolver viết bằng JS.
 
 ### Python
+Đã có (`bindings/python`, PyO3 + maturin, mỗi nền tảng một wheel abi3 cho CPython 3.9+; kiểu trong `docgen/_native.pyi`):
 ```python
-from docgen import Engine
-tpl = Engine(locale="vi-VN").compile(open("hop-dong.docx", "rb").read())
-docx = tpl.render({"so_hop_dong": "HD-2026-015"})
+import docgen
+engine = docgen.Engine(locale="vi-VN", strict=False, strip_comments=True)
+tpl = engine.compile(open("hop-dong.docx", "rb").read())  # ném docgen.DocgenError khi template lỗi
+tpl.lint()                                                # {"ok", "errors", "warnings"}
+tpl.lint(data)                                            # + vấn đề của dữ liệu (W101/W102)
+schema = tpl.schema()                                     # JSON Schema của dữ liệu
+docx: bytes = tpl.render({"so_hop_dong": "HD-2026-015", "ngay_ky": date.today()})
+docx, warnings = tpl.render_with_report(data)
+engine.lint(template_bytes)                               # báo cáo, không ném lỗi
 ```
+- Dữ liệu là `dict`; ngoài các giá trị JSON còn nhận `bytes` (dữ liệu ảnh, gửi dạng base64), `Decimal` (giữ nguyên chữ số, cho `number`/`money`), `date`/`datetime` (chuỗi ISO, cho `date`) và tuple. Kiểu khác, khóa không phải chuỗi, NaN, hoặc lồng quá 128 cấp (vòng lặp) thì ném `TypeError`/`ValueError`.
+- Khi render, binding nhả GIL: một template đã compile render được từ nhiều luồng cùng lúc.
+- `DocgenError` có `code` và `diagnostics`, như bản Node.
+- Build: `cd bindings/python && maturin develop` (hoặc `maturin build --release`); test: `python -m unittest discover -s tests`.
+
+### WASM (trình duyệt, Node, worker)
+Đã có (`bindings/wasm`, wasm-bindgen): cùng engine, không cần server hay module native; kết quả giống hệt từng byte với engine native.
+```js
+import init, { Engine } from "./pkg/web/docgen.js";   // pkg/node/docgen.js cho Node (CommonJS)
+await init();
+const tpl = new Engine({ locale: "vi-VN", strict: false }).compile(new Uint8Array(buffer));
+const docx /* Uint8Array */ = tpl.render(data);
+const { docx: out, warnings } = tpl.renderWithReport(data);
+tpl.lint(data); tpl.schema(); new Engine().lint(bytes);
+```
+- Lỗi là `Error` tên `DocgenError` có `code` và `diagnostics`; tùy chọn engine không biết thì báo E010; dữ liệu không phải object thường thì ném `TypeError`. Ảnh nhận chuỗi base64.
+- Build không cần rustup: `podman build -t docgen-wasm -f docker/wasm.Dockerfile docker && podman run --rm -v "$PWD":/src -v docgen-wasm-target:/target docgen-wasm sh docker/wasm.sh` → `bindings/wasm/pkg/{node,web}` (khoảng 1,4 MB WASM trước khi nén); test: `node --test bindings/wasm/test`.
+- Trang demo `bindings/wasm/demo/index.html` (phục vụ thư mục `bindings/wasm` qua HTTP rồi mở `/demo/`): chọn template, xem báo cáo lint và JSON Schema, điền dữ liệu mẫu từ schema, kiểm tra dữ liệu, render và tải DOCX về — tất cả chạy trong trang, không tải gì lên. Muốn ra PDF vẫn cần converter (server).
 
 ### Java (qua WASM hoặc client REST)
 > Runtime WASM thuần Java: Chicory đã ra 1.0 và đổi tên thành **Endive** (dự án của Bytecode Alliance). Chế độ interpreter chậm; AOT (Wasm → bytecode JVM, có plugin Maven sinh lúc build) nhanh hơn nhiều nhưng vẫn gắn nhãn experimental. Phải đo trong spike trước khi hứa hỗ trợ (Q5).

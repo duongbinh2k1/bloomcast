@@ -1,0 +1,19 @@
+[build-system]
+requires = ["maturin>=1.8,<2"]
+build-backend = "maturin"
+
+[project]
+name = "docgen"
+description = "Fill JSON data into DOCX templates, keeping their formatting."
+requires-python = ">=3.9"
+license = "Apache-2.0"
+dynamic = ["version"]
+classifiers = [
+    "Programming Language :: Rust",
+    "Programming Language :: Python :: Implementation :: CPython",
+]
+
+[tool.maturin]
+python-source = "python"
+module-name = "docgen._native"
+features = ["pyo3/extension-module"]

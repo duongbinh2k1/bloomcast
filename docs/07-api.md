@@ -86,11 +86,36 @@ engine.lint(buffer);                                             // report witho
 - Planned: host formatters and image resolvers from JS.
 
 ### Python
+Available (`bindings/python`, PyO3 + maturin, one abi3 wheel per platform for CPython 3.9+; types in `docgen/_native.pyi`):
 ```python
-from docgen import Engine
-tpl = Engine(locale="vi-VN").compile(open("contract.docx", "rb").read())
-docx = tpl.render({"contract_no": "HD-2026-015"})
+import docgen
+engine = docgen.Engine(locale="vi-VN", strict=False, strip_comments=True)
+tpl = engine.compile(open("contract.docx", "rb").read())  # raises docgen.DocgenError on template errors
+tpl.lint()                                                 # {"ok", "errors", "warnings"}
+tpl.lint(data)                                             # + data problems (W101/W102)
+schema = tpl.schema()                                      # JSON Schema of the data
+docx: bytes = tpl.render({"contract_no": "HD-2026-015", "signed_on": date.today()})
+docx, warnings = tpl.render_with_report(data)
+engine.lint(template_bytes)                                # report without raising
 ```
+- Data is a `dict`; besides JSON values it takes `bytes` (image data, sent as base64), `Decimal` (its exact text, for `number`/`money`), `date`/`datetime` (ISO text, for `date`) and tuples. Anything else, non-string keys, NaN, or nesting past 128 levels (a cycle) raises `TypeError`/`ValueError`.
+- Rendering releases the GIL: one compiled template renders from several threads at once.
+- `DocgenError` has `code` and `diagnostics`, as in Node.
+- Build: `cd bindings/python && maturin develop` (or `maturin build --release`); tests: `python -m unittest discover -s tests`.
+
+### WASM (browsers, Node, workers)
+Available (`bindings/wasm`, wasm-bindgen): the same engine with no server and no native module; output is byte-identical to the native engine.
+```js
+import init, { Engine } from "./pkg/web/docgen.js";   // pkg/node/docgen.js for Node (CommonJS)
+await init();
+const tpl = new Engine({ locale: "vi-VN", strict: false }).compile(new Uint8Array(buffer));
+const docx /* Uint8Array */ = tpl.render(data);
+const { docx: out, warnings } = tpl.renderWithReport(data);
+tpl.lint(data); tpl.schema(); new Engine().lint(bytes);
+```
+- Errors are `Error`s named `DocgenError` with `code` and `diagnostics`; unknown engine options are E010; data that is not a plain object throws `TypeError`. Images take base64 strings.
+- Build without rustup: `podman build -t docgen-wasm -f docker/wasm.Dockerfile docker && podman run --rm -v "$PWD":/src -v docgen-wasm-target:/target docgen-wasm sh docker/wasm.sh` → `bindings/wasm/pkg/{node,web}` (about 1.4 MB of WASM before compression); tests: `node --test bindings/wasm/test`.
+- Demo page `bindings/wasm/demo/index.html` (serve `bindings/wasm` over HTTP and open `/demo/`): pick a template, see its lint report and JSON Schema, fill placeholder data from the schema, check the data, render and download the DOCX — all in the page, nothing is uploaded. PDF output still needs a converter (server).
 
 ### Java (via WASM or a REST client)
 > Pure-Java WASM runtime: Chicory reached 1.0 and was renamed **Endive** (a Bytecode Alliance project). Interpreter mode is slow; AOT (Wasm → JVM bytecode, with a Maven plugin generating it at build time) is much faster but still labeled experimental. Must be measured in a spike before promising support (Q5).

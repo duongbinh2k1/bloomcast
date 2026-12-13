@@ -3,3 +3,8 @@
 .DS_Store
 # Real templates from users never go into the repo (see CLAUDE.md).
 /fixtures/_real/
+# Build output of the bindings.
+/bindings/wasm/pkg/
+/bindings/python/python/docgen/*.so
+/bindings/python/python/docgen/*.pyd
+__pycache__/

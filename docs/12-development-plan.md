@@ -98,7 +98,7 @@
 ## v0.2 — Template author experience (outline)
 1. Full linter + JSON Schema generation + data validation against the schema. **Done: JSON Schema and data checks (`docs/04-template-syntax.md` §10; CLI, server, Node), W105 for tracked changes, W201 from the PDF backends in the server's `/v1/lint`.**
 2. Server: versioned template management (`TemplateStore` on the filesystem), `/lint`, `/schema`, API keys, OpenAPI (`utoipa`).
-3. Python binding (PyO3 + maturin), WASM (wasm-bindgen) + a preview demo page.
+3. Python binding (PyO3 + maturin), WASM (wasm-bindgen) + a preview demo page. **Done (`07-api.md` §Python, §WASM); CI tests both.**
 4. Visual regression: PDF → PNG, pixel/SSIM comparison; fidelity report in CI.
 5. **Our own Typst backend** (ADR-0006, 6–10 weeks), in this order, each step with fixtures + visual tests against Word and office2pdf:
    - T1: `World` + `FontSet` + page/margins + basic paragraphs/runs → first PDF. **Done (crate `docgen-typst`), together with T2, T3, T4 (lists) and most of T5 (pictures, headers/footers, `PAGE`/`NUMPAGES`, footnotes); T6 done (`engine=auto` tries Typst, falls back to LibreOffice); status in `06-converters.md`.**

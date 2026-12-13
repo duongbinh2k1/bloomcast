@@ -98,7 +98,7 @@
 ## v0.2 — Trải nghiệm người soạn (khung)
 1. Linter đầy đủ + sinh JSON Schema + validate dữ liệu theo schema. **Đã xong: JSON Schema và kiểm dữ liệu (`docs/04-template-syntax.md` §10; CLI, server, Node), W105 cho track changes, W201 từ backend PDF trong `/v1/lint` của server.**
 2. Server: quản lý template có version (`TemplateStore` filesystem), `/lint`, `/schema`, API key, OpenAPI (`utoipa`).
-3. Binding Python (PyO3 + maturin), WASM (wasm-bindgen) + trang demo preview.
+3. Binding Python (PyO3 + maturin), WASM (wasm-bindgen) + trang demo preview. **Đã xong (`07-api.md` §Python, §WASM); CI test cả hai.**
 4. Visual regression: PDF → PNG, so pixel/SSIM; báo cáo fidelity trong CI.
 5. **Backend Typst tự viết** (ADR-0006, 6–10 tuần), làm theo thứ tự, mỗi bước có fixture + visual test so với Word và office2pdf:
    - T1: `World` + `FontSet` + trang/lề + đoạn/run cơ bản → PDF đầu tiên. **Đã xong (crate `docgen-typst`), kèm T2, T3, T4 (danh sách) và phần lớn T5 (ảnh, header/footer, `PAGE`/`NUMPAGES`, chú thích cuối trang); T6 đã xong (`engine=auto` thử Typst, chuyển sang LibreOffice khi cần); trạng thái ở `06-converters.md`.**

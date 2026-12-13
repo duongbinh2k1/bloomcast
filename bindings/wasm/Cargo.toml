@@ -1,0 +1,27 @@
+[package]
+name = "docgen-wasm"
+description = "WebAssembly binding of docgen (wasm-bindgen), for browsers and Node."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+docgen-core.workspace = true
+js-sys = "0.3"
+serde.workspace = true
+serde_json.workspace = true
+serde-wasm-bindgen = "0.6"
+wasm-bindgen = "=0.2.130"
+
+# Not the workspace lints: wasm-bindgen's macros need `allow(unsafe_code)`
+# for the glue. `deny` still rejects unsafe code written by hand here.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

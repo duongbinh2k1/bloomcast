@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>docgen — in-browser preview</title>
+<style>
+  :root {
+    --paper: oklch(97.5% 0.008 85);
+    --ink: oklch(22% 0.02 260);
+    --muted: oklch(50% 0.02 260);
+    --rule: oklch(86% 0.012 85);
+    --sheet: oklch(99.5% 0.003 85);
+    --accent: oklch(52% 0.15 255);
+    --ok: oklch(52% 0.13 150);
+    --warn: oklch(62% 0.14 70);
+    --error: oklch(54% 0.19 28);
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+    --sans: -apple-system, "Segoe UI", system-ui, sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.5 var(--sans); }
+  header { padding: clamp(1.5rem, 4vw, 3rem) clamp(1rem, 4vw, 3rem) 1rem; border-bottom: 1px solid var(--rule); }
+  h1 { font: 600 clamp(1.8rem, 1rem + 2.5vw, 2.8rem)/1.1 var(--serif); margin: 0 0 .4rem; letter-spacing: -0.01em; }
+  header p { margin: 0; color: var(--muted); max-width: 60ch; }
+  main { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 0; min-height: calc(100vh - 9rem); }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  section { padding: 1.5rem clamp(1rem, 3vw, 2.5rem); }
+  section + section { border-left: 1px solid var(--rule); background: var(--sheet); }
+  @media (max-width: 860px) { section + section { border-left: 0; border-top: 1px solid var(--rule); } }
+  h2 { font: 600 .75rem/1 var(--sans); text-transform: uppercase; letter-spacing: .12em; color: var(--muted); margin: 0 0 .75rem; }
+  .drop { display: grid; place-items: center; gap: .25rem; padding: 1.5rem; border: 1.5px dashed var(--rule); border-radius: 10px;
+          background: var(--sheet); cursor: pointer; text-align: center; transition: border-color .3s var(--ease), transform .3s var(--ease); }
+  .drop:hover, .drop.over { border-color: var(--accent); transform: translateY(-1px); }
+  .drop:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .drop strong { font: 600 1.05rem var(--serif); }
+  .drop span { color: var(--muted); font-size: .85rem; }
+  .drop input { position: absolute; opacity: 0; pointer-events: none; }
+  label.field { display: block; margin-top: 1.5rem; }
+  textarea { width: 100%; min-height: 22rem; resize: vertical; padding: .9rem 1rem; border: 1px solid var(--rule); border-radius: 8px;
+             background: var(--sheet); color: var(--ink); font: 13px/1.55 var(--mono); tab-size: 2; }
+  textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: transparent; }
+  .row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin-top: 1rem; }
+  button { font: 600 .9rem var(--sans); padding: .6rem 1.1rem; border-radius: 999px; border: 1px solid var(--ink); background: var(--ink); color: var(--paper);
+           cursor: pointer; transition: transform .2s var(--ease), opacity .2s; }
+  button.quiet { background: transparent; color: var(--ink); }
+  button:hover:not(:disabled) { transform: translateY(-1px); }
+  button:active:not(:disabled) { transform: translateY(0); }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button:disabled { opacity: .35; cursor: not-allowed; }
+  .check { display: inline-flex; gap: .4rem; align-items: center; color: var(--muted); font-size: .9rem; }
+  .status { font: 600 1.6rem/1.2 var(--serif); margin: 0 0 1rem; }
+  .status.ok { color: var(--ok); } .status.bad { color: var(--error); }
+  ol.diags { list-style: none; padding: 0; margin: 0 0 1.5rem; display: grid; gap: .5rem; }
+  ol.diags li { padding: .65rem .8rem; border-radius: 8px; background: var(--paper); border-left: 3px solid var(--warn); font-size: .9rem; }
+  ol.diags li.E { border-left-color: var(--error); }
+  ol.diags code { font: 600 .8rem var(--mono); margin-right: .4rem; }
+  ol.diags small { display: block; color: var(--muted); font-family: var(--mono); font-size: .75rem; margin-top: .2rem; overflow-wrap: anywhere; }
+  details { margin-top: 1rem; }
+  summary { cursor: pointer; color: var(--muted); font-size: .9rem; }
+  pre { max-height: 24rem; overflow: auto; padding: .9rem 1rem; background: var(--paper); border-radius: 8px; font: 12px/1.5 var(--mono); }
+  .note { color: var(--muted); font-size: .85rem; margin-top: 2rem; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>docgen in the browser</h1>
+  <p>Lint a DOCX template, see the data it expects, and render it with your JSON. Everything runs here in WebAssembly: the template and the data never leave this page.</p>
+</header>
+<main>
+  <section aria-labelledby="input-heading">
+    <h2 id="input-heading">Template and data</h2>
+    <label class="drop" id="drop">
+      <input type="file" id="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+      <strong id="file-name">Choose a .docx template</strong>
+      <span>or drop it here</span>
+    </label>
+    <label class="field" for="data"><h2>Data (JSON)</h2></label>
+    <textarea id="data" spellcheck="false" aria-describedby="data-help">{}</textarea>
+    <div class="row">
+      <button id="render" disabled>Render and download</button>
+      <button id="check" class="quiet" disabled>Check data</button>
+      <button id="sample" class="quiet" disabled>Fill sample data</button>
+      <label class="check"><input type="checkbox" id="strict"> strict</label>
+      <label class="check"><select id="locale"><option>vi-VN</option><option>en-US</option></select></label>
+    </div>
+    <p class="note" id="data-help">Images: <code>{"data": "&lt;base64&gt;"}</code>. Syntax: docs/04-template-syntax.md.</p>
+  </section>
+  <section aria-labelledby="report-heading" aria-live="polite">
+    <h2 id="report-heading">Report</h2>
+    <p class="status" id="status">No template yet.</p>
+    <ol class="diags" id="diags"></ol>
+    <details id="schema-box" hidden><summary>JSON Schema of the data</summary><pre id="schema"></pre></details>
+    <p class="note" id="version"></p>
+  </section>
+</main>
+<script type="module">
+import init, { Engine, version } from "../pkg/web/docgen.js";
+
+await init();
+const $ = (id) => document.getElementById(id);
+$("version").textContent = `docgen ${version()} (WebAssembly)`;
+
+let bytes = null, name = "document";
+const engine = () => new Engine({ strict: $("strict").checked, locale: $("locale").value });
+
+function show(title, good, diagnostics) {
+  $("status").textContent = title;
+  $("status").className = `status ${good ? "ok" : "bad"}`;
+  $("diags").replaceChildren(...diagnostics.map((d) => {
+    const li = document.createElement("li");
+    li.className = d.code[0];
+    const code = document.createElement("code");
+    code.textContent = d.code;
+    const where = document.createElement("small");
+    const loc = d.location;
+    where.textContent = [loc.part, loc.paragraph ? `paragraph ${loc.paragraph}` : "", loc.snippet].filter(Boolean).join(" · ");
+    li.append(code, d.message, where);
+    return li;
+  }));
+}
+
+function data() {
+  try { return JSON.parse($("data").value || "{}"); }
+  catch (e) { show("The data is not valid JSON", false, [{ code: "JSON", message: e.message, location: { part: "data" } }]); return undefined; }
+}
+
+function load(file) {
+  file.arrayBuffer().then((buffer) => {
+    bytes = new Uint8Array(buffer);
+    name = file.name.replace(/\.docx$/i, "");
+    $("file-name").textContent = file.name;
+    lintTemplate();
+  });
+}
+
+function lintTemplate() {
+  if (!bytes) return;
+  try {
+    const report = engine().lint(bytes);
+    const all = [...report.errors, ...report.warnings];
+    show(report.ok ? (all.length ? "Template compiles, with warnings" : "Template is clean") : "Template has errors", report.ok, all);
+    for (const id of ["render", "check", "sample"]) $(id).disabled = !report.ok;
+    if (report.ok) {
+      $("schema").textContent = JSON.stringify(engine().compile(bytes).schema(), null, 2);
+      $("schema-box").hidden = false;
+    }
+  } catch (e) {
+    show(e.message, false, e.diagnostics ?? []);
+  }
+}
+
+/** Placeholder data from the schema: every field, one item per list. */
+function sample(schema, key) {
+  const types = [].concat(schema.type ?? []);
+  if (schema.anyOf && schema.properties?.data) return null; // an image
+  if (types.includes("object") && schema.properties) {
+    return Object.fromEntries(Object.entries(schema.properties).map(([k, s]) => [k, sample(s, k)]));
+  }
+  if (types.includes("array")) return [sample(schema.items ?? {}, key)];
+  if (types.includes("boolean") && !types.includes("string")) return true;
+  if (types.includes("number") && types.includes("string") && schema.pattern) return 1234567;
+  if (types.includes("string") && schema.description?.startsWith("A date")) return "2026-12-31";
+  return `‹${key ?? "value"}›`;
+}
+
+$("file").addEventListener("change", (e) => e.target.files[0] && load(e.target.files[0]));
+const drop = $("drop");
+drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); e.dataTransfer.files[0] && load(e.dataTransfer.files[0]); });
+$("strict").addEventListener("change", lintTemplate);
+$("locale").addEventListener("change", lintTemplate);
+
+$("sample").addEventListener("click", () => {
+  $("data").value = JSON.stringify(sample(engine().compile(bytes).schema()), null, 2);
+});
+
+$("check").addEventListener("click", () => {
+  const value = data();
+  if (value === undefined) return;
+  try {
+    const report = engine().compile(bytes).lint(value);
+    const all = [...report.errors, ...report.warnings];
+    show(all.length ? (report.ok ? "Data has warnings" : "Data has errors") : "Data matches the template", report.ok && !all.length, all);
+  } catch (e) { show(e.message, false, e.diagnostics ?? []); }
+});
+
+$("render").addEventListener("click", () => {
+  const value = data();
+  if (value === undefined) return;
+  try {
+    const { docx, warnings } = engine().compile(bytes).renderWithReport(value);
+    const url = URL.createObjectURL(new Blob([docx], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }));
+    Object.assign(document.createElement("a"), { href: url, download: `${name}-rendered.docx` }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    show(warnings.length ? `Rendered, with ${warnings.length} warning(s)` : "Rendered", true, warnings);
+  } catch (e) { show(e.message, false, e.diagnostics ?? []); }
+});
+</script>
+</body>
+</html>

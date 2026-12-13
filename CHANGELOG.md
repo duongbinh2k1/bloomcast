@@ -18,6 +18,10 @@ First usable version: DOCX templates filled from JSON, output as DOCX or PDF.
 - Images `{{%name}}` in text or by swapping a sample picture through its alt text; PNG/JPEG/GIF/BMP.
 - Headers and footers.
 
+### Bindings
+- Python (`bindings/python`, PyO3 + abi3 wheels): `Engine`, `compile`, `render`, `render_with_report`, `lint`, `schema`, `DocgenError`; takes `bytes`, `Decimal` and `date` in data; renders without the GIL.
+- WASM (`bindings/wasm`, wasm-bindgen) for browsers and Node, byte-identical to the native engine, with an in-browser demo page (lint, schema, sample data, render).
+
 ### Engine
 - Tags split across runs by Word are merged (W103 when the runs differ in formatting); template formatting is kept.
 - Compile once (serializable IR), render many; deterministic output.
