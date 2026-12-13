@@ -193,6 +193,29 @@ impl Package {
         rel_type: &str,
         target: &str,
     ) -> Result<(), PackageError> {
+        self.insert_relationship(source_part, id, rel_type, target, TargetMode::Internal)
+    }
+
+    /// Like [`Package::add_relationship`], for a target outside the package
+    /// (`TargetMode="External"`, e.g. a hyperlink's URL), written as given.
+    pub fn add_external_relationship(
+        &mut self,
+        source_part: &str,
+        id: &str,
+        rel_type: &str,
+        target: &str,
+    ) -> Result<(), PackageError> {
+        self.insert_relationship(source_part, id, rel_type, target, TargetMode::External)
+    }
+
+    fn insert_relationship(
+        &mut self,
+        source_part: &str,
+        id: &str,
+        rel_type: &str,
+        target: &str,
+        mode: TargetMode,
+    ) -> Result<(), PackageError> {
         let source = source_part.trim_start_matches('/');
         let rels_part = relationships::rels_part_for(source);
         if self.relationships_of(source)?.iter().any(|r| r.id == id) {
@@ -202,10 +225,14 @@ impl Package {
             });
         }
         let element = format!(
-            r#"<Relationship Id="{}" Type="{}" Target="{}"/>"#,
+            r#"<Relationship Id="{}" Type="{}" Target="{}"{}/>"#,
             xml::escape_attribute(id),
             xml::escape_attribute(rel_type),
-            xml::escape_attribute(target)
+            xml::escape_attribute(target),
+            match mode {
+                TargetMode::Internal => "",
+                TargetMode::External => r#" TargetMode="External""#,
+            }
         );
         let data = match self.part(&rels_part) {
             Some(existing) => xml::append_to_root(&rels_part, existing, &element)?,

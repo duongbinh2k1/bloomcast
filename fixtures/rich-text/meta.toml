@@ -1,0 +1,4 @@
+description = "{{~…}} rich text: HTML inside a sentence (bold, italic, underline, links, run formatting kept), alone in a paragraph (headings, nested bullet and numbered lists, strike, line break, paragraph properties kept, script dropped), per loop item (a null item leaves an empty paragraph), and a table inside a table cell"
+features = ["rich-text", "paragraph-loop", "hyperlinks"]
+strict = false
+strip_comments = true

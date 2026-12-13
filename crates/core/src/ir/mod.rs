@@ -3,6 +3,7 @@
 //! scope (inline, paragraph, row, table) already resolved.
 
 mod assemble;
+mod rich;
 mod scope;
 pub(crate) mod tree;
 
@@ -59,10 +60,7 @@ pub enum Node {
     /// XML copied to the output as is.
     Static(Vec<u8>),
     /// A value written inside a `<w:t>` (XML-escaped at render time).
-    Output {
-        expr: Expr,
-        filters: Vec<Filter>,
-    },
+    Output { expr: Expr, filters: Vec<Filter> },
     Each {
         list: Expr,
         item: Option<String>,
@@ -86,7 +84,22 @@ pub enum Node {
         /// The sample picture whose alt text held the tag; `None` for a tag in text.
         sample: Option<Sample>,
     },
-    RichText(Path),
+    /// `{{~path}}`: HTML shown as formatted text.
+    RichText {
+        path: Path,
+        /// Content of the tag run's `w:rPr`.
+        run: Vec<u8>,
+        /// Content of the paragraph's `w:pPr` when the tag is alone in its
+        /// paragraph: the node then stands for the whole paragraph.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        paragraph: Option<Vec<u8>>,
+        /// Whether hyperlinks may be added (not inside a link or field).
+        links: bool,
+        /// Width available where the tag stands, in twips (the table cell's
+        /// or the page's text width), for tables in the HTML; 0 if unknown.
+        #[serde(default)]
+        width: u32,
+    },
 }
 
 /// Raw material for assembling the IR, in byte coordinates of the normalized XML.
@@ -126,6 +139,9 @@ pub fn build_part(
     let (blocks, mut events) = resolver.blocks()?;
     events.extend(resolver.paragraph_skips());
     let mut errors = Vec::new();
+    let tag_ranges: Vec<Range<usize>> = parsed.tags.iter().map(|t| t.range.clone()).collect();
+    // Paragraphs a rich-text tag replaces as a whole.
+    let mut replaced: Vec<Range<usize>> = Vec::new();
     for tag in &parsed.tags {
         let range = tag.range.clone();
         let alt_text = normalized
@@ -163,7 +179,13 @@ pub fn build_part(
                     sample,
                 },
             ),
-            Tag::RichText(path) => Event::Leaf(range, Node::RichText(path.clone())),
+            Tag::RichText(path) => {
+                let (at, node) = rich::node(xml, &tree, path, &tag.text, &range, &tag_ranges);
+                if at != range {
+                    replaced.push(at.clone());
+                }
+                Event::Leaf(at, node)
+            }
             // Ends the tag's `<w:t>`, breaks the page in the same run, and
             // reopens it for the text after the tag.
             Tag::PageBreak => Event::Leaf(range, Node::Static(PAGE_BREAK.to_vec())),
@@ -202,6 +224,17 @@ pub fn build_part(
             .map(|s| s.range.clone())
             .collect::<Vec<_>>(),
     ));
+    if !replaced.is_empty() {
+        // What was inside a replaced paragraph goes with it.
+        events.retain(|event| {
+            let r = match event {
+                Event::Skip(r) | Event::Patch(r, _) | Event::Leaf(r, _) => r,
+            };
+            !replaced
+                .iter()
+                .any(|p| p != r && p.start <= r.start && r.end <= p.end)
+        });
+    }
     assemble::assemble(xml, events, blocks)
 }
 
@@ -266,8 +299,15 @@ fn dump_into(out: &mut String, nodes: &[Node], depth: usize) {
                 let place = if sample.is_some() { " (alt text)" } else { "" };
                 let _ = writeln!(out, "{pad}{tag}{place}");
             }
-            Node::RichText(path) => {
-                let _ = writeln!(out, "{pad}~{path}");
+            Node::RichText {
+                path, paragraph, ..
+            } => {
+                let place = if paragraph.is_some() {
+                    " (paragraph)"
+                } else {
+                    ""
+                };
+                let _ = writeln!(out, "{pad}~{path}{place}");
             }
             Node::Each {
                 list,

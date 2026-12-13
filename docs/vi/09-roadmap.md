@@ -43,7 +43,8 @@
 
 ## v1.0
 - [ ] XLSX, PPTX.
-- [ ] Rich text/HTML, QR/barcode, phép tính hạn chế. (Gộp ô dọc trong vòng lặp hàng, `merge=`, đã làm sớm: fixture `table-vertical-merge`.)
+- [x] Rich text/HTML trong DOCX (`{{~…}}`, fixture `rich-text`).
+- [ ] QR/barcode, phép tính hạn chế. (Gộp ô dọc trong vòng lặp hàng, `merge=`, đã làm sớm: fixture `table-vertical-merge`.)
 - [ ] Plugin Microsoft Graph.
 - [ ] Bộ template mẫu VN, docs site, SDK Java (WASM + REST client).
 

@@ -147,11 +147,16 @@ Chi tiết:
 - Tên: chữ, số, `.`, `_`, `-`, bắt đầu bằng chữ hoặc số, tối đa 64 ký tự (sai thì E001), nên tên là tên file hoặc id template lưu sẵn. Lấy từ đâu tùy host (core không làm I/O): `Options::with_partials` (closure hoặc map tên → byte .docx); CLI `--partials DIR` đọc `DIR/<ten>.docx`, mặc định là thư mục của template; server dùng version mới nhất của template lưu sẵn có id đó.
 - Lỗi là **E012**: không có template con tên đó, tag không đứng một mình trong đoạn hoặc sai chỗ, lồng quá sâu, nội dung template con chưa mang được. Lỗi ở tag của chính template con được báo như của template chính, với vị trí trong tài liệu chính đã ghép.
 
-## 7. Rich text / HTML (v1)
+## 7. Rich text / HTML
 ```
+Ghi chú: {{~tom_tat}}
 {{~noi_dung}}
 ```
-HTML con được hỗ trợ: `p, br, b/strong, i/em, u, s, a, ul/ol/li, h1–h3, table` (cơ bản). Thẻ khác bị bỏ, giữ text.
+Giá trị là văn bản HTML. Tập con được hỗ trợ: `p`/`div`, `br`, `b`/`strong`, `i`/`em`, `u`/`ins`, `s`/`strike`/`del`, `a href`, `ul`/`ol`/`li` (lồng nhau), `h1`–`h3`, `table`/`tr`/`td`/`th` (cơ bản). Thẻ khác bị bỏ, giữ text; `script`, `style` và chú thích bị bỏ cùng nội dung. Khoảng trắng gộp lại như trình duyệt; các entity thông dụng (`&amp;`, `&lt;`, `&nbsp;`, `&#…;`) được giải mã. HTML hỏng vẫn được đọc hết mức có thể, không bao giờ báo lỗi.
+- **Nằm trong đoạn văn** (có text hoặc tag khác xung quanh): HTML thành các run thay chỗ tag. Mỗi run giữ định dạng của run chứa tag (font, cỡ, màu…) và thêm đậm, nghiêng, gạch chân hoặc gạch ngang. Đoạn và mục danh sách thành ngắt dòng (mục giữ ký hiệu dạng text: `•`, `1.`), tiêu đề in đậm, ô bảng cách nhau bằng tab và hàng bằng ngắt dòng.
+- **Đứng một mình trong đoạn** (không có gì khác hiện ra, không có bookmark hay field, không phải đoạn kết thúc section): đoạn chứa tag được thay bằng một đoạn cho mỗi đoạn HTML, tiêu đề hoặc mục danh sách, mỗi đoạn giữ thuộc tính đoạn của template (căn lề, giãn dòng, thụt lề) và định dạng run. Tiêu đề in đậm cỡ 16/14/12 pt và đi liền đoạn sau; mục danh sách có ký hiệu và thụt treo (0,5" mỗi cấp, thay cho đánh số của đoạn template); bảng có viền đơn và các cột bằng nhau, rộng bằng chỗ đặt tag (ô bảng, hoặc vùng chữ của trang). Giá trị rỗng để lại một đoạn trống với thuộc tính của template.
+- **Liên kết**: chỉ địa chỉ `http:`, `https:` và `mailto:` thành hyperlink (xanh, gạch chân, mỗi địa chỉ một relationship external); địa chỉ khác, và link nằm sẵn trong hyperlink hoặc field, thành text thường.
+- Giá trị: text là HTML; số hoặc boolean in như text; null không in gì; thiếu trường là W101, list hoặc object là W102 (E011 ở chế độ strict). Schema chấp nhận như `{{x}}`.
 
 ## 8. Khác (lộ trình)
 | Tính năng | Cú pháp dự kiến | Milestone |

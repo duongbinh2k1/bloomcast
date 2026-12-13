@@ -147,11 +147,16 @@ Details:
 - Names: letters, digits, `.`, `_`, `-`, starting with a letter or digit, at most 64 characters (E001 otherwise), so a name is a file name or a stored template id. Where they come from depends on the host (core does no I/O): `Options::with_partials` (a closure or a map of name → .docx bytes); CLI `--partials DIR` reads `DIR/<name>.docx`, by default from the template's folder; the server uses the latest version of the stored template with that id.
 - Problems are **E012**: no sub-template of that name, the tag not alone in its paragraph or in the wrong place, nesting too deep, content a sub-template cannot carry yet. Errors in a sub-template's own tags are reported like the main template's, located in the main document as expanded.
 
-## 7. Rich text / HTML (v1)
+## 7. Rich text / HTML
 ```
+Note: {{~summary}}
 {{~content}}
 ```
-Supported HTML subset: `p, br, b/strong, i/em, u, s, a, ul/ol/li, h1–h3, table` (basic). Other tags are dropped, their text kept.
+The value is HTML text. Supported subset: `p`/`div`, `br`, `b`/`strong`, `i`/`em`, `u`/`ins`, `s`/`strike`/`del`, `a href`, `ul`/`ol`/`li` (nested), `h1`–`h3`, `table`/`tr`/`td`/`th` (basic). Any other tag is dropped and its text kept; `script`, `style` and comments are dropped with their content. Whitespace collapses as in a browser; the usual entities (`&amp;`, `&lt;`, `&nbsp;`, `&#…;`) are decoded. Broken markup is read as well as possible, never an error.
+- **Inside a paragraph** (other text or tags around it): the HTML becomes runs in place of the tag. Each run keeps the formatting of the tag's run (font, size, colour…) and adds bold, italic, underline or strike-through. Paragraphs and list items become line breaks (items keep their marker as text: `•`, `1.`), headings are bold, table cells are separated by tabs and rows by line breaks.
+- **Alone in its paragraph** (nothing else visible in it, no bookmark or field, not the paragraph that ends a section): the tag's paragraph is replaced by one paragraph per HTML paragraph, heading or list item, each keeping the template paragraph's properties (alignment, spacing, indents) and run formatting. Headings are bold at 16/14/12 pt and kept with the next paragraph; list items get their marker and a hanging indent (0.5" per level, replacing the template paragraph's numbering); tables get single borders and equal columns filling the width where the tag stands (the table cell's, or the page text width). An empty value leaves an empty paragraph with the template's properties.
+- **Links**: only `http:`, `https:` and `mailto:` addresses become hyperlinks (blue, underlined, an external relationship per address); others, and links inside a hyperlink or field already, are plain text.
+- Values: text is HTML; a number or boolean prints as text; null prints nothing; a missing field is W101, a list or object W102 (E011 in strict mode). The schema accepts what `{{x}}` accepts.
 
 ## 8. Other (roadmap)
 | Feature | Planned syntax | Milestone |

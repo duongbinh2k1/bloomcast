@@ -426,6 +426,23 @@ fn add_relationship_creates_a_missing_rels_part() {
 }
 
 #[test]
+fn add_external_relationship_keeps_the_url_and_marks_it_external() {
+    let mut package = read(&common::build_zip(&common::minimal_docx_entries())).unwrap();
+    package
+        .add_external_relationship(
+            "word/document.xml",
+            "rIdLink",
+            "http://example.com/hyperlink",
+            "https://example.com/a?b=1&c=2",
+        )
+        .unwrap();
+    let rels = package.relationships_of("word/document.xml").unwrap();
+    let link = rels.iter().find(|r| r.id == "rIdLink").unwrap();
+    assert_eq!(link.mode, TargetMode::External);
+    assert_eq!(link.target, "https://example.com/a?b=1&c=2");
+}
+
+#[test]
 fn ensure_default_content_type_adds_once() {
     let mut package = read(&common::build_zip(&common::minimal_docx_entries())).unwrap();
     package

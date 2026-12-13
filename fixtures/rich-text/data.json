@@ -1,0 +1,7 @@
+{
+  "summary": "máy lọc nước <b>thế hệ mới</b>, <i>tiết kiệm điện</i> &amp; <u>dễ lắp đặt</u>",
+  "contact": "<a href=\"https://example.com/lien-he\">trang liên hệ</a> hoặc <a href=\"mailto:hotro@example.com\">hotro@example.com</a>",
+  "description": "<h2>Giới thiệu</h2><p>Sản phẩm dùng <strong>màng lọc RO</strong> năm cấp, nước đầu ra đạt chuẩn uống trực tiếp.</p><h3>Ưu điểm</h3><ul><li>Lọc sạch <s>99%</s> 99,9% vi khuẩn</li><li>Bảo hành:<ol><li>12 tháng cho máy</li><li>6 tháng cho lõi lọc</li></ol></li></ul><p>Xem thêm<br>tài liệu kèm theo.</p><script>alert('x')</script>",
+  "notes": ["Ghi chú <b>một</b>", "<p>Ghi chú hai, đoạn đầu.</p><p>Đoạn sau.</p>", null],
+  "specs": "<table><tr><th>Công suất</th><th>Điện áp</th></tr><tr><td>10 lít/giờ</td><td>220 V</td></tr><tr><td>Kích thước</td></tr></table>"
+}

@@ -13,6 +13,8 @@ use super::format::{Format, probe};
 
 const IMAGE_RELATIONSHIP: &str =
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image";
+const HYPERLINK_RELATIONSHIP: &str =
+    "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink";
 /// Largest image accepted, decoded.
 const MAX_IMAGE_BYTES: usize = 32 * 1024 * 1024;
 const MEDIA_FOLDER: &str = "word/media/";
@@ -30,6 +32,8 @@ struct PartLinks {
     used_ids: HashSet<String>,
     /// Image index → relationship id, in the order added.
     added: BTreeMap<usize, String>,
+    /// Hyperlink URL → relationship id (rich text links).
+    urls: BTreeMap<String, String>,
 }
 
 #[derive(Default)]
@@ -65,7 +69,7 @@ impl Media {
                 part.clone(),
                 PartLinks {
                     used_ids,
-                    added: BTreeMap::new(),
+                    ..PartLinks::default()
                 },
             );
         }
@@ -85,7 +89,9 @@ impl Media {
     }
 
     pub(crate) fn has_links(&self) -> bool {
-        self.parts.values().any(|p| !p.added.is_empty())
+        self.parts
+            .values()
+            .any(|p| !p.added.is_empty() || !p.urls.is_empty())
     }
 
     /// Loads an image value: `{"data": "<base64 or data: URL>"}` or `{"ref": "id"}`.
@@ -160,6 +166,21 @@ impl Media {
         id
     }
 
+    /// The relationship id `part` uses for a hyperlink to `url` (added if new).
+    pub(crate) fn link_url(&mut self, part: &str, url: &str) -> String {
+        let links = self.parts.entry(part.to_string()).or_default();
+        if let Some(id) = links.urls.get(url) {
+            return id.clone();
+        }
+        let id = (1..)
+            .map(|n| format!("rIdDocgenLink{n}"))
+            .find(|id| !links.used_ids.contains(id))
+            .unwrap_or_default();
+        links.used_ids.insert(id.clone());
+        links.urls.insert(url.to_string(), id.clone());
+        id
+    }
+
     /// Writes the linked images, their content types and relationships.
     pub(crate) fn apply(self, package: &mut Package) -> Result<(), PackageError> {
         let mut parts: Vec<(&String, &PartLinks)> = self.parts.iter().collect();
@@ -181,6 +202,9 @@ impl Media {
                     IMAGE_RELATIONSHIP,
                     &relative(part, &image.name),
                 )?;
+            }
+            for (url, id) in &links.urls {
+                package.add_external_relationship(part, id, HYPERLINK_RELATIONSHIP, url)?;
             }
         }
         Ok(())

@@ -10,7 +10,7 @@ fn allowed(c: char) -> bool {
     !(c < ' ' && c != '\n' && c != '\t' || c == '\u{FFFE}' || c == '\u{FFFF}')
 }
 
-pub(super) fn write_text(out: &mut Vec<u8>, text: &str) {
+pub(crate) fn write_text(out: &mut Vec<u8>, text: &str) {
     let mut buffer = String::with_capacity(text.len());
     for c in text.nfc().filter(|&c| allowed(c)) {
         match c {

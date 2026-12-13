@@ -172,7 +172,7 @@ impl Infer {
             Node::Image { path, .. } => {
                 self.record(path, Use::Image, true);
             }
-            Node::RichText(path) => {
+            Node::RichText { path, .. } => {
                 self.record(path, Use::Print, true);
             }
         }

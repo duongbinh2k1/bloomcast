@@ -615,7 +615,7 @@ fn expand(nodes: &[docgen_core::ir::Node], out: &mut Vec<u8>) {
     for node in nodes {
         match node {
             Node::Static(bytes) => out.extend_from_slice(bytes),
-            Node::Output { .. } | Node::Image { .. } | Node::RichText(_) => out.push(b'X'),
+            Node::Output { .. } | Node::Image { .. } | Node::RichText { .. } => out.push(b'X'),
             Node::Each { body, empty, .. } => {
                 expand(body, out);
                 expand(body, out);

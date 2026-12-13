@@ -74,7 +74,9 @@ impl Counts {
         for node in nodes {
             match node {
                 Node::Static(_) => {}
-                Node::Output { .. } | Node::Image { .. } | Node::RichText(_) => self.outputs += 1,
+                Node::Output { .. } | Node::Image { .. } | Node::RichText { .. } => {
+                    self.outputs += 1
+                }
                 Node::Each {
                     scope, body, empty, ..
                 } => {
@@ -100,7 +102,7 @@ fn expand(nodes: &[Node], out: &mut Vec<u8>) {
     for node in nodes {
         match node {
             Node::Static(bytes) => out.extend_from_slice(bytes),
-            Node::Output { .. } | Node::Image { .. } | Node::RichText(_) => out.push(b'X'),
+            Node::Output { .. } | Node::Image { .. } | Node::RichText { .. } => out.push(b'X'),
             Node::Each { body, empty, .. } => {
                 expand(body, out);
                 expand(body, out);

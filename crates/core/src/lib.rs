@@ -13,6 +13,7 @@ pub mod ir;
 pub mod normalize;
 pub mod partial;
 pub mod render;
+mod richtext;
 mod schema;
 pub mod syntax;
 mod track_changes;

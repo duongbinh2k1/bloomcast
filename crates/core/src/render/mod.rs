@@ -8,6 +8,8 @@ mod fixup;
 mod merge;
 mod text;
 
+pub(crate) use text::write_text;
+
 use std::borrow::Cow;
 use std::collections::HashSet;
 
@@ -17,6 +19,7 @@ use crate::Options;
 use crate::format::{self, Formatters, Locale};
 use crate::image::{self, Media, Sample, Size};
 use crate::ir::Node;
+use crate::richtext;
 use crate::syntax::{Expr, Filter, Path, TagOption};
 use crate::{Diagnostic, Location};
 use eval::{Frame, Scope};
@@ -34,7 +37,7 @@ pub fn render_part(
     let mut media = Media::default();
     let rendered = render_part_with(part, nodes, data, options, &mut media)?;
     if media.has_links() {
-        let message = "images can only be rendered with Engine::render".to_string();
+        let message = "images and links can only be rendered with Engine::render".to_string();
         return Err(vec![data_diagnostic(part, "E999", message)]);
     }
     Ok(rendered)
@@ -174,8 +177,20 @@ impl<'d> Renderer<'_, 'd> {
                 options,
                 sample,
             } => self.image(path, options, sample.as_ref()),
-            Node::RichText(_) => {
-                self.unsupported("rich text tags ({{~…}}) are not implemented yet")
+            Node::RichText {
+                path,
+                run,
+                paragraph,
+                links,
+                width,
+            } => {
+                let place = richtext::Place {
+                    run,
+                    paragraph: paragraph.as_deref(),
+                    links: *links,
+                    width: *width,
+                };
+                self.rich_text(path, &place);
             }
         }
     }
@@ -263,6 +278,32 @@ impl<'d> Renderer<'_, 'd> {
                 self.out.extend_from_slice(br#"<w:t xml:space="preserve">"#);
             }
         }
+    }
+
+    /// HTML as formatted text (`{{~path}}`). A missing, null or unusable
+    /// value shows nothing (a replaced paragraph stays, empty).
+    fn rich_text(&mut self, path: &Path, place: &richtext::Place) {
+        let expr = Expr::Path(path.clone());
+        let value = self.scope.eval(&expr).map(Cow::into_owned);
+        let html = match value {
+            None => {
+                self.missing(&expr);
+                String::new()
+            }
+            Some(Value::String(html)) => html,
+            Some(Value::Null) => String::new(),
+            Some(Value::Array(_) | Value::Object(_)) => {
+                let message =
+                    format!("{{{{~{path}}}}}: expected HTML text, found a list or an object");
+                self.data_problem("W102", message);
+                String::new()
+            }
+            Some(value) => richtext::escape(&format::plain(&value)),
+        };
+        let part = self.part;
+        let media = &mut *self.media;
+        let xml = richtext::render(&html, place, &mut |url: &str| media.link_url(part, url));
+        self.out.extend(xml);
     }
 
     fn list(&mut self, expr: &Expr) -> &'d [Value] {
