@@ -1,0 +1,12 @@
+{
+  "order": {
+    "code": "GH-2026-000123",
+    "link": "https://example.com/tra-cuu?ma=GH-2026-000123",
+    "secret": "Mã xác nhận: 4821 — chỉ dùng một lần",
+    "missing": null,
+    "parcels": [
+      {"name": "Thùng 1/2 — máy lọc nước", "sku": "SKU12345678"},
+      {"name": "Thùng 2/2 — lõi lọc", "sku": "SKU-LOI-07"}
+    ]
+  }
+}

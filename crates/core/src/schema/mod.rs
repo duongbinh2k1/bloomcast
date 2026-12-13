@@ -169,8 +169,13 @@ impl Infer {
                     this.nodes(otherwise);
                 });
             }
-            Node::Image { path, .. } => {
+            Node::Image {
+                path, code: None, ..
+            } => {
                 self.record(path, Use::Image, true);
+            }
+            Node::Image { path, .. } => {
+                self.record(path, Use::Print, true);
             }
             Node::RichText { path, .. } => {
                 self.record(path, Use::Print, true);

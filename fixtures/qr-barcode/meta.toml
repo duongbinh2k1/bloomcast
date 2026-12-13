@@ -1,0 +1,4 @@
+description = "{{%qr …}} and {{%barcode …}}: a QR code with a width, a Code 128 barcode with a height, barcodes per row of a table loop (digit runs packed with code set C), a QR at error correction level H holding Vietnamese text, and a null value drawing nothing"
+features = ["qr", "barcode", "images", "row-loop"]
+strict = false
+strip_comments = true

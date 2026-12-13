@@ -26,8 +26,13 @@ pub enum Tag {
     Else,
     /// `{{/each}}`, `{{/if}}`, `{{/unless}}`
     Close(BlockKind),
-    /// `{{%path width="4cm"}}`
-    Image { path: Path, options: Vec<TagOption> },
+    /// `{{%path width="4cm"}}`; with `code`, `{{%qr path}}` or
+    /// `{{%barcode path}}`: a picture drawn from the value's text.
+    Image {
+        path: Path,
+        options: Vec<TagOption>,
+        code: Option<crate::image::CodeKind>,
+    },
     /// `{{~path}}` (rich text, v1)
     RichText(Path),
     /// `{{pagebreak}}`: a page break where the tag is.
@@ -186,8 +191,15 @@ impl fmt::Display for Tag {
             Self::ElseIf(cond) => write!(f, "else if {cond}"),
             Self::Else => write!(f, "else"),
             Self::Close(kind) => write!(f, "/{}", kind.name()),
-            Self::Image { path, options } => {
-                write!(f, "%{path}")?;
+            Self::Image {
+                path,
+                options,
+                code,
+            } => {
+                match code {
+                    Some(kind) => write!(f, "%{} {path}", kind.name())?,
+                    None => write!(f, "%{path}")?,
+                }
                 options.iter().try_for_each(|o| write!(f, " {o}"))
             }
             Self::RichText(path) => write!(f, "~{path}"),

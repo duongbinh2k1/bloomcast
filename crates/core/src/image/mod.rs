@@ -1,6 +1,7 @@
 //! Images (`docs/04-template-syntax.md` §6): `{{%name}}` tags, image data
 //! from the JSON or a host resolver, and the media parts added to the output.
 
+mod code;
 mod drawing;
 mod format;
 mod media;
@@ -8,6 +9,8 @@ mod size;
 
 use std::fmt;
 
+pub use code::CodeKind;
+pub(crate) use code::draw as draw_code;
 pub use drawing::Sample;
 pub(crate) use drawing::inline;
 pub(crate) use media::Media;

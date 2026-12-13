@@ -123,6 +123,11 @@ impl Media {
         loaded
     }
 
+    /// Adds image bytes made while rendering (a QR code, a barcode).
+    pub(crate) fn add_bytes(&mut self, bytes: Vec<u8>) -> Result<usize, String> {
+        self.add(bytes)
+    }
+
     fn add(&mut self, bytes: Vec<u8>) -> Result<usize, String> {
         if bytes.len() > MAX_IMAGE_BYTES {
             return Err(format!(

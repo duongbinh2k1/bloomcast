@@ -83,6 +83,9 @@ pub enum Node {
         options: Vec<TagOption>,
         /// The sample picture whose alt text held the tag; `None` for a tag in text.
         sample: Option<Sample>,
+        /// A QR code or barcode drawn from the value's text, not image data.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        code: Option<crate::image::CodeKind>,
     },
     /// `{{~path}}`: HTML shown as formatted text.
     RichText {
@@ -171,12 +174,17 @@ pub fn build_part(
                     filters: filters.clone(),
                 },
             ),
-            Tag::Image { path, options } => Event::Leaf(
+            Tag::Image {
+                path,
+                options,
+                code,
+            } => Event::Leaf(
                 range,
                 Node::Image {
                     path: path.clone(),
                     options: options.clone(),
                     sample,
+                    code: *code,
                 },
             ),
             Tag::RichText(path) => {
@@ -291,10 +299,12 @@ fn dump_into(out: &mut String, nodes: &[Node], depth: usize) {
                 path,
                 options,
                 sample,
+                code,
             } => {
                 let tag = Tag::Image {
                     path: path.clone(),
                     options: options.clone(),
+                    code: *code,
                 };
                 let place = if sample.is_some() { " (alt text)" } else { "" };
                 let _ = writeln!(out, "{pad}{tag}{place}");

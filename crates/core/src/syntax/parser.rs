@@ -252,12 +252,45 @@ impl Parser {
     }
 
     fn image(mut self) -> Result<Tag, SyntaxError> {
-        let path = self.path()?;
-        let options = self.options(IMAGE_OPTIONS)?;
-        if let Err(message) = crate::image::Size::from_options(&options) {
+        let mut path = self.path()?;
+        // `{{%qr x}}`: a code kind followed by a path (not by `name=`).
+        let kind = match path.segments.as_slice() {
+            [Segment::Field(name)] if path.root == PathRoot::Current => {
+                crate::image::CodeKind::from_name(name)
+            }
+            _ => None,
+        };
+        let followed_by_path = !matches!(self.peek(), Token::End)
+            && !self
+                .tokens
+                .get(self.at + 1)
+                .is_some_and(|t| t.0 == Token::Assign);
+        let code = kind.filter(|_| followed_by_path);
+        if code.is_some() {
+            path = self.path()?;
+        }
+        let allowed: Vec<&str> = IMAGE_OPTIONS
+            .iter()
+            .chain(code.map_or(&[][..], |k| k.extra_options()))
+            .copied()
+            .collect();
+        let options = self.options(&allowed)?;
+        let sizes: Vec<TagOption> = options
+            .iter()
+            .filter(|o| IMAGE_OPTIONS.contains(&o.name.as_str()))
+            .cloned()
+            .collect();
+        if let Err(message) = crate::image::Size::from_options(&sizes) {
             return self.fail(message);
         }
-        self.finish(Tag::Image { path, options })
+        if let Some(Err(message)) = code.map(|k| k.check(&options)) {
+            return self.fail(message);
+        }
+        self.finish(Tag::Image {
+            path,
+            options,
+            code,
+        })
     }
 
     fn rich_text(mut self) -> Result<Tag, SyntaxError> {

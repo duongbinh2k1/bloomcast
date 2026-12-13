@@ -17,7 +17,7 @@ use serde_json::Value;
 
 use crate::Options;
 use crate::format::{self, Formatters, Locale};
-use crate::image::{self, Media, Sample, Size};
+use crate::image::{self, CodeKind, Media, Sample, Size};
 use crate::ir::Node;
 use crate::richtext;
 use crate::syntax::{Expr, Filter, Path, TagOption};
@@ -176,7 +176,8 @@ impl<'d> Renderer<'_, 'd> {
                 path,
                 options,
                 sample,
-            } => self.image(path, options, sample.as_ref()),
+                code,
+            } => self.image(path, options, sample.as_ref(), *code),
             Node::RichText {
                 path,
                 run,
@@ -237,7 +238,13 @@ impl<'d> Renderer<'_, 'd> {
     /// A picture in place of the tag (closing and reopening the `<w:t>` around
     /// it), or the sample picture with its image swapped. When the image is
     /// missing or unusable, the sample stays as it is and a tag prints nothing.
-    fn image(&mut self, path: &Path, options: &[TagOption], sample: Option<&Sample>) {
+    fn image(
+        &mut self,
+        path: &Path,
+        options: &[TagOption],
+        sample: Option<&Sample>,
+        code: Option<CodeKind>,
+    ) {
         let expr = Expr::Path(path.clone());
         let keep_sample = |out: &mut Vec<u8>| {
             if let Some(sample) = sample {
@@ -251,14 +258,36 @@ impl<'d> Renderer<'_, 'd> {
         if value.is_null() {
             return keep_sample(&mut self.out); // no image, like null text prints nothing
         }
-        let index = match self.media.load(&value) {
+        let loaded = match code {
+            None => self.media.load(&value),
+            Some(kind) => match &value {
+                Value::Array(_) | Value::Object(_) => {
+                    Err("expected text for the code, found a list or an object".to_string())
+                }
+                value => match format::plain(value) {
+                    text if text.is_empty() => return keep_sample(&mut self.out),
+                    text => image::draw_code(kind, &text, options)
+                        .and_then(|png| self.media.add_bytes(png)),
+                },
+            },
+        };
+        let index = match loaded {
             Ok(index) => index,
             Err(message) => {
-                self.data_problem("W102", format!("{{{{%{path}}}}}: {message}"));
+                let tag = match code {
+                    Some(kind) => format!("{{{{%{} {path}}}}}", kind.name()),
+                    None => format!("{{{{%{path}}}}}"),
+                };
+                self.data_problem("W102", format!("{tag}: {message}"));
                 return keep_sample(&mut self.out);
             }
         };
-        let size = Size::from_options(options).unwrap_or_default(); // checked when compiling
+        let sizes: Vec<TagOption> = options
+            .iter()
+            .filter(|o| matches!(o.name.as_str(), "width" | "height"))
+            .cloned()
+            .collect();
+        let size = Size::from_options(&sizes).unwrap_or_default(); // checked when compiling
         let rel_id = self.media.link(self.part, index);
         let image = self.media.image(index);
         let extent = size.fit(image.pixels, sample.map(|s| s.size));

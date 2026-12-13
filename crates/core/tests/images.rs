@@ -453,3 +453,84 @@ fn null_image_means_no_image_without_a_warning() {
     assert!(document.contains("[]"), "{document}");
     assert_eq!(embeds(&document), ["rIdSample"]);
 }
+
+// ---------- {{%qr …}} and {{%barcode …}} ----------
+
+/// Width and height of a PNG, from its header.
+fn png_size(bytes: &[u8]) -> (u32, u32) {
+    assert!(bytes.starts_with(b"\x89PNG"), "not a PNG");
+    let read = |at: usize| u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap());
+    (read(16), read(20))
+}
+
+#[test]
+fn qr_and_barcode_tags_draw_pictures_from_the_value_text() {
+    let out = render(
+        &p(r#"{{%qr link width="3cm"}} {{%barcode order}} {{%qr order level="H"}}"#),
+        json!({"link": "https://example.com/o/1", "order": 1_234_567}),
+    );
+    let xml = out.text("word/document.xml");
+    let ids = embeds(&xml);
+    assert_eq!(ids.len(), 3);
+    let sizes: Vec<(u32, u32)> = ids
+        .iter()
+        .map(|id| {
+            png_size(
+                out.package
+                    .part(&out.target("word/document.xml", id))
+                    .unwrap(),
+            )
+        })
+        .collect();
+    // QR: square, (version 2 = 25 modules + 8 quiet) × 4 px.
+    assert_eq!(sizes[0], (132, 132));
+    // Barcode of "1234567": wider than tall, 60 px high.
+    assert_eq!(sizes[1].1, 60);
+    assert!(sizes[1].0 > 150);
+    assert_eq!(sizes[2].0, sizes[2].1);
+    // The width option applies: 3 cm, square.
+    let extents = attr_values(&xml, "cx");
+    assert_eq!(extents[0], 3 * CM);
+    assert_eq!(attr_values(&xml, "cy")[0], 3 * CM);
+}
+
+#[test]
+fn a_qr_tag_in_alt_text_swaps_the_sample_picture() {
+    let out = render(&sample_picture("{{%qr code}}"), json!({"code": "ABC"}));
+    let xml = out.text("word/document.xml");
+    let id = &embeds(&xml)[0];
+    assert_ne!(id, "rIdSample");
+    // The sample's size is kept.
+    assert_eq!(attr_values(&xml, "cx")[0], 1_234_567);
+}
+
+#[test]
+fn unusable_code_values_are_data_warnings_and_empty_values_draw_nothing() {
+    let engine = Engine::default();
+    let body = p("[{{%barcode text}}]");
+    let out = run(&engine, &body, "<w:p/>", json!({"text": "Tiếng Việt"})).unwrap();
+    assert!(
+        out.warnings
+            .iter()
+            .any(|w| w.contains("W102") && w.contains("printable ASCII")),
+        "{:?}",
+        out.warnings
+    );
+    let out = run(&engine, &body, "<w:p/>", json!({"text": ""})).unwrap();
+    assert!(out.warnings.is_empty());
+    assert!(embeds(&out.text("word/document.xml")).is_empty());
+    let out = run(&engine, &p("{{%qr text}}"), "<w:p/>", json!({"text": [1]})).unwrap();
+    assert!(out.warnings.iter().any(|w| w.contains("W102")));
+}
+
+#[test]
+fn qr_and_barcode_values_are_text_in_the_schema() {
+    let engine = Engine::default();
+    let compiled = engine
+        .compile(&docx(&p("{{%qr code}}{{%logo}}"), "<w:p/>"))
+        .unwrap();
+    let schema = compiled.schema();
+    let code = &schema["properties"]["code"];
+    assert!(code.to_string().contains("string"), "{code}");
+    assert!(!code.to_string().contains("data"), "{code}");
+}

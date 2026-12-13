@@ -44,7 +44,8 @@
 ## v1.0
 - [ ] XLSX, PPTX.
 - [x] Rich text/HTML in DOCX (`{{~…}}`, fixture `rich-text`).
-- [ ] QR/barcode, limited arithmetic. (Vertical cell merges in row loops, `merge=`, done early: fixture `table-vertical-merge`.)
+- [x] QR codes and Code 128 barcodes (`{{%qr x}}`, `{{%barcode x}}`, fixture `qr-barcode`).
+- [ ] Limited arithmetic. (Vertical cell merges in row loops, `merge=`, done early: fixture `table-vertical-merge`.)
 - [ ] Microsoft Graph plugin.
 - [ ] Vietnamese sample templates, docs site, Java SDK (WASM + REST client).
 

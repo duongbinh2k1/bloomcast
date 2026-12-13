@@ -123,6 +123,18 @@ Details:
 - Formats: PNG, JPEG, GIF, BMP, detected from the bytes (not the claimed type); at most 32 MiB each. The same image used several times is stored once.
 - Missing field → W101; `null` → no image, no warning; anything unusable (not base64, not an image, no resolver, resolver error) → W102. In all three cases a tag in text prints nothing and a sample picture stays as it is. Strict mode: E011.
 
+### QR codes and barcodes
+```
+{{%qr order.link width="3cm"}}
+{{%qr secret level="H"}}
+{{%barcode order.code height="1.5cm"}}
+```
+- `{{%qr path}}` draws a QR code (byte mode, UTF-8) of the value's text; `{{%barcode path}}` a Code 128 barcode (printable ASCII, runs of digits packed two per bar group). They are pictures like `{{%…}}` images: in text, in alt text to swap a sample picture (keeping its size), with `width`/`height`.
+- `level="L|M|Q|H"` sets the QR error correction (default `M`; `H` survives about 30% damage, for a logo printed over it or worn labels). The smallest QR version (1–40) that holds the text is used.
+- Natural size at 96 dpi: 4 px per QR module with a 4-module margin (a short link is about 3.5 cm), barcodes 2 px per module and 60 px high with a 10-module margin. Set `width` for print: scanners need modules of at least about 0.3 mm.
+- The value is text, a number or a boolean (printed as by `{{x}}`). Empty text or null draws nothing; a list or object, text too long for a QR code (2,953 bytes at `L`), or text a barcode cannot hold (non-ASCII, over 200 characters) → W102 (E011 in strict mode).
+- `qr` and `barcode` followed by a path are the code tags; `{{%qr}}` and `{{%qr width="2cm"}}` are still a picture field named `qr`.
+
 ### Page break
 ```
 {{#each letters}}
@@ -161,7 +173,6 @@ The value is HTML text. Supported subset: `p`/`div`, `br`, `b`/`strong`, `i`/`em
 ## 8. Other (roadmap)
 | Feature | Planned syntax | Milestone |
 |---|---|---|
-| QR / barcode | `{{%qr order_id}}` | v1 |
 | Arithmetic | `{{quantity * unit_price}}`, `{{sum items "amount"}}` | v1 (limited) |
 | Comment | `{{! note for the template author }}` | v0.1 |
 
@@ -204,6 +215,7 @@ Example: `E002 Tag {{#each items}} is not closed — document.xml, table 1, row 
 | `{{x.y}}` | an object (`properties`) |
 | `{{x[0].y}}` | a list whose items have `y` (optional: not every item has it) |
 | `{{%x}}` | `{"data": …}` or `{"ref": …}`, or null |
+| `{{%qr x}}`, `{{%barcode x}}` | string, number, boolean or null |
 
 - **Required** (`required`): a field a tag always rendered would report missing (W101): not under `#if`/`else`, not only in a test or with a fallback. A path out of a loop (`../x`, `@root.x`) is optional, as the loop may be empty; inside the loop, the item's own fields are required. An object with a required field, or a list indexed where a missing item is reported, cannot be null.
 - In a loop, unaliased paths read the item, as when rendering; `@index`, `@first`… and the index alias are not data.

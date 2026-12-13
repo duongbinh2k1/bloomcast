@@ -193,3 +193,17 @@ fn sub_template_names() {
     assert_eq!(canonical(">terms"), "> terms");
     assert!(parse_tag(&format!("> {}", "a".repeat(65))).is_err());
 }
+
+#[test]
+fn qr_and_barcode_tags() {
+    assert_eq!(
+        canonical(r#"%qr order.id level="H" width="3cm""#),
+        r#"%qr order.id level="H" width="3cm""#
+    );
+    assert_eq!(canonical("%barcode code"), "%barcode code");
+    // A picture named `qr` keeps working, with or without sizes.
+    assert_eq!(canonical("%qr"), "%qr");
+    assert_eq!(canonical(r#"%qr width="2cm""#), r#"%qr width="2cm""#);
+    assert!(error(r#"%barcode code level="H""#).contains("unknown option"));
+    assert!(error(r#"%qr code level="X""#).contains("invalid level"));
+}

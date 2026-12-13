@@ -123,6 +123,18 @@ Chi tiết:
 - Định dạng: PNG, JPEG, GIF, BMP, nhận diện theo nội dung byte (không theo loại khai báo); tối đa 32 MiB mỗi ảnh. Một ảnh dùng nhiều lần chỉ lưu một lần.
 - Thiếu field → W101; `null` → không có ảnh, không cảnh báo; dữ liệu không dùng được (không phải base64, không phải ảnh, không có resolver, resolver báo lỗi) → W102. Cả ba trường hợp: tag trong văn bản không in gì, ảnh mẫu giữ nguyên. Chế độ strict: E011.
 
+### Mã QR và mã vạch
+```
+{{%qr don.link width="3cm"}}
+{{%qr bi_mat level="H"}}
+{{%barcode don.ma height="1.5cm"}}
+```
+- `{{%qr path}}` vẽ mã QR (chế độ byte, UTF-8) từ text của giá trị; `{{%barcode path}}` vẽ mã vạch Code 128 (ASCII in được, dãy chữ số được gói hai số một nhóm vạch). Chúng là ảnh giống tag `{{%…}}`: trong văn bản, trong alt text để thay ảnh mẫu (giữ kích thước), với `width`/`height`.
+- `level="L|M|Q|H"` chọn mức sửa lỗi của QR (mặc định `M`; `H` chịu được khoảng 30% hư hỏng, khi in logo đè lên hoặc nhãn dễ trầy). Dùng phiên bản QR nhỏ nhất (1–40) chứa được text.
+- Kích thước tự nhiên ở 96 dpi: 4 px mỗi module QR với lề 4 module (một link ngắn khoảng 3,5 cm), mã vạch 2 px mỗi module và cao 60 px với lề 10 module. Khi in nên đặt `width`: máy quét cần module tối thiểu khoảng 0,3 mm.
+- Giá trị là text, số hoặc boolean (in ra như `{{x}}`). Text rỗng hoặc null không vẽ gì; list hoặc object, text quá dài cho QR (2.953 byte ở mức `L`), hoặc text mã vạch không chứa được (ngoài ASCII, quá 200 ký tự) → W102 (E011 ở chế độ strict).
+- `qr` và `barcode` theo sau là một path mới là tag mã; `{{%qr}}` và `{{%qr width="2cm"}}` vẫn là ảnh của trường tên `qr`.
+
 ### Ngắt trang
 ```
 {{#each letters}}
@@ -161,7 +173,6 @@ Giá trị là văn bản HTML. Tập con được hỗ trợ: `p`/`div`, `br`, 
 ## 8. Khác (lộ trình)
 | Tính năng | Cú pháp dự kiến | Milestone |
 |---|---|---|
-| QR / barcode | `{{%qr ma_don}}` | v1 |
 | Phép tính | `{{so_luong * don_gia}}`, `{{sum items "thanh_tien"}}` | v1 (hạn chế) |
 | Comment | `{{! ghi chú cho người soạn }}` | v0.1 |
 
@@ -204,6 +215,7 @@ Ví dụ: `E002 Tag {{#each items}} chưa được đóng — document.xml, bả
 | `{{x.y}}` | object (`properties`) |
 | `{{x[0].y}}` | list có phần tử chứa `y` (không bắt buộc: không phải phần tử nào cũng có) |
 | `{{%x}}` | `{"data": …}` hoặc `{"ref": …}`, hoặc null |
+| `{{%qr x}}`, `{{%barcode x}}` | string, number, boolean hoặc null |
 
 - **Bắt buộc** (`required`): field mà một tag luôn được render sẽ báo thiếu (W101): không nằm trong `#if`/`else`, không chỉ dùng để kiểm tra hay có giá trị dự phòng. Đường dẫn ra ngoài vòng lặp (`../x`, `@root.x`) không bắt buộc vì vòng lặp có thể rỗng; trong vòng lặp, field của chính phần tử là bắt buộc. Object có field bắt buộc, hoặc list được truy cập theo chỉ số mà thiếu phần tử sẽ bị báo, thì không được null.
 - Trong vòng lặp, đường dẫn không có alias đọc từ phần tử, như khi render; `@index`, `@first`… và alias chỉ số không phải dữ liệu.
