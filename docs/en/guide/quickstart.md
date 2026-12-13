@@ -1,6 +1,6 @@
 # Quickstart
 
-Bloomcast is not published to crates.io, npm or PyPI yet. Until the first release, build it from source with Rust 1.89 or newer.
+Bloomcast is not published to crates.io, npm or PyPI yet. Until the first release, build it from source with Rust 1.89 or newer (1.92 for the server and the Typst PDF backend).
 
 ```bash
 git clone https://github.com/duongbinh2k1/bloomcast

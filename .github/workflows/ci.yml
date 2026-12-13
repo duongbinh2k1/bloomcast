@@ -25,6 +25,21 @@ jobs:
       # bloomcast-core must stay free of I/O so it builds for wasm32.
       - run: cargo build -p bloomcast-core --target wasm32-unknown-unknown
 
+  msrv:
+    # The engine, CLI and bindings promise Rust 1.89; the Typst backend, the
+    # server and the fidelity tool need 1.92 (Typst 0.15). Check both floors.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.89"
+      - run: cargo check --locked -p bloomcast-ooxml -p bloomcast-core -p bloomcast-convert -p bloomcast-cli
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.92"
+      - run: cargo +1.92 check --locked -p bloomcast-typst -p bloomcast-server -p bloomcast-fidelity
+
   node:
     strategy:
       matrix:

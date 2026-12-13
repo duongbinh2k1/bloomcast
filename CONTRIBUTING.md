@@ -10,7 +10,7 @@ Thanks for helping. This page explains how to set up, what a good change looks l
 
 ## Set up
 
-You need Rust 1.89 or newer. Optional: Node 20+ and Python 3.9+ for the bindings, Docker or Podman for the server, Gotenberg, fuzzing and the WASM build.
+You need Rust 1.92 or newer (the engine, CLI and bindings themselves support 1.89; CI checks both). Optional: Node 20+ and Python 3.9+ for the bindings, Docker or Podman for the server, Gotenberg, fuzzing and the WASM build.
 
 ```bash
 cargo test --workspace

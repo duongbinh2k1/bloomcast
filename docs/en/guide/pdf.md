@@ -58,7 +58,7 @@ Rendered DOCX → bloomcast ooxml crate → DocModel (safe subset) → Typst sou
 - The World never reads the disk, `today()` returns `None`, the comemo cache is evicted periodically on the server.
 - Fonts are loaded from `FontSet` (no system fonts on the server). office2pdf ships Typst's embedded fallback fonts.
 - Subset build order: page/margins → paragraphs + runs (font, bold/italic, color, alignment) → style inheritance → tables (widths, borders, shading, merged cells, repeated header) → lists → inline images → headers/footers + PAGE/NUMPAGES.
-- **Safe subset** (proposed, to be verified by the spike):
+- **Safe subset** (the first target; the status above lists what is done beyond it):
 
 | Group | Supported |
 |---|---|

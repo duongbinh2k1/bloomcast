@@ -58,7 +58,7 @@ DOCX đã render → crate ooxml (bloomcast) → DocModel (safe subset) → mã 
 - World không đọc đĩa, `today()` trả `None`, evict cache comemo định kỳ trên server.
 - Font nạp từ `FontSet` (không đọc font hệ thống trên server). office2pdf có sẵn bộ font fallback nhúng của Typst.
 - Thứ tự làm subset: trang/lề → đoạn + run (font, đậm/nghiêng, màu, căn lề) → style kế thừa → bảng (độ rộng, viền, nền, gộp ô, header lặp) → danh sách → ảnh inline → header/footer + PAGE/NUMPAGES.
-- **Safe subset** (đề xuất, cần kiểm chứng bằng spike):
+- **Safe subset** (mục tiêu ban đầu; phần trạng thái ở trên liệt kê những gì đã làm thêm):
 
 | Nhóm | Hỗ trợ |
 |---|---|

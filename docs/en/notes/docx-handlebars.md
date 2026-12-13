@@ -62,8 +62,8 @@ bytes → check the zip signature → unzip ALL entries into a HashMap<String, V
 2. Reading image size from the header to compute the other dimension proportionally (`imagesize.rs`).
 3. Detecting OLE2 to report "encrypted file / legacy .doc" clearly (office2pdf does this too).
 
-## 8. Additions to the plan
-- **S2 (run normalization)** — add tests for: a lone `{` in normal text; a tag containing `w:delText` (track changes); a tag spanning `<w:tab/>`/`<w:br/>`; a tag inside a field; an unclosed `{{` in a paragraph; a tag entirely inside one run (the XML must not be modified).
-- **S5/S7** — **determinism** tests: render the same input twice → byte-identical output (IDs, zip order, zip entry timestamps).
-- **S7 (images)** — detect PNG/JPEG/GIF by magic bytes; images in headers/footers.
+## 8. What Bloomcast tests because of it
+- **Run normalization** — add tests for: a lone `{` in normal text; a tag containing `w:delText` (track changes); a tag spanning `<w:tab/>`/`<w:br/>`; a tag inside a field; an unclosed `{{` in a paragraph; a tag entirely inside one run (the XML must not be modified).
+- **Determinism** — render the same input twice → byte-identical output (IDs, zip order, zip entry timestamps).
+- **Images** — detect PNG/JPEG/GIF by magic bytes; images in headers/footers.
 - **Positioning (G3)** — the code shows docx-handlebars lacks exactly what Bloomcast plans to do differently: structural scope, located errors, linter/schema, Vietnamese formatters, input safety, deterministic output. Their "render over raw XML" architecture is also hard to change into structural scope → contributing there would be nearly a rewrite. Gate G3 still needs a trial on real Vietnamese templates to confirm.

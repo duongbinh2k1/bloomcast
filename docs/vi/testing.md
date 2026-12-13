@@ -39,7 +39,7 @@ Nhóm case: biến, run bị tách, lặp inline/đoạn/hàng/bảng, lặp l�
 - Trang thiếu ở một bên được 0 điểm, nên lệch một trang là thấy ngay.
 
 Lệnh (mặc định 50 dpi):
-- `cargo run --release -p bloomcast-fidelity -- compare reference.pdf candidate.pdf [--diffs DIR]` — hai PDF bất kỳ, ví dụ PDF xuất từ Word của một template riêng (để ngoài repo) so với PDF của bloomcast. Ảnh diff: xám = có mực ở cả hai, đỏ = chỉ có ở bản tham chiếu (thiếu), xanh = chỉ có ở bản được chấm (thừa).
+- `cargo run --release -p bloomcast-fidelity -- compare reference.pdf candidate.pdf [--diffs DIR]` — hai PDF bất kỳ, ví dụ PDF xuất từ Word của một template riêng (để ngoài repo) so với PDF của Bloomcast. Ảnh diff: xám = có mực ở cả hai, đỏ = chỉ có ở bản tham chiếu (thiếu), xanh = chỉ có ở bản được chấm (thừa).
 - `cargo run --release -p bloomcast-fidelity -- report --fonts DIR [--gotenberg http://localhost:3000] [--out target/fidelity] [--check]` — chuyển `expected.docx` của mọi fixture bằng Typst (strict, không được thì best effort kèm ghi chú) và LibreOffice, chấm mỗi bản so với `reference-word.pdf` nếu fixture có, không thì chấm Typst so với LibreOffice; ghi `report.md`, `report.json`, các PDF và ảnh diff. `--check` báo lỗi khi một backend có điểm dưới `visual_min_layout = 0.85` (trong `meta.toml`) so với bản Word.
 
 Kết quả đầu tiên (12/2026):

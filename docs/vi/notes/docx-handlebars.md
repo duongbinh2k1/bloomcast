@@ -62,8 +62,8 @@ bytes → kiểm tra chữ ký zip → giải nén TẤT CẢ entry vào HashMap
 2. Đọc kích thước ảnh từ header để tự tính chiều còn lại theo tỉ lệ (`imagesize.rs`).
 3. Phát hiện OLE2 để báo "file mã hóa / .doc cũ" rõ ràng (office2pdf cũng làm).
 
-## 8. Bổ sung vào kế hoạch
-- **S2 (chuẩn hóa run)** — thêm test cho: `{` lẻ trong văn bản thường; tag chứa `w:delText` (track changes); tag vắt qua `<w:tab/>`/`<w:br/>`; tag trong field; `{{` không đóng trong đoạn; tag nằm gọn trong một run (không được sửa XML).
-- **S5/S7** — test **tất định**: render hai lần cùng đầu vào → output giống từng byte (ID, thứ tự zip, timestamp entry zip).
-- **S7 (ảnh)** — nhận diện PNG/JPEG/GIF theo magic bytes; ảnh trong header/footer.
+## 8. Bloomcast kiểm thử gì nhờ đó
+- **Chuẩn hóa run** — thêm test cho: `{` lẻ trong văn bản thường; tag chứa `w:delText` (track changes); tag vắt qua `<w:tab/>`/`<w:br/>`; tag trong field; `{{` không đóng trong đoạn; tag nằm gọn trong một run (không được sửa XML).
+- **Tất định** — render hai lần cùng đầu vào → output giống từng byte (ID, thứ tự zip, timestamp entry zip).
+- **Ảnh** — nhận diện PNG/JPEG/GIF theo magic bytes; ảnh trong header/footer.
 - **Định vị (G3)** — đọc code cho thấy docx-handlebars thiếu đúng các thứ Bloomcast định làm khác: scope theo cấu trúc, lỗi có vị trí, linter/schema, formatter VN, an toàn đầu vào, output tất định. Kiến trúc "render trên XML thô" của họ cũng khó sửa thành scope theo cấu trúc → đóng góp vào đó gần như là viết lại. Cổng G3 vẫn cần chạy thử trên template VN thật để xác nhận.

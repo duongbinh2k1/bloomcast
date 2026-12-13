@@ -1,6 +1,6 @@
 # Real templates: general lessons
 
-> Date: 2026-12-12. The user provided a set of sample business templates (DOCX) written in Bloomcast syntax.
+> Date: 2026-12-12. An early adopter shared a set of real business templates (DOCX) written in Bloomcast syntax.
 > **Rule:** the original files and anything specific to them (domain, form names, field names, text) are **not** put in the repo. This document records general lessons only. Examples here are made up. Public fixtures will be re-created from the patterns below.
 
 ## 1. Overview
@@ -71,7 +71,7 @@ Authors often **color tags** to make them easy to spot, so the output keeps that
 - Templates with **anchored shapes** → LibreOffice (W201).
 - **The short line under the national motto/heading** is usually an anchored shape, and nearly every Vietnamese administrative document has one. "Anchored horizontal line" should join the subset early (v0.3).
 
-## 4. Gates
+## 4. Release gates (see the roadmap)
 | Gate | Result |
 |---|---|
 | G1 | A rough script finds every tag, including split ones. Needs more templates authored in Word with track changes/fields |
@@ -79,7 +79,7 @@ Authors often **color tags** to make them easy to spot, so the output keeps that
 | G3 | Strengthened: row loops, warnings for differently formatted split tags, vi-VN checkbox/dates, comment removal |
 | G4 | Not done |
 
-## 5. Next steps
+## 5. Follow-up
 - Build 6–8 synthetic fixtures following §2.1–2.4. Use made-up data, never text or field names from the original files.
-- Spike M0.4 runs on this sample set (kept **outside the repo**).
+- Run normalization checks on the sample set, kept **outside the repository**.
 - Ask for more templates authored in Word to check G1, and for PDFs printed from Word of the samples to compare (G2). LibreOffice now runs through podman.

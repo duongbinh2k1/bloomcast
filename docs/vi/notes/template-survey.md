@@ -1,6 +1,6 @@
 # Template thật: bài học tổng quát
 
-> Ngày: 2026-12-12. Người dùng cung cấp một bộ template mẫu nghiệp vụ (DOCX) viết theo cú pháp bloomcast.
+> Ngày: 2026-12-12. Một người dùng sớm chia sẻ bộ template nghiệp vụ thật (DOCX) viết theo cú pháp Bloomcast.
 > **Quy tắc:** file gốc và mọi chi tiết riêng của chúng (lĩnh vực, tên mẫu, tên field, nội dung chữ) **không** đưa vào repo. Tài liệu này chỉ ghi bài học tổng quát. Ví dụ trong tài liệu là ví dụ tự đặt. Fixture công khai sẽ là bản tổng hợp lại theo các mẫu hình bên dưới.
 
 ## 1. Tổng quan
@@ -71,7 +71,7 @@ Người soạn hay **tô màu tag** để dễ thấy, nên output giữ màu �
 - Template có **hình neo** → LibreOffice (W201).
 - **Đường kẻ ngắn dưới quốc hiệu/tiêu ngữ** thường vẽ bằng shape neo, và gần như văn bản hành chính VN nào cũng có. Nên đưa "đường kẻ ngang neo" vào subset sớm (v0.3).
 
-## 4. Cổng
+## 4. Cổng phát hành (xem lộ trình)
 | Cổng | Kết quả |
 |---|---|
 | G1 | Script thô tìm đủ mọi tag, kể cả tag tách run. Cần thêm template soạn trong Word có track changes/field |
@@ -79,7 +79,7 @@ Người soạn hay **tô màu tag** để dễ thấy, nên output giữ màu �
 | G3 | Củng cố: vòng lặp hàng, cảnh báo định dạng tag tách run, checkbox/ngày vi-VN, xóa comment |
 | G4 | Chưa làm |
 
-## 5. Việc tiếp
+## 5. Việc tiếp theo
 - Dựng 6–8 fixture tổng hợp theo §2.1–2.4. Dùng dữ liệu tự đặt, không dùng chữ hay tên field của file gốc.
-- Spike M0.4 chạy trên bộ template mẫu này (giữ **ngoài repo**).
+- Chạy kiểm tra chuẩn hóa run trên bộ mẫu, giữ **ngoài repo**.
 - Xin thêm template soạn trong Word để kiểm G1; xin PDF in từ Word của các mẫu để so (G2). LibreOffice đã chạy được qua podman.

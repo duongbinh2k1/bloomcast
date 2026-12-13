@@ -1,6 +1,6 @@
 # Bắt đầu nhanh
 
-Bloomcast chưa phát hành lên crates.io, npm hay PyPI. Trước bản phát hành đầu tiên, hãy build từ mã nguồn với Rust 1.89 trở lên.
+Bloomcast chưa phát hành lên crates.io, npm hay PyPI. Trước bản phát hành đầu tiên, hãy build từ mã nguồn với Rust 1.89 trở lên (server và backend PDF Typst cần 1.92).
 
 ```bash
 git clone https://github.com/duongbinh2k1/bloomcast

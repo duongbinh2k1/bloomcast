@@ -1,6 +1,8 @@
 /target
 **/*.rs.bk
 .DS_Store
+.idea/
+.vscode/
 # Real templates from users never go into the repo (see CLAUDE.md).
 /fixtures/_real/
 # Build output of the bindings.

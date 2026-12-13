@@ -34,7 +34,7 @@ Bloomcast is one engine for all of it, under Apache-2.0 with nothing held back:
 
 ## Quickstart
 
-Bloomcast is not published yet; build it from source (Rust 1.89+):
+Bloomcast is not published yet; build it from source (Rust 1.89+; the server and the Typst backend need 1.92):
 
 ```bash
 cargo build --release -p bloomcast-cli

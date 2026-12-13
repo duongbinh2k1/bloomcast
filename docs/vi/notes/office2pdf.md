@@ -80,20 +80,20 @@ bytes ─► phát hiện OLE2 (file mã hóa) → lỗi UnsupportedEncryption
 - Có `pdf_validation`, `perf_validation`, `public_visual_audit`, `bulk_conversion`; fixture không nằm trong gói crates.io (phải lấy từ GitHub nếu cần).
 - **Bài học**: test ở 3 tầng — IR sau parse, mã Typst sinh ra (snapshot), PDF/ảnh — để biết lỗi nằm ở tầng nào.
 
-## 9. Áp vào kế hoạch T1–T6 của Bloomcast
-| Bước (kế hoạch backend Typst, v0.2) | Đọc kỹ trong office2pdf | Bloomcast làm khác |
+## 9. Áp vào backend Typst của Bloomcast
+| Bước | Đọc kỹ trong office2pdf | Bloomcast làm khác |
 |---|---|---|
-| T1 World + trang + đoạn/run | `render/pdf.rs` (MinimalWorld, guard comemo), `typst_gen.rs::write_page_setup`, `typst_gen_text.rs` | Font chỉ từ `FontSet`; text người dùng dạng chuỗi code-mode |
-| T2 Style kế thừa | `parser/docx_styles.rs` (`build_style_map`, `merge_*`), `word_built_in_doc_defaults` | Đọc `styles.xml` bằng crate `ooxml`; resolve hết lúc parse như họ |
-| T3 Bảng | `parser/docx_tables.rs`, `render/typst_gen_tables.rs` (header lặp, span, viền) | Thử ngay gộp ô dọc trên template thật |
-| T4 Danh sách | `parser/docx_lists.rs`, `numbering.rs`, `render/typst_gen_lists.rs` | Chỉ bullet + đánh số đa cấp cơ bản |
-| T5 Ảnh, header/footer, PAGE/NUMPAGES | `docx_media.rs`, `docx_sections.rs`, sentinel `U+0011/U+0012` | Chỉ ảnh inline, header/footer mặc định + trang đầu |
-| T6 Nhận diện ngoài subset | Cách họ phát `ParseSkipped`/cảnh báo | Dùng chung bộ nhận diện với linter (W201) |
+| 1. World + trang + đoạn/run | `render/pdf.rs` (MinimalWorld, guard comemo), `typst_gen.rs::write_page_setup`, `typst_gen_text.rs` | Font chỉ từ `FontSet`; text người dùng dạng chuỗi code-mode |
+| 2. Style kế thừa | `parser/docx_styles.rs` (`build_style_map`, `merge_*`), `word_built_in_doc_defaults` | Đọc `styles.xml` bằng crate `ooxml`; resolve hết lúc parse như họ |
+| 3. Bảng | `parser/docx_tables.rs`, `render/typst_gen_tables.rs` (header lặp, span, viền) | Thử ngay gộp ô dọc trên template thật |
+| 4. Danh sách | `parser/docx_lists.rs`, `numbering.rs`, `render/typst_gen_lists.rs` | Chỉ bullet + đánh số đa cấp cơ bản |
+| 5. Ảnh, header/footer, PAGE/NUMPAGES | `docx_media.rs`, `docx_sections.rs`, sentinel `U+0011/U+0012` | Chỉ ảnh inline, header/footer mặc định + trang đầu |
+| 6. Nhận diện ngoài subset | Cách họ phát `ParseSkipped`/cảnh báo | Dùng chung bộ nhận diện với linter (W201) |
 
 ## 10. Tóm tắt quyết định rút ra
 1. Giữ **IR đã resolve style**, chỉ loại `Flow`, chỉ các `Block` trong subset.
 2. **Lớp `ooxml` tự viết** là đúng (họ dùng docx-rs nhưng vẫn phải quét XML thô rất nhiều).
-3. Text người dùng → **chuỗi code-mode** trong Typst (thử ở T1), giữ NFC.
+3. Text người dùng → **chuỗi code-mode** trong Typst (thử đầu tiên), giữ NFC.
 4. World **không đọc đĩa**, `today() = None`, **evict comemo** định kỳ.
 5. Cảnh báo tách khỏi lỗi; `catch_unwind` quanh từng phần tử; giới hạn độ sâu.
 6. Pin `typst`/`typst-pdf`/`typst-layout` cùng phiên bản (0.15 tại thời điểm đọc).

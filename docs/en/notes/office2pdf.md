@@ -80,20 +80,20 @@ Worth learning: **warnings are separate from errors** (render still produces a P
 - Has `pdf_validation`, `perf_validation`, `public_visual_audit`, `bulk_conversion`; fixtures are not in the crates.io package (get them from GitHub if needed).
 - **Lesson**: test at 3 layers — IR after parsing, generated Typst source (snapshots), PDF/images — to know which layer a bug is in.
 
-## 9. Mapping onto Bloomcast's T1–T6 plan
-| Step (Typst backend plan, v0.2) | Read closely in office2pdf | Bloomcast does differently |
+## 9. Mapping onto Bloomcast's Typst backend
+| Step | Read closely in office2pdf | Bloomcast does differently |
 |---|---|---|
-| T1 World + page + paragraphs/runs | `render/pdf.rs` (MinimalWorld, comemo guard), `typst_gen.rs::write_page_setup`, `typst_gen_text.rs` | Fonts only from `FontSet`; user text as code-mode strings |
-| T2 Style inheritance | `parser/docx_styles.rs` (`build_style_map`, `merge_*`), `word_built_in_doc_defaults` | Read `styles.xml` with the `ooxml` crate; resolve everything at parse time like they do |
-| T3 Tables | `parser/docx_tables.rs`, `render/typst_gen_tables.rs` (repeated headers, spans, borders) | Try vertical merges on real templates right away |
-| T4 Lists | `parser/docx_lists.rs`, `numbering.rs`, `render/typst_gen_lists.rs` | Bullets + basic multi-level numbering only |
-| T5 Images, headers/footers, PAGE/NUMPAGES | `docx_media.rs`, `docx_sections.rs`, sentinels `U+0011/U+0012` | Inline images only, default + first-page headers/footers |
-| T6 Detecting features outside the subset | How they emit `ParseSkipped`/warnings | Detection shared with the linter (W201) |
+| 1. World + page + paragraphs/runs | `render/pdf.rs` (MinimalWorld, comemo guard), `typst_gen.rs::write_page_setup`, `typst_gen_text.rs` | Fonts only from `FontSet`; user text as code-mode strings |
+| 2. Style inheritance | `parser/docx_styles.rs` (`build_style_map`, `merge_*`), `word_built_in_doc_defaults` | Read `styles.xml` with the `ooxml` crate; resolve everything at parse time like they do |
+| 3. Tables | `parser/docx_tables.rs`, `render/typst_gen_tables.rs` (repeated headers, spans, borders) | Try vertical merges on real templates right away |
+| 4. Lists | `parser/docx_lists.rs`, `numbering.rs`, `render/typst_gen_lists.rs` | Bullets + basic multi-level numbering only |
+| 5. Images, headers/footers, PAGE/NUMPAGES | `docx_media.rs`, `docx_sections.rs`, sentinels `U+0011/U+0012` | Inline images only, default + first-page headers/footers |
+| 6. Detecting features outside the subset | How they emit `ParseSkipped`/warnings | Detection shared with the linter (W201) |
 
 ## 10. Decisions drawn
 1. Keep a **style-resolved IR**, `Flow` pages only, only the `Block`s in the subset.
 2. **Our own `ooxml` layer** is right (they use docx-rs but still scan raw XML heavily).
-3. User text → **code-mode strings** in Typst (try in T1), keep NFC.
+3. User text → **code-mode strings** in Typst (tried first), keep NFC.
 4. The World **never reads the disk**, `today() = None`, **evict comemo** periodically.
 5. Warnings separate from errors; `catch_unwind` around each element; depth limits.
 6. Pin `typst`/`typst-pdf`/`typst-layout` to the same version (0.15 at the time of reading).
