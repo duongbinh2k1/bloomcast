@@ -1,4 +1,4 @@
-//! `bloomcast-fidelity`: visual comparison of PDFs (`docs/08-testing-fidelity.md`).
+//! `bloomcast-fidelity`: visual comparison of PDFs (`docs/en/testing.md`).
 //!
 //! - `compare REF.pdf CANDIDATE.pdf` scores one PDF against another (for
 //!   example a Word PDF of a private template against bloomcast's).

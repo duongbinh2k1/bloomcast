@@ -1,7 +1,7 @@
 //! bloomcast core: compiles Office templates and renders them with JSON data.
 //!
 //! This crate must stay free of file and network I/O so it compiles to `wasm32`.
-//! Compilation and rendering land in later sprints (see `docs/12-development-plan.md`).
+//! Compilation and rendering land in later sprints (see `docs/ROADMAP.md`).
 
 mod comments;
 mod compile;

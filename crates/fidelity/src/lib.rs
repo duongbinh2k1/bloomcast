@@ -1,4 +1,4 @@
-//! Visual fidelity (`docs/08-testing-fidelity.md`, Visual layer): rasterize
+//! Visual fidelity (`docs/en/testing.md`, Visual layer): rasterize
 //! PDF pages in process (hayro, no system tools) and score a candidate PDF
 //! against a reference page by page.
 //!

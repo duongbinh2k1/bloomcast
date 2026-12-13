@@ -1,5 +1,5 @@
 //! A small, forgiving HTML reader for rich-text values
-//! (`docs/04-template-syntax.md` §7). It understands a fixed subset (`p`,
+//! (`docs/en/guide/templates.md` §7). It understands a fixed subset (`p`,
 //! `br`, `b`/`strong`, `i`/`em`, `u`, `s`, `a`, `ul`/`ol`/`li`, `h1`–`h3`,
 //! basic `table`); any other tag is dropped and its text kept. It never
 //! fails: broken markup yields the best reading it can.

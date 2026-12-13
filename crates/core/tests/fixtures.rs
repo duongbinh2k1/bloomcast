@@ -1,4 +1,4 @@
-//! Golden fixtures (`fixtures/<case>/`, `docs/08-testing-fidelity.md`): render
+//! Golden fixtures (`fixtures/<case>/`, `docs/en/testing.md`): render
 //! `template.docx` (or `.xlsx`, `.pptx`) with `data.json` and compare every
 //! part with `expected.docx` (same extension).
 //! `UPDATE_GOLDEN=1 cargo test -p bloomcast-core --test fixtures` rewrites the

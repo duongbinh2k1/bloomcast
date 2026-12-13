@@ -1,0 +1,65 @@
+# Kiểm thử & độ trung thực
+
+> English (bản gốc): [../en/testing.md](../en/testing.md)
+
+Mục tiêu: **file sau khi điền trông như người soạn gõ tay vào template; PDF trông như khi mở bằng Word.**
+
+## Bộ fixture
+```
+fixtures/<tên-case>/
+├─ template.docx
+├─ data.json
+├─ expected.docx         (golden, sinh lần đầu rồi review tay)
+├─ reference-word.pdf    (in từ Microsoft Word — chuẩn so sánh PDF)
+└─ meta.toml             (mô tả, tính năng dùng, ngưỡng sai khác)
+```
+Cách bố trí và công cụ hiện tại:
+- Fixture viết từ đầu với dữ liệu bịa. `src/document.xml` (cùng `src/header1.xml`, `src/footer1.xml`, `src/comments.xml`, `src/numbering.xml` nếu có, và ảnh trong `src/media/` được liên kết là `rIdMedia1`…) là nguồn dễ đọc; `cargo run -p bloomcast-core --example build_fixture -- fixtures/<case>` đóng gói thành `template.docx`.
+- `meta.toml` có `description` và `features` (có test kiểm tra) và đặt tùy chọn engine: `strict = true|false`, `strip_comments = true|false`. Fixture phải render không có cảnh báo.
+- `cargo test -p bloomcast-core --test fixtures` render mọi case, kiểm tra output ổn định (render hai lần ra cùng bytes), XML hợp lệ, không còn tag, và so từng part với `expected.docx`: part XML được **chuẩn hóa** (bỏ thuộc tính `rsid*`, sắp xếp thuộc tính), part khác so theo từng byte. Khi sai, liệt kê từng case, từng part kèm chỗ khác đầu tiên.
+- Cập nhật golden: `UPDATE_GOLDEN=1 cargo test -p bloomcast-core --test fixtures` chỉ ghi lại các case có output thay đổi và in tên chúng (`updated golden: <case> (<part> differs …)`); xem `git diff --stat fixtures/` và các part được liệt kê trước khi commit.
+- Các case hiện có: `invoice-basic` (biến, tag tách run, lặp dòng/đoạn, header/footer), `nested-loops-conditions`, `repeated-ids-empty-loops`, `comments-stripped`, `formatters-vi`, `images` (tag trong văn bản, header, vòng lặp, thay ảnh qua alt text), `table-loops-merged-cells` (mỗi mục hai dòng, vMerge/gridSpan, điều kiện theo dòng, bảng trong vòng lặp đoạn), `lists-vietnamese-text` (danh sách đánh số + gạch đầu dòng lồng nhau, NFD → NFC, tag tách run có rsid/proofErr, footer có field), `large-table` (1000 dòng), `page-breaks` (`{{pagebreak}}` mở đầu mỗi thư trong vòng lặp, và giữa đoạn), `section-loop` (`scope="section"` lặp một section trang ngang; điều kiện bị ẩn vẫn giữ dấu ngắt section ở đoạn đánh dấu), `rich-text` (`{{~…}}` trong câu, đứng một mình trong đoạn, theo từng mục vòng lặp và trong ô bảng: định dạng, link, danh sách lồng, tiêu đề, bảng trong ô), `qr-barcode` (QR có độ rộng và mức H, Code 128 có chiều cao, mã vạch theo từng hàng của vòng lặp bảng), `arithmetic` (thành tiền có chiết khấu dự phòng, hàm gộp, VAT và tổng cộng với `money`/`words`, điều kiện theo tổng tính được), `spreadsheet-report` (template XLSX viết tay trong `src/package/`: lặp theo hàng với số có kiểu và công thức mỗi hàng, `SUM` giãn theo vòng lặp, ô gộp, định dạng có điều kiện, vùng in và defined name trên tên sheet có ngoặc), `presentation-slides` (template PPTX viết tay: tag tách qua hai run, slide lặp theo phần tử với bảng lặp dòng và ảnh thay qua alt text trên mỗi bản sao, slide giữ và xóa theo điều kiện).
+- Chưa có `reference-word.pdf` (CI không có Word): tầng ảnh (§Báo cáo fidelity) dùng nó khi có, không thì so Typst với LibreOffice.
+Nhóm case: biến, run bị tách, lặp inline/đoạn/hàng/bảng, lặp lồng, if/else, formatter VN, ảnh, header/footer, bảng gộp ô, danh sách đánh số, tiếng Việt có dấu, file lớn (1000+ hàng).
+
+## Các tầng test
+| Tầng | Kiểm tra |
+|---|---|
+| Unit | Parser, biểu thức, formatter (số→chữ tiếng Việt có bảng test riêng) |
+| XML golden | So `document.xml` đã chuẩn hóa (bỏ rsid, sắp xếp attribute) với golden |
+| Hợp lệ | Mở lại bằng parser OOXML; validate theo schema OOXML; (CI tùy chọn) mở bằng LibreOffice headless không lỗi |
+| Ảnh (visual) | PDF → raster hóa từng trang trong tiến trình → điểm layout (SSIM mật độ mực), SSIM điểm ảnh và tỉ lệ mực khác so với `reference-word.pdf`; ngưỡng theo case (`bloomcast-fidelity`, §Báo cáo fidelity) |
+| Fuzz | `cargo fuzz` cho parser tag, đọc zip/XML và chuyển EMF/WMF (đầu vào không tin cậy); `docker/fuzz.sh` chạy mọi target trong container (không cần rustup) |
+| Property | Render với dữ liệu ngẫu nhiên theo schema → luôn ra file hợp lệ |
+| Tất định | Render hai lần cùng đầu vào → output giống từng byte (ID, thứ tự entry zip, timestamp) |
+
+## Báo cáo fidelity
+`crates/fidelity` (`bloomcast-fidelity`) raster hóa PDF ngay trong tiến trình bằng hayro (thuần Rust, đúng phiên bản Typst đang dùng: không cần poppler hay công cụ hệ thống nào) và chấm điểm một PDF so với PDF tham chiếu theo từng trang, **chỉ trên phần mực** (điểm ảnh tối hơn 200), vì giấy trắng sẽ khiến hai trang bất kỳ trông giống nhau:
+- **layout**: SSIM của mật độ mực trong các ô khoảng 3 mm. Cùng dòng, cùng bảng, cùng chỗ ngắt ở cùng vị trí thì điểm cao dù khác font; dòng bị dời, khối đặt sai chỗ hoặc ngắt trang ở chỗ khác thì điểm thấp. Ngưỡng dùng điểm này.
+- **ssim**: SSIM mức điểm ảnh trên các khối 8×8 có mực (khác font là điểm thấp).
+- **ink differing**: tỉ lệ điểm ảnh có mực bị khác.
+- Trang thiếu ở một bên được 0 điểm, nên lệch một trang là thấy ngay.
+
+Lệnh (mặc định 50 dpi):
+- `cargo run --release -p bloomcast-fidelity -- compare reference.pdf candidate.pdf [--diffs DIR]` — hai PDF bất kỳ, ví dụ PDF xuất từ Word của một template riêng (để ngoài repo) so với PDF của bloomcast. Ảnh diff: xám = có mực ở cả hai, đỏ = chỉ có ở bản tham chiếu (thiếu), xanh = chỉ có ở bản được chấm (thừa).
+- `cargo run --release -p bloomcast-fidelity -- report --fonts DIR [--gotenberg http://localhost:3000] [--out target/fidelity] [--check]` — chuyển `expected.docx` của mọi fixture bằng Typst (strict, không được thì best effort kèm ghi chú) và LibreOffice, chấm mỗi bản so với `reference-word.pdf` nếu fixture có, không thì chấm Typst so với LibreOffice; ghi `report.md`, `report.json`, các PDF và ảnh diff. `--check` báo lỗi khi một backend có điểm dưới `visual_min_layout = 0.85` (trong `meta.toml`) so với bản Word.
+
+Kết quả đầu tiên (12/2026):
+- Fixture, Typst so với LibreOffice: layout 0,06–0,75. Hai backend vẽ cùng nội dung và cấu trúc bảng; phần lớn chênh lệch là do fixture không có `styles.xml`, nên mỗi backend tự chọn font và giãn dòng mặc định, các dòng trôi dần xuống cuối trang. Chỉ PDF từ Word mới phân xử được mặc định nào đúng — bước tiếp theo là có `reference-word.pdf` cho từng fixture.
+- Ba template thật so với PDF xuất từ Word 2016: số trang khớp ở cả hai backend; layout LibreOffice 0,68–0,72, Typst 0,55–0,66. Các trang kém nhất chỉ ra lỗi cụ thể của Typst: khối ngày tháng và chữ ký căn giữa sau một khoảng thụt dòng đầu lớn (Typst bỏ qua khoảng thụt với chữ căn giữa), và một dòng trống được giữ sau ngắt trang mà Word không dành chỗ. Tiếp đó là bảng căn phải rộng hơn lề, chiều cao tối thiểu của hàng, và chống dòng lẻ khi không khai báo. Rồi đến ngắt dòng: Word lấp đầy từng dòng một và giữ nguyên cụm `a/b`, và vị trí bút sau chữ tràn dòng trước một Tab bị đo sai. Sau khi sửa, mọi trang chứa đúng những chữ như bản Word, chân dòng lệch Word trong 2–3 pt ở mọi trang trừ một, Typst đạt 0,67–0,75 (LibreOffice 0,68–0,72) và trang kém nhất từ 0,01 lên 0,51; đếm ký tự từng dòng thì Typst khớp Word 305/319 dòng, LibreOffice 299. Hãy so vị trí dòng theo chân chữ (`yMax`), đừng theo đỉnh chữ: font của Word và font thay thế khai báo độ cao khác nhau, trông như lệch 3 pt mà thật ra không có.
+- So với office2pdf 0.11.1 (chạy một lần ngoài repo, 12/2026, cùng thư mục font; nó còn đọc font hệ thống của macOS, có lợi cho nó): trên cùng ba template so với Word, bố cục office2pdf 0,27–0,57, backend Typst của Bloomcast 0,67–0,75, LibreOffice 0,68–0,72; đếm ký tự từng dòng khớp Word 283/319 dòng (Typst 305, LibreOffice 299). Số trang khớp cả ba. Chỗ office2pdf lệch là hàng bảng nhảy sang trang khác và khối chữ ký xếp khác. Cả 13 fixture đều chuyển được bằng cả ba backend, và backend của Bloomcast ở chế độ strict (không phải quay về); fixture chưa có PDF Word nên chưa chấm điểm. Thời gian mỗi tài liệu (font đã nạp): Typst của Bloomcast 15–50 ms, office2pdf 0,2–0,6 s (mỗi lần chạy ở đây gồm cả việc nạp font).
+- `large-table`: Typst 17 trang, LibreOffice 21 (lại do chiều cao dòng).
+
+Báo cáo chưa chạy trong CI: cần Gotenberg và bản tham chiếu từ Word mới có ý nghĩa. Thư viện và CLI được test trong `cargo test` (font từ `typst-assets`).
+
+Mục tiêu: CI xuất bảng này (case × backend → điểm, ảnh diff) và docs site công bố, để người dùng biết rõ tính năng nào render chuẩn đến đâu.
+
+## Benchmark
+| Chỉ số | Mục tiêu ban đầu (ước lượng, đo lại) |
+|---|---|
+| compile hợp đồng 5 trang | < 20 ms |
+| render (IR đã cache) | < 5 ms |
+| Typst → PDF | < 100 ms |
+| LibreOffice → PDF | 0,5–3 s (tham chiếu) |
+| Bộ nhớ render 1000 hàng | < 100 MB |
+Dùng `criterion`; chạy trên CI để phát hiện hồi quy.

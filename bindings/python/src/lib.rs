@@ -1,4 +1,4 @@
-//! Python binding (`docs/07-api.md` §Python). The package `bloomcast`
+//! Python binding (`docs/en/guide/api.md` §Python). The package `bloomcast`
 //! (`python/bloomcast/__init__.py`) re-exports this module, `bloomcast._native`.
 
 use std::sync::Arc;

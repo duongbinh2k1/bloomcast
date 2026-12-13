@@ -1,4 +1,4 @@
-//! Sub-templates `{{> name}}` (`docs/04-template-syntax.md` §8): before the
+//! Sub-templates `{{> name}}` (`docs/en/guide/templates.md` §8): before the
 //! main document is compiled, each paragraph holding only such a tag is
 //! replaced by the body of the named template, which the host supplies
 //! (core does no I/O). Its tags then compile as part of the main document,

@@ -1,5 +1,5 @@
 //! JSON Schema inferred from a template's tags, and data checked against it
-//! (`docs/04-template-syntax.md` §10).
+//! (`docs/en/guide/templates.md` §10).
 
 use std::io::{Cursor, Write};
 

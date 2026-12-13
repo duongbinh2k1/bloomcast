@@ -1,4 +1,4 @@
-//! Batch jobs (`docs/07-api.md` §Batch, ADR-0007): one template rendered
+//! Batch jobs (`docs/en/guide/api.md` §Batch, ADR-0006): one template rendered
 //! with many data items in the background; results are fetched per item or
 //! as a ZIP, and a webhook can announce the end.
 

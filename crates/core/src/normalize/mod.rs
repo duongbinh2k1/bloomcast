@@ -1,4 +1,4 @@
-//! Run normalization (compile step 2, `docs/05-rendering-engine.md`).
+//! Run normalization (compile step 2, `docs/en/DESIGN.md`).
 //!
 //! Word often splits `{{customer_name}}` over several `<w:r>` (spell-check, edit
 //! history, bookmarks). Normalization merges each tag into the run where it starts,
@@ -19,7 +19,7 @@ use bloomcast_ooxml::{Package, TargetMode};
 use crate::{CoreError, Diagnostic, Location};
 use plan::{Edit, PendingSpan};
 
-/// Tag delimiters. Default `{{` / `}}` (`docs/04-template-syntax.md` §1).
+/// Tag delimiters. Default `{{` / `}}` (`docs/en/guide/templates.md` §1).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Delimiters {
     open: String,

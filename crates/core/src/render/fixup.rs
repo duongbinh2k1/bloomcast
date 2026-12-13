@@ -1,6 +1,6 @@
 //! Repairs after rendering: repeated content duplicates IDs Word expects to be
 //! unique, and loops that render nothing can leave cells without a paragraph
-//! or tables without a row (`docs/05-rendering-engine.md` §Pitfalls).
+//! or tables without a row (`docs/en/DESIGN.md` §Pitfalls).
 
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;

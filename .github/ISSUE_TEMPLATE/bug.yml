@@ -1,0 +1,38 @@
+name: Bug report
+description: Something does not work as documented.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please do not attach real documents from your organization. Reduce the problem to a small template with made-up data.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations: {required: true}
+  - type: textarea
+    id: repro
+    attributes:
+      label: How to reproduce
+      description: The smallest template and data that show it (attach the .docx/.xlsx/.pptx and the JSON), and the command or request you ran.
+    validations: {required: true}
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Commit hash or release, and the binding if any (CLI, server, Node, Python, WASM).
+    validations: {required: true}
+  - type: dropdown
+    id: output
+    attributes:
+      label: Output
+      options: [DOCX, XLSX, PPTX, PDF (Typst), PDF (LibreOffice), lint or schema]
+    validations: {required: true}
+  - type: textarea
+    id: logs
+    attributes:
+      label: Diagnostics
+      description: Errors or warnings printed (`bloomcast lint --format json` helps), or server log lines.
+      render: text

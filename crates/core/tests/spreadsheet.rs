@@ -1,4 +1,4 @@
-//! Spreadsheet templates (`docs/04-template-syntax.md` §11): tags in cells,
+//! Spreadsheet templates (`docs/en/guide/templates.md` §11): tags in cells,
 //! row loops and conditions, typed values, and references that follow rows.
 
 use std::io::{Cursor, Read, Write};

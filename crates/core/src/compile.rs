@@ -123,7 +123,7 @@ pub struct CompiledTemplate {
 
 impl CompiledTemplate {
     /// The JSON Schema (draft 2020-12) of the data the template expects,
-    /// inferred from its tags (`docs/04-template-syntax.md` §10).
+    /// inferred from its tags (`docs/en/guide/templates.md` §10).
     pub fn schema(&self) -> serde_json::Value {
         crate::schema::to_json_schema(&self.shape())
     }

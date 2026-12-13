@@ -1,8 +1,8 @@
-//! Fast PDF path (ADR-0006): rendered DOCX → DocModel (safe subset, styles
+//! Fast PDF path (ADR-0004): rendered DOCX → DocModel (safe subset, styles
 //! resolved) → Typst source → `typst` → PDF, in process.
 //!
 //! Written for bloomcast, using office2pdf (Apache-2.0) as a reading reference
-//! only (docs/13-office2pdf-notes.md); no code is copied from it.
+//! only (docs/en/notes/office2pdf.md); no code is copied from it.
 
 mod drawing;
 mod fonts;

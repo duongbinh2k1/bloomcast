@@ -1,4 +1,4 @@
-//! Jobs kept in memory until they expire (ADR-0007).
+//! Jobs kept in memory until they expire (ADR-0006).
 
 use std::collections::HashMap;
 use std::hash::BuildHasher;

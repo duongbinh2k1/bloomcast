@@ -1,4 +1,4 @@
-//! Rich text (`{{~path}}`, `docs/04-template-syntax.md` §7): HTML values as
+//! Rich text (`{{~path}}`, `docs/en/guide/templates.md` §7): HTML values as
 //! formatted runs inside a paragraph, or as paragraphs, lists and tables in
 //! place of a paragraph holding only the tag.
 

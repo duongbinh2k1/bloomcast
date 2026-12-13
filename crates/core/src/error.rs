@@ -27,7 +27,7 @@ pub enum CoreError {
 }
 
 impl CoreError {
-    /// Stable error code (see `docs/04-template-syntax.md` §9).
+    /// Stable error code (see `docs/en/guide/templates.md` §9).
     pub fn code(&self) -> &'static str {
         match self {
             Self::Package(err) => err.code(),

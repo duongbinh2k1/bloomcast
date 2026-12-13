@@ -1,4 +1,4 @@
-//! WebAssembly binding (`docs/07-api.md` §WASM): the same engine in a
+//! WebAssembly binding (`docs/en/guide/api.md` §WASM): the same engine in a
 //! browser or in Node, no server and no native module. Errors are thrown
 //! as JS `Error`s named `BloomcastError` with `code` and `diagnostics`.
 

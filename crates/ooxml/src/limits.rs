@@ -1,5 +1,5 @@
 /// Safety limits applied while reading a package. Defaults follow
-/// `docs/03-architecture.md` §Safety limits.
+/// `docs/en/DESIGN.md` §Safety limits.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Limits {
     /// Maximum size of the package file itself.

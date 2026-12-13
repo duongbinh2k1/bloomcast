@@ -1,4 +1,4 @@
-//! `bloomcast` command-line interface (`docs/07-api.md` §CLI).
+//! `bloomcast` command-line interface (`docs/en/guide/api.md` §CLI).
 //!
 //! Exit codes: 0 success, 1 template/data/IO error (or warnings with
 //! `--deny-warnings`), 2 invalid command line.

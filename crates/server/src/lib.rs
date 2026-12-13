@@ -1,10 +1,10 @@
-//! bloomcast HTTP server (`docs/07-api.md` §REST): render inline templates to
+//! bloomcast HTTP server (`docs/en/guide/api.md` §REST): render inline templates to
 //! DOCX, or to PDF through a converter (Gotenberg in v0.1).
 //!
 //! Routes: `GET /healthz`, `GET /openapi.json`, `POST /v1/render`,
 //! `/v1/lint`, `/v1/schema`, `/v1/templates` (stored, versioned
 //! templates, when `Config::template_dir` is set) and `/v1/jobs` (batches
-//! rendered in the background, ADR-0007). Requests are JSON
+//! rendered in the background, ADR-0006). Requests are JSON
 //! (`template.inline` is base64, or `template.id`) or multipart.
 
 mod cache;

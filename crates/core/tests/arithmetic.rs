@@ -1,4 +1,4 @@
-//! Limited arithmetic (`docs/04-template-syntax.md` §8): `+ - * / %` on
+//! Limited arithmetic (`docs/en/guide/templates.md` §8): `+ - * / %` on
 //! exact decimals and `sum`/`count`/`min`/`max`/`avg` over lists.
 
 use bloomcast_core::Engine;

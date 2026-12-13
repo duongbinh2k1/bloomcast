@@ -1,4 +1,4 @@
-//! Calling a job's webhook when it finishes (ADR-0007): only hosts the
+//! Calling a job's webhook when it finishes (ADR-0006): only hosts the
 //! operator allowed, no redirects, an HMAC signature when a secret is set.
 
 use std::time::Duration;

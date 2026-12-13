@@ -26,7 +26,7 @@ seed crates/typst/fuzz/corpus/metafile_svg crates/typst/fuzz/seeds/*
 seed crates/core/fuzz/corpus/render_rich_text fixtures/rich-text/data.json
 seed crates/core/fuzz/corpus/render_spreadsheet fixtures/*/src/package/xl/worksheets/*.xml
 mkdir -p crates/core/fuzz/corpus/parse_tag
-grep -ohE '\{\{[^}]{1,120}\}\}' docs/04-template-syntax.md | sed 's/^{{//; s/}}$//' | sort -u | \
+grep -ohE '\{\{[^}]{1,120}\}\}' docs/en/guide/templates.md | sed 's/^{{//; s/}}$//' | sort -u | \
   awk '{ f = sprintf("crates/core/fuzz/corpus/parse_tag/seed-%04d", NR); printf "%s", $0 > f; close(f) }'
 
 run() {

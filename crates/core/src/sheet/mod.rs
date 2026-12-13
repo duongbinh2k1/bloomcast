@@ -1,4 +1,4 @@
-//! Spreadsheet templates (XLSX, `docs/04-template-syntax.md` §11): tags in
+//! Spreadsheet templates (XLSX, `docs/en/guide/templates.md` §11): tags in
 //! cell text, loops and conditions over rows, and the references (formulas,
 //! merged cells, print areas, tables) that move with the rows.
 

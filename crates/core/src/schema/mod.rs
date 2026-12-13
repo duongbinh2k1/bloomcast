@@ -1,4 +1,4 @@
-//! The data a template expects, inferred from its tags (`docs/04-template-syntax.md`
+//! The data a template expects, inferred from its tags (`docs/en/guide/templates.md`
 //! §10): written out as JSON Schema (`json`) and used to check data before
 //! rendering (`validate`).
 //!

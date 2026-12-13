@@ -1,6 +1,6 @@
 [package]
 name = "bloomcast-typst"
-description = "Fast PDF path: rendered DOCX → DocModel → Typst → PDF, in process (ADR-0006)."
+description = "Fast PDF path: rendered DOCX → DocModel → Typst → PDF, in process (ADR-0004)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

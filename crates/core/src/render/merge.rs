@@ -1,4 +1,4 @@
-//! Vertical cell merges for `{{#each … merge="field"}}` (`docs/04-template-syntax.md`
+//! Vertical cell merges for `{{#each … merge="field"}}` (`docs/en/guide/templates.md`
 //! §3): once the loop's rows are rendered, consecutive rows with the same
 //! key get `w:vMerge` on the chosen cells. The first row of a run keeps its
 //! content (`restart`); the others continue the merge with an empty paragraph.

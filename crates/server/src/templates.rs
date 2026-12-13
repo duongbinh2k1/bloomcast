@@ -1,4 +1,4 @@
-//! `/v1/templates`: stored, versioned templates (`docs/07-api.md` §Templates).
+//! `/v1/templates`: stored, versioned templates (`docs/en/guide/api.md` §Templates).
 //! An upload is compiled first; a template with errors is not stored.
 
 use std::sync::Arc;

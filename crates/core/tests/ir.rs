@@ -121,7 +121,7 @@ S "</w:t></w:r></w:p></doc>"
     );
 }
 
-// ---------- scope table, 04-template-syntax.md §3 ----------
+// ---------- scope table, docs/en/guide/templates.md §3 ----------
 
 #[test]
 fn same_paragraph_is_inline() {

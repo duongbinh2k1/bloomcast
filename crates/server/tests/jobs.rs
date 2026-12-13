@@ -1,4 +1,4 @@
-//! Batch jobs: `/v1/jobs` (ADR-0007).
+//! Batch jobs: `/v1/jobs` (ADR-0006).
 
 mod common;
 

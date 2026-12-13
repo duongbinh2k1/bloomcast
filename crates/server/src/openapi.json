@@ -7,7 +7,7 @@
       "name": "Apache-2.0",
       "identifier": "Apache-2.0"
     },
-    "description": "Fill JSON data into DOCX templates and output DOCX or PDF. See docs/07-api.md and docs/04-template-syntax.md."
+    "description": "Fill JSON data into DOCX templates and output DOCX or PDF. See docs/en/guide/api.md and docs/en/guide/templates.md."
   },
   "security": [
     {
@@ -1088,7 +1088,7 @@
     },
     "/v1/jobs": {
       "post": {
-        "summary": "Start a batch: one template rendered with each item of `items` in the background (ADR-0007). The template is compiled before answering, so template errors come back at once.",
+        "summary": "Start a batch: one template rendered with each item of `items` in the background (ADR-0006). The template is compiled before answering, so template errors come back at once.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1572,7 +1572,7 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "E… errors, W… warnings (docs/04-template-syntax.md §9)"
+            "description": "E… errors, W… warnings (docs/en/guide/templates.md §9)"
           },
           "message": {
             "type": "string"

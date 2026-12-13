@@ -1,4 +1,4 @@
-//! Images (`docs/04-template-syntax.md` §6): `{{%name}}` tags, image data
+//! Images (`docs/en/guide/templates.md` §6): `{{%name}}` tags, image data
 //! from the JSON or a host resolver, and the media parts added to the output.
 
 mod code;

@@ -1,4 +1,4 @@
-//! Tag syntax (compile step 3, `docs/04-template-syntax.md`): parsing each tag
+//! Tag syntax (compile step 3, `docs/en/guide/templates.md`): parsing each tag
 //! into an AST and checking the block structure of a part.
 
 mod ast;

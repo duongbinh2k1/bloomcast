@@ -2,7 +2,7 @@ use thiserror::Error;
 
 /// Errors raised while reading or writing an OOXML package.
 ///
-/// Each variant maps to a stable code from `docs/04-template-syntax.md` §9.
+/// Each variant maps to a stable code from `docs/en/guide/templates.md` §9.
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum PackageError {
     /// The input is not a zip-based Office package at all.
@@ -53,7 +53,7 @@ pub enum PackageError {
 }
 
 impl PackageError {
-    /// Stable error code shown to users (see `docs/04-template-syntax.md` §9).
+    /// Stable error code shown to users (see `docs/en/guide/templates.md` §9).
     pub fn code(&self) -> &'static str {
         match self {
             Self::NotAPackage | Self::LegacyOrEncrypted => "E006",

@@ -13,7 +13,7 @@ class Location(TypedDict):
     snippet: str
 
 class Diagnostic(TypedDict):
-    #: `E…` errors, `W…` warnings (docs/04-template-syntax.md §9).
+    #: `E…` errors, `W…` warnings (docs/en/guide/templates.md §9).
     code: str
     message: str
     location: Location

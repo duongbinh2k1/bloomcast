@@ -5,7 +5,7 @@
     template = engine.compile(open("template.docx", "rb").read())
     docx = template.render({"customer": {"name": "Nguyễn Văn A"}})
 
-See docs/07-api.md (Python) and docs/04-template-syntax.md.
+See docs/en/guide/api.md (Python) and docs/en/guide/templates.md.
 """
 
 from ._native import BloomcastError, Engine, Template, version

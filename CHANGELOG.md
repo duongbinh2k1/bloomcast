@@ -8,7 +8,11 @@ All notable changes to this project. The format follows
 
 First usable version: DOCX templates filled from JSON, output as DOCX or PDF.
 
-### Template syntax (`docs/04-template-syntax.md`)
+### Project
+- Named **Bloomcast** (crates `bloomcast-*`, CLI `bloomcast`, npm `@bloomcast/node`, PyPI `bloomcast`, `BLOOMCAST_*` variables, `X-Bloomcast-*` headers), with a logo in `docs/assets/`.
+- Documentation reorganized: guides in `docs/en/` and `docs/vi/`, `docs/ROADMAP.md`, decision records in `docs/adr/`; `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md` and issue/PR templates.
+
+### Template syntax (`docs/en/guide/templates.md`)
 - Variables with paths (`{{customer.name}}`, `{{items[0].name}}`), `??` fallback, comments, `\{{` escape.
 - Loops `{{#each}}` with `{{else}}`, aliases (`as |item i|`), `@index`/`@number`/`@first`/`@last`/`@length`; scope found automatically (inline, paragraph, table row, rows) or set with `scope=`.
 - `{{pagebreak}}`: a page break where the tag stands, in loops and conditions too.
@@ -28,7 +32,7 @@ First usable version: DOCX templates filled from JSON, output as DOCX or PDF.
 - Vertical cell merges in row loops: `{{#each items merge="field"}}` merges the cells showing the field over consecutive rows with the same value (`w:vMerge`, cell properties kept); E005 when misused. Fixture `table-vertical-merge`.
 
 ### Fidelity
-- Measured against office2pdf 0.11.1 on real templates with Word PDFs: bloomcast's Typst backend scores higher on layout and line breaks (`docs/08-testing-fidelity.md`).
+- Measured against office2pdf 0.11.1 on real templates with Word PDFs: Bloomcast's Typst backend scores higher on layout and line breaks (`docs/en/testing.md`).
 - Typst backend: lines break one at a time as in Word (`linebreaks: "simple"`), words with a slash inside stay whole, the pen after wrapped text before a tab is measured right, and a paragraph's last line of tabs keeps its height.
 - Typst backend: tables wider than their column keep a right or centre alignment (running past the left margin as in Word); row minimum heights (`w:trHeight`) are kept; widow control is on unless turned off, as Word and LibreOffice lay it out.
 - Typst backend: a centred or right-aligned paragraph keeps its first-line indent (Typst only indents start-aligned text), so date and signature blocks sit in the right half as in Word; the empty rest of a paragraph after a page or column break takes no line (measured against Word 2016 PDFs; the old note said otherwise).
@@ -38,7 +42,7 @@ First usable version: DOCX templates filled from JSON, output as DOCX or PDF.
 - Stored, versioned templates in `BLOOMCAST_TEMPLATE_DIR`: `GET/POST /v1/templates`, `GET/PUT/DELETE /v1/templates/{id}`, `…/schema`, `…/file`; render, lint and schema by `template.id` (+ `version`). Uploads with errors are refused; re-uploading the same bytes adds no version.
 - Compiled templates cached in memory by SHA-256 (inline ones too).
 - `GET /openapi.json` (OpenAPI 3.1).
-- Batch jobs (ADR-0007): `POST /v1/jobs` renders one template with many data items in the background; `GET /v1/jobs/{id}` (status per item), `…/items/{n}`, `…/result` (ZIP), `DELETE`. Webhook on completion, only to hosts in `BLOOMCAST_WEBHOOK_HOSTS`, signed with `BLOOMCAST_WEBHOOK_SECRET` (HMAC-SHA256). Jobs live in memory (`BLOOMCAST_JOB_TTL_SECS`, `BLOOMCAST_JOB_MAX`, `BLOOMCAST_JOB_MAX_ITEMS`).
+- Batch jobs (ADR-0006): `POST /v1/jobs` renders one template with many data items in the background; `GET /v1/jobs/{id}` (status per item), `…/items/{n}`, `…/result` (ZIP), `DELETE`. Webhook on completion, only to hosts in `BLOOMCAST_WEBHOOK_HOSTS`, signed with `BLOOMCAST_WEBHOOK_SECRET` (HMAC-SHA256). Jobs live in memory (`BLOOMCAST_JOB_TTL_SECS`, `BLOOMCAST_JOB_MAX`, `BLOOMCAST_JOB_MAX_ITEMS`).
 
 ### Bindings
 - Python (`bindings/python`, PyO3 + abi3 wheels): `Engine`, `compile`, `render`, `render_with_report`, `lint`, `schema`, `BloomcastError`; takes `bytes`, `Decimal` and `date` in data; renders without the GIL.

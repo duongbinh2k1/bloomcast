@@ -5,7 +5,7 @@ use super::ParsedTag;
 use super::ast::{BlockKind, Tag};
 use crate::{Diagnostic, Location};
 
-/// Maximum block nesting depth (`docs/03-architecture.md` §Safety limits).
+/// Maximum block nesting depth (`docs/en/DESIGN.md` §Safety limits).
 pub const MAX_BLOCK_DEPTH: usize = 32;
 
 struct Open<'a> {

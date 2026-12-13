@@ -1,4 +1,4 @@
-//! Rendering (`docs/05-rendering-engine.md` §Render): walking a part's IR with
+//! Rendering (`docs/en/DESIGN.md` §Render): walking a part's IR with
 //! the JSON data, then fixing what repetition breaks (duplicate IDs, empty
 //! cells and tables).
 

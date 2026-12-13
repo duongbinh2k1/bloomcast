@@ -1,20 +1,51 @@
-# Contributing
+# Contributing to Bloomcast
 
-Thanks for your interest! bloomcast is early; read [`docs/README.md`](docs/README.md) first.
+Thanks for helping. This page explains how to set up, what a good change looks like, and the few rules that keep Bloomcast trustworthy.
 
-- **Docs are bilingual.** English in `docs/` is the source of truth; update the Vietnamese copy in `docs/vi/` in the same change.
-- **Decisions** live in `docs/adr/`. To change one, add a new ADR (both languages) instead of editing an old one.
-- **New syntax** needs an update to `docs/04-template-syntax.md` and a fixture in `fixtures/`.
-- **Renderer changes** need golden XML or visual tests (`docs/08-testing-fidelity.md`); the engine must never lose template formatting.
-- **Never commit real templates** from your organization or anyone else's. Fixtures use made-up data only.
-- Before opening a PR:
+## Before you start
 
-  ```bash
-  cargo fmt --all
-  cargo clippy --workspace --all-targets -- -D warnings
-  cargo test --workspace
-  ```
+- For anything larger than a small fix, open an issue or a discussion first, so we can agree on the approach before you write code.
+- Read the [docs index](docs/en/README.md). The [template guide](docs/en/guide/templates.md) is the source of truth for syntax; [Design](docs/en/DESIGN.md) explains the pipeline and the OOXML pitfalls it handles.
+- Settled decisions are in [`docs/adr/`](docs/adr/). To change one, propose a new ADR rather than editing the old one.
 
-- Commits follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:` …).
+## Set up
 
-By contributing you agree your work is licensed under Apache-2.0.
+You need Rust 1.89 or newer. Optional: Node 20+ and Python 3.9+ for the bindings, Docker or Podman for the server, Gotenberg, fuzzing and the WASM build.
+
+```bash
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all
+```
+
+Other useful commands:
+
+| Command | What it does |
+|---|---|
+| `cargo test -p bloomcast-core --test fixtures` | Golden fixtures; `UPDATE_GOLDEN=1` rewrites the changed `expected.*` files and lists them |
+| `cargo run -p bloomcast-core --example build_fixture -- fixtures/<case>` | Packs a fixture's `src/` into its template |
+| `cargo run -p bloomcast-cli -- lint t.docx` | Lint a template |
+| `cargo run --release -p bloomcast-typst --example topdf -- in.docx out.pdf --fonts DIR` | Convert one file with the Typst backend, with timings |
+| `cargo run --release -p bloomcast-fidelity -- compare ref.pdf cand.pdf` | Score a PDF against a reference |
+| `cd bindings/node && npm run build:debug && npm test` | Node binding |
+| `cd bindings/python && maturin develop && python -m unittest discover -s tests` | Python binding |
+| `podman compose -f docker/compose.yaml up -d --build` | Server and Gotenberg on :8080 |
+
+## Making a change
+
+- **Formatting must never be lost.** Every renderer change needs golden XML or visual tests ([testing](docs/en/testing.md)). When you update goldens, review each listed part before committing.
+- **New syntax** updates `docs/en/guide/templates.md` and adds a fixture under `fixtures/`, built from scratch with made-up data.
+- **Templates are untrusted input.** No code execution, no file or network access from a template, no panics on bad input. New parsers of untrusted bytes get a fuzz target.
+- **The core stays pure.** `bloomcast-core` does no file or network I/O and must build for `wasm32-unknown-unknown`.
+- **Never commit real documents** from your organization or anyone else's: not the files, not their names, field names or text. Reduce problems to synthetic templates.
+- **Docs are bilingual.** English in `docs/en/` is the source of truth; update `docs/vi/` in the same change, or say in the pull request that the translation is pending. ADRs and the roadmap are English only.
+- **Code from other projects.** Reading other engines to learn is fine. If you copy a substantial passage from an Apache-2.0 or MIT project, credit it and keep its license notice at the top of the file. Never copy code from LGPL or source-available projects (for example docxtpl or Carbone).
+- Commits follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, `test:`…). Keep each pull request to one concern.
+
+## Design changes
+
+A change to the architecture, a public API, the template syntax or a security boundary needs an ADR: copy [`docs/adr/0000-template.md`](docs/adr/0000-template.md) to the next number and fill it in with the pull request.
+
+## Code of conduct
+
+This project follows the [code of conduct](CODE_OF_CONDUCT.md). By contributing you agree that your work is licensed under [Apache-2.0](LICENSE).

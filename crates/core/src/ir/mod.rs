@@ -1,4 +1,4 @@
-//! Intermediate representation (compile steps 4–5, `docs/05-rendering-engine.md`):
+//! Intermediate representation (compile steps 4–5, `docs/en/DESIGN.md`):
 //! static XML byte segments interleaved with dynamic nodes, with each block's
 //! scope (inline, paragraph, row, table) already resolved.
 

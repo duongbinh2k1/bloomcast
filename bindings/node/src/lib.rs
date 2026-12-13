@@ -1,4 +1,4 @@
-//! Node.js binding (`docs/07-api.md` §Node). `index.js` wraps it: errors
+//! Node.js binding (`docs/en/guide/api.md` §Node). `index.js` wraps it: errors
 //! thrown here carry a JSON payload that becomes a `BloomcastError`.
 
 use std::sync::Arc;

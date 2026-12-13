@@ -26,7 +26,7 @@ export interface Location {
 }
 
 export interface Diagnostic {
-  /** `E…` errors, `W…` warnings (see docs/04-template-syntax.md §9). */
+  /** `E…` errors, `W…` warnings (see docs/en/guide/templates.md §9). */
   code: string;
   message: string;
   location: Location;

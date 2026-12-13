@@ -1,4 +1,4 @@
-//! Converters (`docs/06-converters.md`): rendered Office files → PDF through
+//! Converters (`docs/en/guide/pdf.md`): rendered Office files → PDF through
 //! replaceable backends: LibreOffice through Gotenberg, and the in-process
 //! Typst backend (crate `bloomcast-typst`). `engine=auto` tries them in order
 //! and falls back when one cannot convert a document.

@@ -1,5 +1,5 @@
 //! DocModel → Typst source. User text always goes in as code-mode strings
-//! (`#"…"`), so only `\` and `"` need escaping (docs/13 §5). Paragraph and
+//! (`#"…"`), so only `\` and `"` need escaping (docs/en/notes/office2pdf.md §5). Paragraph and
 //! block spacing are switched off and Word's gaps emitted as explicit `#v`:
 //! at each boundary the larger of the `w:after` above and `w:before` below.
 

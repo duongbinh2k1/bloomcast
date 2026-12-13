@@ -1,6 +1,6 @@
 [package]
 name = "bloomcast-fidelity"
-description = "Visual fidelity: rasterizes PDFs and scores how far a backend's PDF is from a reference (docs/08-testing-fidelity.md)."
+description = "Visual fidelity: rasterizes PDFs and scores how far a backend's PDF is from a reference (docs/en/testing.md)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

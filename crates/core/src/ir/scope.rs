@@ -1,5 +1,5 @@
 //! Pairing block tags and resolving each block's scope into byte ranges
-//! (`docs/04-template-syntax.md` §3, loop scope rules).
+//! (`docs/en/guide/templates.md` §3, loop scope rules).
 
 use std::collections::HashSet;
 use std::ops::Range;

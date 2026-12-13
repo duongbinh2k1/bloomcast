@@ -1,4 +1,4 @@
-//! Formatters applied with `|` (`docs/04-template-syntax.md` §5): locale-aware
+//! Formatters applied with `|` (`docs/en/guide/templates.md` §5): locale-aware
 //! numbers, money, dates, Vietnamese number words, text helpers, and the
 //! registry of formatters supplied by the host.
 

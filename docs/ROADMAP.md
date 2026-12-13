@@ -1,0 +1,79 @@
+# Roadmap
+
+Where Bloomcast stands and what comes next. Decisions already taken are in [`adr/`](adr/); design details are in the [docs](en/README.md).
+
+## Done
+
+**v0.1: usable**
+- [x] Rust workspace: `ooxml` (safe package read/write), `core` (normalize, parse, compile, render), `cli`.
+- [x] Variables, `??`, loops (inline, paragraph, table row, table, section), `if`/`else if`/`unless`, comments.
+- [x] Formatters: `money`, `number`, `date`, Vietnamese `words`, `upper`/`lower`/`title`, `default`, `checkbox`; locales vi-VN and en-US; host formatters.
+- [x] Images in text and sample pictures swapped through alt text; headers and footers.
+- [x] Errors and warnings with locations (E001–E012, W101–W105, W201).
+- [x] Node binding; server with `POST /v1/render` and PDF through Gotenberg; Docker Compose.
+- [x] Golden fixtures with normalized XML comparison.
+
+**v0.2: template author experience**
+- [x] Linter, JSON Schema inference, data checks without rendering.
+- [x] Stored, versioned templates on the server; `/v1/lint`, `/v1/schema`, OpenAPI.
+- [x] Python and WASM bindings; in-browser demo page.
+- [x] Visual fidelity scores (`bloomcast-fidelity`).
+- [x] Multi-row and table loops, `pagebreak`, section loops, strict mode.
+
+**v0.3: fast path**
+- [x] Converter trait and router: `engine=auto` tries Typst in strict mode and falls back to LibreOffice.
+- [x] In-house Typst backend (experimental): paragraphs, styles, tables, lists, footnotes and endnotes, headers and footers, pictures, line shapes, borders and shading, sections, columns, tab stops, text wrap beside pictures, frames, drop caps, EMF/WMF.
+- [x] Batch jobs with signed webhooks (in memory).
+- [x] Sub-templates `{{> name}}`.
+
+**v1.0 features already in**
+- [x] XLSX templates: typed cells, row loops, formulas, merges, defined names and tables that follow rows.
+- [x] PPTX templates: text and notes, table rows, pictures, slides repeated or removed.
+- [x] Rich text from HTML, QR codes and Code 128 barcodes, exact-decimal arithmetic and aggregates, vertical cell merges.
+
+## Next
+
+- [ ] **First release.** Check that `bloomcast` is free on crates.io, npm and PyPI, drop `publish = false`, tag v0.1.0 (gate G4).
+- [ ] **Word reference PDFs** for every fixture, so the fidelity report can score both backends against Word in CI.
+- [ ] **Docs site** built from `docs/` (VitePress), with the fidelity report published.
+- [ ] Vietnamese sample templates (contract, invoice, official letter) built from scratch.
+- [ ] Host image resolvers and formatters from JavaScript and Python.
+- [ ] Linter: fonts missing from the font set, legacy TCVN3 fonts, many empty paragraphs before a page break.
+- [ ] Typst subset: text wrap in table cells and headers, unequal columns that flow, frames placed from the page.
+- [ ] Microsoft Graph converter plugin; Java client (REST first, WASM later).
+
+## Release gates
+
+The first public release waits on these checks on real templates (kept outside the repository).
+
+| Gate | Passes when | Status |
+|---|---|---|
+| G1 — Run normalization | Tags are handled correctly on at least 9 of 10 real templates, including files with tracked changes and fields | Every tag found on the first batch; still needs templates authored in Word with tracked changes and fields |
+| G2 — Fast path | At least 4 of 5 real templates give an acceptable PDF (no lost content, no broken table, at most one page off, correct Vietnamese) | Three templates match Word's page count, words and page breaks; more Word PDFs needed |
+| G3 — Differentiation | At least two of linter/schema, structural loop scope, template → PDF without LibreOffice and Vietnamese localization are real on Vietnamese templates | Passed |
+| G4 — Name | The name is free on crates.io, npm, PyPI and GitHub | Name chosen (Bloomcast); availability to confirm before publishing |
+
+## Open questions
+
+| Question | Current thinking |
+|---|---|
+| Sustainability | Sponsorship, support and customization, or a hosted edition; never closed features ([ADR-0002](adr/0002-license-apache.md)) |
+| Java | A REST client for v1; a WASM build through a pure-Java runtime (Chicory, now Endive) once its AOT mode is stable |
+| Content controls (`w:sdt`) as an alternative way to mark tags | Not planned; they are passed through transparently today |
+| Bundled fonts | Only fonts whose license allows redistribution (Carlito, Caladea, Liberation, Noto) |
+
+## Risks
+
+| Risk | Mitigation |
+|---|---|
+| OOXML is larger than any subset | Published subset, linter warnings, fixtures from real templates, LibreOffice fallback |
+| Typst layout differs from Word | Fidelity scores against Word PDFs, automatic fallback |
+| Typst API changes between versions | Only `bloomcast-typst` calls Typst; versions pinned together |
+| Malicious templates (zip bombs, XXE) | Limits in [Design](en/DESIGN.md) §Safety limits; six fuzz targets |
+| Few maintainers | Small scope per release, clear crate boundaries, good first issues |
+
+## Later ideas
+
+- Suggest tags from an already filled-in document and generate the template and schema.
+- A Word add-in to insert tags and preview.
+- Digital signature integration.
