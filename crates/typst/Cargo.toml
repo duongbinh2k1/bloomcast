@@ -20,6 +20,8 @@ typst-pdf = "=0.15.1"
 typst-layout = "=0.15.1"
 comemo = "0.5"
 ttf-parser = "0.25"
+# EMF/WMF pictures to SVG; pinned (young crate, reads untrusted bytes).
+metafile = "=1.0.1"
 
 [dev-dependencies]
 # Fonts for tests only (Libertinus, New Computer Modern, DejaVu Sans Mono).

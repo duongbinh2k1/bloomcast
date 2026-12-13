@@ -546,9 +546,7 @@ impl<'a> Reader<'a> {
                         }
                     }
                 }
-                "pict" | "object" => {
-                    self.unsupported.insert("shapes");
-                }
+                "pict" | "object" => self.vml_picture(child, current),
                 "footnoteReference" => {
                     if let Some(note) = self.footnote(child) {
                         current.inlines.push(note);
