@@ -124,6 +124,20 @@ Details:
 - Put it at the **start** of the paragraph that should open the new page. At the end of a paragraph, or alone in one, Word moves the rest of that paragraph (even empty) to the new page as a blank first line.
 - `pagebreak` alone is the tag; a field of that name is still `{{@root.pagebreak}}` or `{{pagebreak | upper}}`. Word ignores page breaks inside table cells, headers and footers.
 
+### Sub-templates
+```
+{{#each items as |it|}}
+{{> item-line}}
+{{/each}}
+{{> general-terms}}
+```
+- `{{> name}}` inserts the body of another template (paragraphs, tables) **at compile time**, in place of the paragraph that holds the tag. Its tags compile as part of the main template, in the data scope where the tag stands: inside a loop they see the item, the loop alias and `@index`/`@number`. The schema, `lint` and `validate` include them.
+- A sub-template may use sub-templates of its own, at most 8 levels deep (one that includes itself stops there with E012). The compiled template lists the names it used (`CompiledTemplate::partials`): compile again when one of them changes (the server does it itself).
+- The tag must be **alone in its own paragraph**, in the body, a table cell or a content control, and not in the paragraph that ends a section (it holds the page setup). Only the main document's body: not in headers, footers or notes.
+- The sub-template's own page setup (`w:sectPr`) is dropped; the main template's styles apply (a style the main template does not define falls back to Normal). Not yet possible inside a sub-template: pictures, links and anything else pointing at its own files, and lists numbered by its own numbering definitions; use a list style of the main template.
+- Names: letters, digits, `.`, `_`, `-`, starting with a letter or digit, at most 64 characters (E001 otherwise), so a name is a file name or a stored template id. Where they come from depends on the host (core does no I/O): `Options::with_partials` (a closure or a map of name → .docx bytes); CLI `--partials DIR` reads `DIR/<name>.docx`, by default from the template's folder; the server uses the latest version of the stored template with that id.
+- Problems are **E012**: no sub-template of that name, the tag not alone in its paragraph or in the wrong place, nesting too deep, content a sub-template cannot carry yet. Errors in a sub-template's own tags are reported like the main template's, located in the main document as expanded.
+
 ## 7. Rich text / HTML (v1)
 ```
 {{~content}}
@@ -133,7 +147,6 @@ Supported HTML subset: `p, br, b/strong, i/em, u, s, a, ul/ol/li, h1–h3, table
 ## 8. Other (roadmap)
 | Feature | Planned syntax | Milestone |
 |---|---|---|
-| Sub-template | `{{> general_terms}}` | v0.3 |
 | QR / barcode | `{{%qr order_id}}` | v1 |
 | Vertical cell merge in loops | `{{#each items merge="group_name"}}` | v1 |
 | Arithmetic | `{{quantity * unit_price}}`, `{{sum items "amount"}}` | v1 (limited) |
@@ -156,6 +169,7 @@ Example: `E002 Tag {{#each items}} is not closed — document.xml, table 1, row 
 | E009 | Tag contains a non-text element (tab, line break, image, field) between its delimiters |
 | E010 | Invalid engine option (e.g. empty or identical delimiters) |
 | E011 | Data error in `strict` mode: a field is missing (W101) or has the wrong type (W102) |
+| E012 | Sub-template problem (§6 Sub-templates): not found, tag not alone in its paragraph or in a header, nested too deep, content it cannot carry yet |
 | E999 | Internal error (a docgen bug), or a feature not implemented yet |
 | W101 | Field missing from data (lenient) |
 | W102 | Value has the wrong type: printing a list/object, looping over a non-list, a value a formatter cannot use, unusable image data (lenient) |

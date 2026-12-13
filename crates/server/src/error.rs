@@ -29,6 +29,32 @@ impl ApiError {
         Self::new(StatusCode::BAD_REQUEST, "BAD_REQUEST", message)
     }
 
+    pub(crate) fn not_found(message: impl Into<String>) -> Self {
+        Self::new(StatusCode::NOT_FOUND, "NOT_FOUND", message)
+    }
+
+    /// The diagnostics of a template that does not compile.
+    pub(crate) fn template_diagnostics(&self) -> Option<&[Diagnostic]> {
+        let is_template = self.code.starts_with('E') && !self.diagnostics.is_empty();
+        is_template.then_some(self.diagnostics.as_slice())
+    }
+
+    pub(crate) fn is_not_found(&self) -> bool {
+        self.status == StatusCode::NOT_FOUND
+    }
+
+    pub(crate) fn conflict(message: impl Into<String>) -> Self {
+        Self::new(StatusCode::CONFLICT, "CONFLICT", message)
+    }
+
+    pub(crate) fn store_unavailable() -> Self {
+        Self::new(
+            StatusCode::NOT_IMPLEMENTED,
+            "STORE_UNAVAILABLE",
+            "template storage is not configured (set DOCGEN_TEMPLATE_DIR); send template.inline instead",
+        )
+    }
+
     pub(crate) fn unauthorized() -> Self {
         Self::new(
             StatusCode::UNAUTHORIZED,

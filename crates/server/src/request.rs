@@ -77,10 +77,21 @@ struct JsonBody {
     options: RenderOptions,
 }
 
+/// Where the template comes from.
+#[derive(Debug)]
+pub(crate) enum Source {
+    Inline(Vec<u8>),
+    /// A stored template; the latest version when `version` is `None`.
+    Stored {
+        id: String,
+        version: Option<u64>,
+    },
+}
+
 /// A request, whichever way it came.
 #[derive(Debug)]
 pub(crate) struct Job {
-    pub template: Vec<u8>,
+    pub template: Source,
     pub data: Value,
     pub output: Output,
     pub options: RenderOptions,
@@ -115,23 +126,25 @@ impl Job {
         let template = body
             .template
             .ok_or_else(|| ApiError::bad_request("missing \"template\""))?;
-        if template.id.is_some() || template.version.is_some() {
-            return Err(ApiError::bad_request(
-                "stored templates (template.id) are not available yet; send template.inline (base64)",
-            ));
-        }
-        let inline = template
-            .inline
-            .ok_or_else(|| ApiError::bad_request("missing \"template.inline\" (base64 .docx)"))?;
-        let compact: String = inline
-            .chars()
-            .filter(|c| !c.is_ascii_whitespace())
-            .collect();
-        let template = base64::engine::general_purpose::STANDARD
-            .decode(compact)
-            .map_err(|e| {
-                ApiError::bad_request(format!("template.inline is not valid base64: {e}"))
-            })?;
+        let template = match (template.inline, template.id, template.version) {
+            (Some(inline), None, None) => {
+                Source::Inline(decode_base64("template.inline", &inline)?)
+            }
+            (None, Some(id), version) => Source::Stored { id, version },
+            (None, None, Some(_)) => {
+                return Err(ApiError::bad_request("template.version needs template.id"));
+            }
+            (Some(_), _, _) => {
+                return Err(ApiError::bad_request(
+                    "send either template.inline or template.id, not both",
+                ));
+            }
+            (None, None, None) => {
+                return Err(ApiError::bad_request(
+                    "missing \"template.inline\" (base64 .docx) or \"template.id\"",
+                ));
+            }
+        };
         Ok(Self {
             template,
             data: body.data,
@@ -142,6 +155,8 @@ impl Job {
 
     async fn from_multipart(mut form: Multipart) -> Result<Self, ApiError> {
         let mut template = None;
+        let mut template_id = None;
+        let mut template_version = None;
         let mut data = Value::Null;
         let mut output = Output::default();
         let mut options = RenderOptions::default();
@@ -163,6 +178,16 @@ impl Job {
             };
             match name.as_str() {
                 "template" => template = Some(bytes.to_vec()),
+                "template_id" => template_id = Some(text(&bytes)),
+                "template_version" => {
+                    let text = text(&bytes);
+                    let n = text.parse().map_err(|_| {
+                        ApiError::bad_request(format!(
+                            "invalid \"template_version\" field: \"{text}\" is not a version number"
+                        ))
+                    })?;
+                    template_version = Some(n);
+                }
                 "data" => data = serde_json::from_slice(&bytes).map_err(parse("data"))?,
                 "options" => options = serde_json::from_slice(&bytes).map_err(parse("options"))?,
                 "output" => {
@@ -172,12 +197,42 @@ impl Job {
                 other => return Err(ApiError::bad_request(format!("unknown field \"{other}\""))),
             }
         }
+        let template = match (template, template_id, template_version) {
+            (Some(bytes), None, None) => Source::Inline(bytes),
+            (None, Some(id), version) => Source::Stored { id, version },
+            (Some(_), Some(_), _) => {
+                return Err(ApiError::bad_request(
+                    "send either a \"template\" file or \"template_id\", not both",
+                ));
+            }
+            (_, None, Some(_)) => {
+                return Err(ApiError::bad_request(
+                    "\"template_version\" needs \"template_id\"",
+                ));
+            }
+            (None, None, None) => {
+                return Err(ApiError::bad_request(
+                    "missing \"template\" file field or \"template_id\"",
+                ));
+            }
+        };
         Ok(Self {
-            template: template
-                .ok_or_else(|| ApiError::bad_request("missing \"template\" file field"))?,
+            template,
             data,
             output,
             options,
         })
     }
+}
+
+fn text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).trim().to_string()
+}
+
+/// Base64 with any whitespace (line breaks) ignored.
+pub(crate) fn decode_base64(what: &str, text: &str) -> Result<Vec<u8>, ApiError> {
+    let compact: String = text.chars().filter(|c| !c.is_ascii_whitespace()).collect();
+    base64::engine::general_purpose::STANDARD
+        .decode(compact)
+        .map_err(|e| ApiError::bad_request(format!("{what} is not valid base64: {e}")))
 }

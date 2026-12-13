@@ -18,6 +18,14 @@ First usable version: DOCX templates filled from JSON, output as DOCX or PDF.
 - Images `{{%name}}` in text or by swapping a sample picture through its alt text; PNG/JPEG/GIF/BMP.
 - Headers and footers.
 
+### Templates
+- Sub-templates `{{> name}}`: the body of another template inserted at compile time, in the data scope of the tag (loops included), nested up to 8 levels; E012 for their problems. `Options::with_partials`, CLI `--partials DIR` (default: the template's folder), server: stored templates by id, recompiled when one changes. Fixture `sub-templates`.
+
+### Server
+- Stored, versioned templates in `DOCGEN_TEMPLATE_DIR`: `GET/POST /v1/templates`, `GET/PUT/DELETE /v1/templates/{id}`, `…/schema`, `…/file`; render, lint and schema by `template.id` (+ `version`). Uploads with errors are refused; re-uploading the same bytes adds no version.
+- Compiled templates cached in memory by SHA-256 (inline ones too).
+- `GET /openapi.json` (OpenAPI 3.1).
+
 ### Bindings
 - Python (`bindings/python`, PyO3 + abi3 wheels): `Engine`, `compile`, `render`, `render_with_report`, `lint`, `schema`, `DocgenError`; takes `bytes`, `Decimal` and `date` in data; renders without the GIL.
 - WASM (`bindings/wasm`, wasm-bindgen) for browsers and Node, byte-identical to the native engine, with an in-browser demo page (lint, schema, sample data, render).
@@ -39,4 +47,4 @@ First usable version: DOCX templates filled from JSON, output as DOCX or PDF.
 
 ### Known limits
 - The Typst backend does not yet draw frames placed from the page that text runs beside, unequal columns whose text flows on to the next column or page, or text wrapped around pictures in cells or centred between text; those documents go to LibreOffice.
-- Not yet: rich text/HTML tags (`{{~…}}`), stored templates on the server, JSON Schema output, Python/WASM bindings, host formatters and image resolvers from Node.
+- Not yet: rich text/HTML tags (`{{~…}}`), batch jobs, host formatters and image resolvers from Node, Python and WASM.

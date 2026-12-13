@@ -32,6 +32,8 @@ pub enum Tag {
     RichText(Path),
     /// `{{pagebreak}}`: a page break where the tag is.
     PageBreak,
+    /// `{{> name}}`: the body of another template, inserted at compile time.
+    Partial(String),
     /// `{{! … }}`
     Comment,
 }
@@ -190,6 +192,7 @@ impl fmt::Display for Tag {
             }
             Self::RichText(path) => write!(f, "~{path}"),
             Self::PageBreak => write!(f, "pagebreak"),
+            Self::Partial(name) => write!(f, "> {name}"),
             Self::Comment => write!(f, "!"),
         }
     }

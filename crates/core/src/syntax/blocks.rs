@@ -106,6 +106,7 @@ pub(super) fn check(tags: &[ParsedTag], open: &str, close: &str) -> Vec<Diagnost
             | Tag::Image { .. }
             | Tag::RichText(_)
             | Tag::PageBreak
+            | Tag::Partial(_)
             | Tag::Comment => {}
         }
     }

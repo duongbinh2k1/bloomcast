@@ -337,3 +337,33 @@ fn lint_checks_data_against_the_template() {
     );
     assert!(good.status.success(), "{}", text(&good.stdout));
 }
+
+// ---------- sub-templates ----------
+
+#[test]
+fn sub_templates_come_from_the_template_folder_or_partials() {
+    let p = |t: &str| format!("<w:p><w:r><w:t>{t}</w:t></w:r></w:p>");
+    // Written next to each other in the scratch folder.
+    template("cli-terms.docx", &p("Terms for {{name}}"));
+    let main = template("cli-main.docx", &p("{{> cli-terms}}"));
+    let schema = docgen(&["schema", path(&main)], None);
+    assert!(
+        text(&schema.stdout).contains("\"name\""),
+        "{}",
+        text(&schema.stderr)
+    );
+    let out = docgen(
+        &["render", "-t", path(&main), "-d", "-", "-o", "-"],
+        Some(br#"{"name":"Ann"}"#),
+    );
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    let empty = scratch("cli-no-partials");
+    std::fs::create_dir_all(&empty).unwrap();
+    let lint = docgen(&["lint", path(&main), "--partials", path(&empty)], None);
+    assert!(!lint.status.success());
+    assert!(
+        text(&lint.stdout).contains("E012"),
+        "{}",
+        text(&lint.stdout)
+    );
+}

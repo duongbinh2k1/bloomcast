@@ -316,3 +316,14 @@ fn tracked_changes_are_a_warning_per_part() {
         .unwrap();
     assert!(clean.diagnostics.iter().all(|d| d.code != "W105"));
 }
+
+#[test]
+fn sub_templates_in_a_header_are_e012() {
+    let header = "<w:p><w:r><w:t>{{> logo}}</w:t></w:r></w:p>";
+    let engine = Engine::new(Options::default().with_partials(|_: &str| None::<Vec<u8>>));
+    let Err(CoreError::Template(diagnostics)) = engine.compile(&docx("<w:p/>", header)) else {
+        panic!("expected E012");
+    };
+    assert_eq!(diagnostics[0].code, "E012");
+    assert!(diagnostics[0].message.contains("only in the document body"));
+}

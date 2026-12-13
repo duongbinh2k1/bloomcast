@@ -1,16 +1,18 @@
 //! Route handlers. Rendering is CPU-bound and runs on the blocking pool.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use axum::Json;
 use axum::extract::{Request, State};
 use axum::http::{HeaderValue, header};
 use axum::response::{IntoResponse, Response};
 use docgen_convert::{ConvertRequest, InputFormat};
-use docgen_core::{CoreError, Diagnostic, Engine, Options, Rendered};
+use docgen_core::{CompiledTemplate, CoreError, Diagnostic, Engine, Options, Rendered};
 use serde_json::{Value, json};
 
-use crate::request::{Job, RenderOptions};
+use crate::cache::Key;
+use crate::request::{Job, RenderOptions, Source};
+use crate::store::sha256_hex;
 use crate::{ApiError, AppState};
 
 const DOCX_TYPE: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
@@ -28,7 +30,107 @@ pub(crate) async fn render(
         .map_err(|_| ApiError::timeout())?
 }
 
-async fn render_job(state: &AppState, request: Request) -> Result<Response, ApiError> {
+/// A template's bytes, wherever they came from.
+pub(crate) struct Loaded {
+    pub bytes: Arc<[u8]>,
+    pub sha256: String,
+    /// `(id, version)` of a stored template.
+    pub stored: Option<(String, u64)>,
+}
+
+pub(crate) async fn load(state: &Arc<AppState>, source: Source) -> Result<Loaded, ApiError> {
+    match source {
+        Source::Inline(bytes) => {
+            let bytes: Arc<[u8]> = bytes.into();
+            let hashed = Arc::clone(&bytes);
+            let sha256 = tokio::task::spawn_blocking(move || sha256_hex(&hashed))
+                .await
+                .map_err(ApiError::internal)?;
+            Ok(Loaded {
+                bytes,
+                sha256,
+                stored: None,
+            })
+        }
+        Source::Stored { id, version } => {
+            let state = Arc::clone(state);
+            tokio::task::spawn_blocking(move || {
+                let (info, bytes) = state.store()?.read(&id, version)?;
+                Ok(Loaded {
+                    bytes: bytes.into(),
+                    sha256: info.sha256,
+                    stored: Some((id, info.version)),
+                })
+            })
+            .await
+            .map_err(ApiError::internal)?
+        }
+    }
+}
+
+/// Compiles on the blocking pool, or takes the compiled template from the
+/// cache. Sub-templates (`{{> name}}`) are the latest versions of stored
+/// templates; a cached template is compiled again once one of them has
+/// changed. Call it holding a render permit.
+pub(crate) async fn compile(
+    state: &Arc<AppState>,
+    engine: &Engine,
+    loaded: &Loaded,
+) -> Result<Arc<CompiledTemplate>, ApiError> {
+    let key = Key {
+        sha256: loaded.sha256.clone(),
+        locale: engine.options().locale.clone(),
+        strip_comments: engine.options().strip_comments,
+    };
+    let hit = state.cache.lock().map_err(ApiError::internal)?.get(&key);
+    let (engine, bytes, state) = (engine.clone(), Arc::clone(&loaded.bytes), Arc::clone(state));
+    tokio::task::spawn_blocking(move || {
+        if let Some((compiled, used)) = hit
+            && current(&state, &used)
+        {
+            return Ok(compiled);
+        }
+        let used: Arc<Mutex<Vec<(String, String)>>> = Arc::default();
+        let engine = match state.store() {
+            Ok(_) => {
+                let (state, used) = (Arc::clone(&state), Arc::clone(&used));
+                Engine::new(engine.options().clone().with_partials(move |name: &str| {
+                    let (info, bytes) = state.store().ok()?.read(name, None).ok()?;
+                    if let Ok(mut used) = used.lock() {
+                        used.push((name.to_string(), info.sha256));
+                    }
+                    Some(bytes)
+                }))
+            }
+            Err(_) => engine,
+        };
+        let compiled = Arc::new(engine.compile(&bytes)?);
+        let used = std::mem::take(&mut *used.lock().map_err(ApiError::internal)?);
+        state
+            .cache
+            .lock()
+            .map_err(ApiError::internal)?
+            .insert(key, Arc::clone(&compiled), used);
+        Ok(compiled)
+    })
+    .await
+    .map_err(ApiError::internal)?
+}
+
+/// Whether every sub-template a cached template was compiled with is still
+/// the latest version of its stored template.
+fn current(state: &AppState, used: &[(String, String)]) -> bool {
+    used.iter().all(|(name, sha256)| {
+        state
+            .store()
+            .ok()
+            .and_then(|store| store.versions(name).ok())
+            .and_then(|versions| versions.last().map(|v| v.sha256 == *sha256))
+            .unwrap_or(false)
+    })
+}
+
+async fn render_job(state: &Arc<AppState>, request: Request) -> Result<Response, ApiError> {
     let job = Job::read(request).await?;
     // Check the engine first: a bad engine fails before any work.
     if job.output.pdf().is_some() {
@@ -45,12 +147,13 @@ async fn render_job(state: &AppState, request: Request) -> Result<Response, ApiE
             })?;
     }
     let engine = Engine::new(options(&job.options));
-    let (template, data) = (job.template, job.data);
+    let loaded = load(state, job.template).await?;
+    let data = job.data;
     let _permit = state.renders.acquire().await.map_err(ApiError::internal)?;
+    let compiled = compile(state, &engine, &loaded).await?;
     let rendered = tokio::task::spawn_blocking(move || -> Result<Rendered, CoreError> {
-        let compiled = engine.compile(&template)?;
         let mut rendered = engine.render(&compiled, &data)?;
-        let mut warnings = compiled.diagnostics;
+        let mut warnings = compiled.diagnostics.clone();
         warnings.append(&mut rendered.diagnostics);
         rendered.diagnostics = warnings;
         Ok(rendered)
@@ -85,6 +188,12 @@ async fn render_job(state: &AppState, request: Request) -> Result<Response, ApiE
     let disposition = format!("attachment; filename=\"{file}\"");
     headers.insert(header::CONTENT_DISPOSITION, header_value(&disposition));
     headers.insert("x-docgen-engine", HeaderValue::from_static(engine_name));
+    if let Some((id, version)) = &loaded.stored {
+        headers.insert(
+            "x-docgen-template",
+            header_value(&format!("{id}@{version}")),
+        );
+    }
     if let Some(reason) = fallback {
         tracing::info!(engine = engine_name, %reason, "PDF engine fell back");
         let short: String = reason.chars().take(MAX_FALLBACK_HEADER).collect();
@@ -109,33 +218,53 @@ pub(crate) async fn lint(
     tokio::time::timeout(state.config.timeout, async {
         let job = Job::read(request).await?;
         let engine = Engine::new(options(&job.options));
+        let loaded = load(&state, job.template).await?;
         let _permit = state.renders.acquire().await.map_err(ApiError::internal)?;
-        let converters = state.converters.clone();
-        // Data, when given, is checked against what the template expects;
-        // PDF backends say what they cannot lay out (W201).
-        let diagnostics =
-            tokio::task::spawn_blocking(move || match engine.compile(&job.template) {
-                Ok(compiled) => {
-                    let mut diagnostics = compiled.diagnostics.clone();
-                    if !job.data.is_null() {
-                        diagnostics.extend(engine.validate(&compiled, &job.data));
-                    }
-                    diagnostics.extend(converters.gaps(&job.template).iter().map(gap));
-                    Ok(diagnostics)
-                }
-                Err(CoreError::Template(diagnostics)) => Ok(diagnostics),
-                Err(other) => Err(other),
-            })
-            .await
-            .map_err(ApiError::internal)??;
-        let (errors, warnings): (Vec<&Diagnostic>, Vec<&Diagnostic>) =
-            diagnostics.iter().partition(|d| d.is_error());
-        Ok(Json(
-            json!({"ok": errors.is_empty(), "errors": errors, "warnings": warnings}),
-        ))
+        Ok(Json(lint_report(&state, &engine, &loaded, job.data).await?))
     })
     .await
     .map_err(|_| ApiError::timeout())?
+}
+
+/// `{"ok", "errors", "warnings"}`: template errors and warnings, the
+/// problems of `data` (unless null) against what the template expects, and
+/// W201 for what a PDF backend cannot lay out. Template errors are part of
+/// the report, not an error answer. Call it holding a render permit.
+pub(crate) async fn lint_report(
+    state: &Arc<AppState>,
+    engine: &Engine,
+    loaded: &Loaded,
+    data: Value,
+) -> Result<Value, ApiError> {
+    let compiled = match compile(state, engine, loaded).await {
+        Ok(compiled) => compiled,
+        Err(error) => match error.template_diagnostics() {
+            Some(diagnostics) => return Ok(report(diagnostics)),
+            None => return Err(error),
+        },
+    };
+    let (engine, converters, bytes) = (
+        engine.clone(),
+        state.converters.clone(),
+        Arc::clone(&loaded.bytes),
+    );
+    let diagnostics = tokio::task::spawn_blocking(move || {
+        let mut diagnostics = compiled.diagnostics.clone();
+        if !data.is_null() {
+            diagnostics.extend(engine.validate(&compiled, &data));
+        }
+        diagnostics.extend(converters.gaps(&bytes).iter().map(gap));
+        diagnostics
+    })
+    .await
+    .map_err(ApiError::internal)?;
+    Ok(report(&diagnostics))
+}
+
+pub(crate) fn report(diagnostics: &[Diagnostic]) -> Value {
+    let (errors, warnings): (Vec<&Diagnostic>, Vec<&Diagnostic>) =
+        diagnostics.iter().partition(|d| d.is_error());
+    json!({"ok": errors.is_empty(), "errors": errors, "warnings": warnings})
 }
 
 /// The JSON Schema of the data a template expects; template errors fail
@@ -147,12 +276,9 @@ pub(crate) async fn schema(
     tokio::time::timeout(state.config.timeout, async {
         let job = Job::read(request).await?;
         let engine = Engine::new(options(&job.options));
+        let loaded = load(&state, job.template).await?;
         let _permit = state.renders.acquire().await.map_err(ApiError::internal)?;
-        let schema =
-            tokio::task::spawn_blocking(move || engine.compile(&job.template).map(|c| c.schema()))
-                .await
-                .map_err(ApiError::internal)??;
-        Ok(Json(schema))
+        Ok(Json(compile(&state, &engine, &loaded).await?.schema()))
     })
     .await
     .map_err(|_| ApiError::timeout())?
@@ -182,7 +308,7 @@ fn gap(gap: &docgen_convert::Gap) -> Diagnostic {
     }
 }
 
-fn options(request: &RenderOptions) -> Options {
+pub(crate) fn options(request: &RenderOptions) -> Options {
     let defaults = Options::default();
     Options {
         strict: request.strict,

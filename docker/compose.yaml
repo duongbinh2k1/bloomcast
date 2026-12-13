@@ -16,6 +16,9 @@ services:
       DOCGEN_MAX_BODY_MB: "50"
       # DOCGEN_API_KEY: change-me
       RUST_LOG: info
+    volumes:
+      # Stored templates (/v1/templates); DOCGEN_TEMPLATE_DIR in the image.
+      - templates:/var/lib/docgen/templates
     depends_on:
       - gotenberg
     restart: unless-stopped
@@ -30,3 +33,6 @@ services:
       - --api-timeout=60s
       - --libreoffice-restart-after=50
     restart: unless-stopped
+
+volumes:
+  templates:

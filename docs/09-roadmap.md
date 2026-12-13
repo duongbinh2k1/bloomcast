@@ -11,7 +11,7 @@
 - [x] Read the office2pdf code → `13-office2pdf-notes.md`.
 - [x] Read the docx-handlebars code (run merging) → `14-docx-handlebars-notes.md`.
 - [x] Run normalization spike on real templates.
-- [x] Choose the project name (`docgen` is taken on crates.io), check crate/npm/PyPI name availability.
+- [ ] Choose the project name (`docgen` is taken on crates.io), check crate/npm/PyPI name availability (Q1; `docgen` is a working name).
 
 **Done when**: a spike report exists in `10-open-questions.md` and gates G1–G4 have results.
 
@@ -29,17 +29,17 @@
 
 ## v0.2 — Template author experience
 - [x] Full linter + JSON Schema (data checks, W105 tracked changes, W201 from the PDF backends in the server).
-- [ ] Versioned template management on the server, `/lint`, `/schema`.
+- [x] Versioned template management on the server, `/lint`, `/schema`, OpenAPI.
 - [x] Python and WASM bindings; in-browser preview (demo page).
 - [ ] Visual regression tests + fidelity report.
 - [x] Multi-row/table loops, `pagebreak`, section loops (`scope="section"`), strict mode.
 - [ ] Our own Typst backend (referencing office2pdf, ADR-0006) for the safe subset, experimental via `engine=typst`.
 
 ## v0.3 — Fast path
-- [ ] `docgen-convert` + Converter trait + Router.
-- [ ] Router picks the backend automatically; safe subset measured against office2pdf; W201 in the linter.
+- [x] `docgen-convert` + Converter trait + Router (done early, in S9/T6).
+- [ ] Router picks the backend automatically; safe subset measured against office2pdf; W201 in the linter. (`engine=auto` falling back from Typst and W201 in the server's `/v1/lint` are done; measuring the subset against office2pdf is not.)
 - [ ] Batch jobs + webhooks.
-- [ ] Sub-templates.
+- [x] Sub-templates (`{{> name}}`, fixture `sub-templates`).
 
 ## v1.0
 - [ ] XLSX, PPTX.

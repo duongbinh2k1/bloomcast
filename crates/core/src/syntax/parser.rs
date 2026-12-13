@@ -19,16 +19,51 @@ pub fn parse_tag(source: &str) -> Result<Tag, SyntaxError> {
     let rest = first + 1;
     match chars[first] {
         '!' => Ok(Tag::Comment),
-        '>' => Err(SyntaxError::new(
-            "sub-templates are not supported yet",
-            first,
-        )),
+        '>' => partial(&chars, rest),
         '#' => Parser::new(&chars, rest)?.block_open(first),
         '/' => Parser::new(&chars, rest)?.block_close(first),
         '%' => Parser::new(&chars, rest)?.image(),
         '~' => Parser::new(&chars, rest)?.rich_text(),
         _ => Parser::new(&chars, first)?.output_or_else(),
     }
+}
+
+/// Longest sub-template name (the same rule as a stored template id).
+pub const MAX_PARTIAL_NAME: usize = 64;
+
+/// `{{> name}}`: letters, digits, `.`, `_`, `-`, starting with a letter or
+/// digit, so a name can be a file name or a stored template id.
+fn partial(chars: &[char], from: usize) -> Result<Tag, SyntaxError> {
+    let text: String = chars[from..].iter().collect();
+    let name = text.trim();
+    let start = from + text.len() - text.trim_start().len();
+    if name.is_empty() {
+        return Err(SyntaxError::new(
+            "expected a sub-template name after \">\"",
+            from,
+        ));
+    }
+    if let Some(bad) = name
+        .char_indices()
+        .find(|(_, c)| !(c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-')))
+    {
+        return Err(SyntaxError::new(
+            format!(
+                "a sub-template name has only letters, digits, '.', '_' and '-', found {:?}",
+                bad.1
+            ),
+            start + name[..bad.0].chars().count(),
+        ));
+    }
+    if !name.starts_with(|c: char| c.is_ascii_alphanumeric()) || name.len() > MAX_PARTIAL_NAME {
+        return Err(SyntaxError::new(
+            format!(
+                "a sub-template name starts with a letter or digit and has at most {MAX_PARTIAL_NAME} characters"
+            ),
+            start,
+        ));
+    }
+    Ok(Tag::Partial(name.to_string()))
 }
 
 struct Parser {

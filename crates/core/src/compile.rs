@@ -10,6 +10,7 @@ use crate::format::{Formatters, Locale};
 use crate::image::{ImageResolver, Media};
 use crate::ir::{Node, build_part};
 use crate::normalize::{Delimiters, normalize_package, template_parts};
+use crate::partial::PartialResolver;
 use crate::render::render_part_with;
 use crate::syntax::{BUILTIN_FORMATTERS, parse_part};
 use crate::{CoreError, Diagnostic, ENGINE_VERSION};
@@ -30,6 +31,8 @@ pub struct Options {
     /// Supplies the bytes of `{"ref": "…"}` images; without one such images
     /// get W102 (E011 in strict mode).
     pub image_resolver: Option<Arc<dyn ImageResolver>>,
+    /// Supplies sub-templates (`{{> name}}`); without one such tags are E012.
+    pub partial_resolver: Option<Arc<dyn PartialResolver>>,
 }
 
 impl Default for Options {
@@ -42,6 +45,7 @@ impl Default for Options {
             strict: false,
             strip_comments: true,
             image_resolver: None,
+            partial_resolver: None,
         }
     }
 }
@@ -61,6 +65,14 @@ impl Options {
         + 'static,
     ) -> Self {
         self.formatters.insert(name, formatter);
+        self
+    }
+
+    /// Sets where sub-templates come from: a closure
+    /// `|name: &str| -> Option<Vec<u8>>`, or a `BTreeMap<String, Vec<u8>>`.
+    #[must_use]
+    pub fn with_partials(mut self, resolver: impl PartialResolver + 'static) -> Self {
+        self.partial_resolver = Some(Arc::new(resolver));
         self
     }
 
@@ -98,6 +110,11 @@ pub struct CompiledTemplate {
     pub parts: Vec<CompiledPart>,
     /// Warnings (errors fail compilation instead).
     pub diagnostics: Vec<Diagnostic>,
+    /// Sub-templates inserted (`{{> name}}`), each once, in first-use order:
+    /// the compiled template holds them, so it must be compiled again when
+    /// one of them changes.
+    #[serde(default)]
+    pub partials: Vec<String>,
 }
 
 impl CompiledTemplate {
@@ -129,7 +146,7 @@ impl Engine {
     /// Compiles a DOCX template. Fails with [`CoreError::Template`] listing every
     /// error (then the warnings) when the template has errors.
     pub fn compile(&self, template: &[u8]) -> Result<CompiledTemplate, CoreError> {
-        let package = Package::read(template, &self.options.limits)?;
+        let mut package = Package::read(template, &self.options.limits)?;
         let delimiters = &self.options.delimiters;
         if Locale::from_tag(&self.options.locale).is_none() {
             return Err(CoreError::InvalidOption(format!(
@@ -142,6 +159,18 @@ impl Engine {
             .copied()
             .chain(self.options.formatters.names())
             .collect();
+        let mut partials = Vec::new();
+        if let Some((document, used)) = crate::partial::expand(
+            &package,
+            self.options.partial_resolver.as_ref(),
+            delimiters,
+            &formatters,
+            &self.options.limits,
+        )? {
+            let main = package.main_document()?;
+            package.set_part(&main, document)?;
+            partials = used;
+        }
         let mut diagnostics: Vec<Diagnostic> = Vec::new();
         let mut parts = Vec::new();
         for normalized in normalize_package(&package, delimiters)? {
@@ -184,6 +213,7 @@ impl Engine {
             template: template.to_vec(),
             parts,
             diagnostics: warnings,
+            partials,
         })
     }
 

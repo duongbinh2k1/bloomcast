@@ -1,0 +1,11 @@
+{
+  "quote_no": "BG-0427",
+  "customer": {"name": "Công ty TNHH Hoa Sen Xanh"},
+  "items": [
+    {"name": "Bàn làm việc gỗ sồi", "qty": 4, "price": 2750000},
+    {"name": "Ghế xoay lưới", "qty": 4, "price": 1490000}
+  ],
+  "total": 16960000,
+  "vat_included": true,
+  "seller": {"name": "Phạm Minh Khoa"}
+}

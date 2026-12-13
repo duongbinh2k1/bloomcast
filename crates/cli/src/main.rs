@@ -45,6 +45,10 @@ enum Command {
         /// Number, money and date conventions (vi-VN, en-US).
         #[arg(long, default_value = "vi-VN")]
         locale: String,
+        /// Folder of sub-templates: `{{> terms}}` reads `DIR/terms.docx`
+        /// (default: the template's folder).
+        #[arg(long, value_name = "DIR")]
+        partials: Option<PathBuf>,
     },
     /// Check a template: syntax, block structure and scope errors, warnings.
     #[command(visible_alias = "check")]
@@ -63,11 +67,19 @@ enum Command {
         /// With --data: report data problems as errors (E011).
         #[arg(long, requires = "data")]
         strict: bool,
+        /// Folder of sub-templates: `{{> terms}}` reads `DIR/terms.docx`
+        /// (default: the template's folder).
+        #[arg(long, value_name = "DIR")]
+        partials: Option<PathBuf>,
     },
     /// Print the JSON Schema of the data a template expects.
     Schema {
         /// Template (.docx).
         template: PathBuf,
+        /// Folder of sub-templates: `{{> terms}}` reads `DIR/terms.docx`
+        /// (default: the template's folder).
+        #[arg(long, value_name = "DIR")]
+        partials: Option<PathBuf>,
     },
 }
 
@@ -99,13 +111,18 @@ fn run(command: Command) -> Result<bool, String> {
             keep_comments,
             image_dir,
             locale,
+            partials,
         } => {
-            let mut options = Options {
-                strict,
-                strip_comments: !keep_comments,
-                locale,
-                ..Options::default()
-            };
+            let mut options = with_partials(
+                Options {
+                    strict,
+                    strip_comments: !keep_comments,
+                    locale,
+                    ..Options::default()
+                },
+                &template,
+                partials,
+            );
             if let Some(dir) = image_dir {
                 let root = dir
                     .canonicalize()
@@ -121,22 +138,38 @@ fn run(command: Command) -> Result<bool, String> {
             deny_warnings,
             data,
             strict,
+            partials,
         } => {
-            let engine = Engine::new(Options {
-                strict,
-                ..Options::default()
-            });
+            let engine = Engine::new(with_partials(
+                Options {
+                    strict,
+                    ..Options::default()
+                },
+                &template,
+                partials,
+            ));
             lint(&engine, &template, data.as_deref(), format, deny_warnings)
         }
-        Command::Schema { template } => {
-            let compiled = Engine::default()
-                .compile(&read(&template)?)
-                .map_err(report)?;
+        Command::Schema { template, partials } => {
+            let engine = Engine::new(with_partials(Options::default(), &template, partials));
+            let compiled = engine.compile(&read(&template)?).map_err(report)?;
             let schema =
                 serde_json::to_string_pretty(&compiled.schema()).map_err(|e| e.to_string())?;
             write(Path::new(STDIO), format!("{schema}\n").as_bytes()).map(|()| true)
         }
     }
+}
+
+/// Sub-templates come from `dir`, or the template's folder: `{{> name}}`
+/// reads `name.docx` there (the parser allows only letters, digits, `.`,
+/// `_` and `-` in a name, so it cannot leave the folder).
+fn with_partials(options: Options, template: &Path, dir: Option<PathBuf>) -> Options {
+    let dir = dir.unwrap_or_else(|| {
+        template
+            .parent()
+            .map_or_else(|| PathBuf::from("."), Path::to_path_buf)
+    });
+    options.with_partials(move |name: &str| std::fs::read(dir.join(format!("{name}.docx"))).ok())
 }
 
 fn render(engine: &Engine, template: &Path, data: &Path, out: &Path) -> Result<(), String> {

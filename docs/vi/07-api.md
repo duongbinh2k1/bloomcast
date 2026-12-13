@@ -5,36 +5,49 @@
 ## REST API (docgen-server)
 
 ### Đã có (v0.1)
-`docgen-server` (crate `crates/server`) phục vụ `GET /healthz`, `POST /v1/render`, `POST /v1/lint` và `POST /v1/schema`; phần còn lại của mục này là thiết kế đích.
-- **Request**: JSON có `template.inline` (file .docx dạng base64), `data`, `output` (`docx` mặc định, `pdf`, `pdfa` = PDF/A-2b) và `options` (`strict`, `locale`, `strip_comments`, `engine`: `auto` hoặc `libreoffice`); hoặc `multipart/form-data` với file `template` và các trường text `data`, `output`, `options`. Trường lạ → 400. `template.id` (template lưu sẵn) → 400 cho đến khi có kho template.
-- **Thành công**: trả file, kèm `Content-Type`, `Content-Disposition`, `X-Docgen-Engine` (`docgen` với DOCX, tên converter với PDF), `X-Docgen-Warnings` (số cảnh báo) và `X-Docgen-Warning-Codes` (vd. `W101,W102`).
+`docgen-server` (crate `crates/server`) phục vụ `GET /healthz`, `GET /openapi.json`, `POST /v1/render`, `POST /v1/lint`, `POST /v1/schema` và các route lưu template bên dưới; batch job và metrics vẫn là thiết kế đích.
+- **Request**: JSON có `template.inline` (file .docx dạng base64), `data`, `output` (`docx` mặc định, `pdf`, `pdfa` = PDF/A-2b) và `options` (`strict`, `locale`, `strip_comments`, `engine`: `auto` hoặc `libreoffice`); hoặc `multipart/form-data` với file `template` và các trường text `data`, `output`, `options`. Trường lạ → 400. Template lưu sẵn là `template.id` (+ `template.version` tùy chọn, mặc định bản mới nhất) trong JSON, hoặc các trường `template_id`/`template_version` trong multipart; gửi hoặc nó, hoặc template kèm theo.
+- **Thành công**: trả file, kèm `Content-Type`, `Content-Disposition`, `X-Docgen-Engine` (`docgen` với DOCX, tên converter với PDF), `X-Docgen-Warnings` (số cảnh báo) và `X-Docgen-Warning-Codes` (vd. `W101,W102`), và `X-Docgen-Template: id@version` với template lưu sẵn.
 - **Lỗi**: JSON `{"code", "message", "errors"?, "warnings"?}`; chẩn đoán của template có `location`.
 
   | Status | `code` | Khi nào |
   |---|---|---|
   | 400 | `BAD_REQUEST` | JSON/base64/trường sai, `engine` không có |
   | 401 | `UNAUTHORIZED` | có cấu hình API key mà thiếu hoặc sai `Authorization: Bearer` |
+  | 404 | `NOT_FOUND` | không có template lưu sẵn hoặc version đó |
+  | 409 | `CONFLICT` | `POST /v1/templates` với id đã có |
   | 413 | `TOO_LARGE` | body vượt giới hạn |
   | 415 | `UNSUPPORTED_MEDIA_TYPE` | không phải JSON hay multipart |
   | 422 | `E…` | lỗi template hoặc dữ liệu (E001–E011, chế độ strict), không phải DOCX (E006), locale sai (E010) |
   | 501 | `PDF_UNAVAILABLE` | xin PDF nhưng chưa cấu hình converter |
+  | 501 | `STORE_UNAVAILABLE` | dùng template lưu sẵn mà chưa đặt `DOCGEN_TEMPLATE_DIR` |
   | 502 | `CONVERTER_FAILED` | Gotenberg lỗi hoặc không kết nối được |
   | 504 | `TIMEOUT` | quá thời gian cho phép (render + chuyển đổi) |
 - `POST /v1/lint` nhận template theo cùng các cách trên, trả `200 {"ok", "errors", "warnings"}`; khi có `data`, dữ liệu cũng được kiểm theo template (`04-template-syntax.md` §10; `options.strict` biến vấn đề thành lỗi). Cảnh báo có thêm W201 cho từng tính năng mà backend PDF đã cấu hình không dàn được.
 - `POST /v1/schema` nhận template theo cùng các cách trên, trả `200` kèm JSON Schema của dữ liệu; lỗi template là `422` như khi render.
 - `GET /healthz` → `{"status": "ok", "pdf": ["libreoffice"]}` (không cần API key).
-- **Cấu hình** (biến môi trường): `DOCGEN_ADDR` (`0.0.0.0:8080`), `DOCGEN_GOTENBERG_URL` (không đặt: tắt PDF), `DOCGEN_MAX_BODY_MB` (50), `DOCGEN_TIMEOUT_SECS` (60), `DOCGEN_API_KEY` (không đặt: mở; có ghi cảnh báo vào log). Việc render chạy trên blocking pool, mỗi lúc tối đa một lượt mỗi CPU. Ảnh phải gửi kèm (`{"data": …}`): server chưa có image resolver.
+- **Cấu hình** (biến môi trường): `DOCGEN_ADDR` (`0.0.0.0:8080`), `DOCGEN_GOTENBERG_URL` (không đặt: tắt PDF), `DOCGEN_MAX_BODY_MB` (50), `DOCGEN_TIMEOUT_SECS` (60), `DOCGEN_API_KEY` (không đặt: mở; có ghi cảnh báo vào log), `DOCGEN_TEMPLATE_DIR` (không đặt: không lưu template; image server đặt sẵn `/var/lib/docgen/templates`, là volume trong `docker/compose.yaml`). Việc render chạy trên blocking pool, mỗi lúc tối đa một lượt mỗi CPU. Ảnh phải gửi kèm (`{"data": …}`): server chưa có image resolver.
 - `docker compose -f docker/compose.yaml up --build` (hoặc `podman compose`) chạy server và Gotenberg (có font Carlito, Caladea, Liberation, Noto); Gotenberg không mở ra ngoài mạng compose.
 
 ### Template
 | Method | Path | Mô tả |
 |---|---|---|
-| `POST` | `/v1/templates` | Upload template (multipart). Trả `id`, `version`, lint report, schema |
-| `GET` | `/v1/templates/{id}` | Thông tin + các version |
-| `PUT` | `/v1/templates/{id}` | Upload version mới |
+| `GET` | `/v1/templates` | Mọi template kèm version mới nhất |
+| `POST` | `/v1/templates` | Lưu template mới (version 1): JSON `{"id"?, "inline"}` hoặc multipart `id` + file `template`. Trả `201` với `id`, `version`, `sha256`, `size`, `created`, `lint` và `schema`, kèm `Location` |
+| `GET` | `/v1/templates/{id}` | `{"id", "latest", "versions": [{version, sha256, size, created}]}` |
+| `PUT` | `/v1/templates/{id}` | Lưu version tiếp theo (`201`); gửi lại đúng các byte của version mới nhất thì không lưu gì (`200`, `"unchanged": true`) |
 | `GET` | `/v1/templates/{id}/schema?version=` | JSON Schema của dữ liệu |
-| `POST` | `/v1/lint` | Lint một file template không lưu |
-| `DELETE` | `/v1/templates/{id}` | Xóa |
+| `GET` | `/v1/templates/{id}/file?version=` | File .docx như lúc upload (`ETag` = SHA-256) |
+| `DELETE` | `/v1/templates/{id}` | Xóa template cùng mọi version (`204`) |
+| `POST` | `/v1/lint` | Lint một template mà không lưu |
+
+Có khi đặt `DOCGEN_TEMPLATE_DIR` (không thì `501 STORE_UNAVAILABLE`):
+- `{{> ten}}` trong một template (lưu sẵn hay gửi kèm) là version mới nhất của template lưu sẵn `ten`; template đã compile trong cache được compile lại khi một template con của nó có version mới. Upload template con trước các template dùng nó; xóa template con thì các template đó lỗi E012.
+- Template upload lên được compile trước: template có lỗi bị từ chối (`422`, như khi render) và không lưu gì. Không có `id` thì id được tạo từ nội dung (`t-` + 12 chữ số hex của SHA-256); `POST` với id đã có là `409`.
+- Id là tên, không phải đường dẫn: chữ, số, `.`, `_`, `-`, bắt đầu bằng chữ hoặc số, tối đa 64 ký tự (sai thì `400`).
+- Trên đĩa: `<dir>/<id>/<n>.docx` và `<n>.json` (metadata), ghi ra tên tạm rồi đổi tên, nên không bao giờ thấy version ghi dở; version đã ghi thì không đổi nữa. Nhiều instance server có thể dùng chung thư mục để đọc; việc upload nên đi qua một instance (số version được cấp dưới khóa trong tiến trình).
+- Template đã compile (lưu sẵn hay gửi kèm) được giữ trong bộ nhớ theo SHA-256 + locale + `strip_comments` (bỏ cái lâu không dùng nhất trước; tối đa 256 template hoặc 256 MiB file template), nên render lại cùng template thì không phải compile lại.
+- `GET /openapi.json` trả mô tả OpenAPI 3.1 của mọi route (`crates/server/src/openapi.json`, viết tay và được một test đối chiếu với các route, thay vì sinh bằng `utoipa`).
 
 ### Render
 ```http
@@ -63,7 +76,7 @@ POST /v1/jobs
 ### Khác
 - `GET /healthz`, `GET /metrics` (Prometheus).
 - Auth: API key (header `Authorization: Bearer`), tắt được khi chạy nội bộ.
-- OpenAPI spec sinh tự động (`utoipa`).
+- OpenAPI 3.1 tại `GET /openapi.json` (xem §Template).
 
 ## SDK in-process
 

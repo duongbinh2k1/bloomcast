@@ -1,0 +1,4 @@
+description = "Sub-templates: {{> item-line}} inside a loop (it sees the loop alias and @number), {{> general-terms}} with a condition and a default, nesting {{> signature}}; the partials come from partials/<name>/template.docx"
+features = ["sub-template", "paragraph-loop", "condition", "money"]
+strict = false
+strip_comments = true

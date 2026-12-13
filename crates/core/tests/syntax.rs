@@ -142,7 +142,8 @@ fn invalid_tags_give_e001_messages() {
         ("#if (a", "expected \")\""),
         ("#if a ==", "expected an expression"),
         ("else when x", "unexpected \"when\""),
-        ("> general_terms", "sub-templates are not supported yet"),
+        ("> ../terms", "a sub-template name has only letters"),
+        (">", "expected a sub-template name"),
         ("@foo", "unknown special variable \"@foo\""),
         ("@index.x", "unexpected \".\""),
         ("%", "expected a field name"),
@@ -181,4 +182,14 @@ fn pagebreak_is_a_tag_of_its_own() {
         parse_tag("pagebreak.x").unwrap(),
         Tag::Output { .. }
     ));
+}
+
+#[test]
+fn sub_template_names() {
+    assert_eq!(
+        parse_tag(">  general-terms_v2.1 ").unwrap(),
+        Tag::Partial("general-terms_v2.1".into())
+    );
+    assert_eq!(canonical(">terms"), "> terms");
+    assert!(parse_tag(&format!("> {}", "a".repeat(65))).is_err());
 }

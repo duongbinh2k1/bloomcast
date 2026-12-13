@@ -216,10 +216,13 @@ fn fixtures_data_matches_their_schema() {
     // Each fixture's data renders without data warnings, so it must also
     // pass validation against the template's own schema.
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures");
-    let engine = Engine::default();
     let mut checked = 0;
     for entry in std::fs::read_dir(root).unwrap() {
         let dir = entry.unwrap().path();
+        let partials = dir.join("partials");
+        let engine = Engine::new(Options::default().with_partials(move |name: &str| {
+            std::fs::read(partials.join(name).join("template.docx")).ok()
+        }));
         let (Ok(template), Ok(data)) = (
             std::fs::read(dir.join("template.docx")),
             std::fs::read(dir.join("data.json")),

@@ -35,6 +35,11 @@ fn render(dir: &Path) -> Vec<u8> {
         strip_comments: flag(&meta, "strip_comments", defaults.strip_comments),
         ..defaults
     };
+    // Sub-templates of the case: `partials/<name>/template.docx`.
+    let partials = dir.join("partials");
+    let options = options.with_partials(move |name: &str| {
+        std::fs::read(partials.join(name).join("template.docx")).ok()
+    });
     let engine = Engine::new(options);
     let template = std::fs::read(dir.join("template.docx")).unwrap();
     let data: serde_json::Value =

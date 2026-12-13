@@ -97,7 +97,7 @@
 
 ## v0.2 — Trải nghiệm người soạn (khung)
 1. Linter đầy đủ + sinh JSON Schema + validate dữ liệu theo schema. **Đã xong: JSON Schema và kiểm dữ liệu (`docs/04-template-syntax.md` §10; CLI, server, Node), W105 cho track changes, W201 từ backend PDF trong `/v1/lint` của server.**
-2. Server: quản lý template có version (`TemplateStore` filesystem), `/lint`, `/schema`, API key, OpenAPI (`utoipa`).
+2. Server: quản lý template có version (`TemplateStore` filesystem), `/lint`, `/schema`, API key, OpenAPI (`utoipa`). **Đã xong (`07-api.md` §Template): kho trong `DOCGEN_TEMPLATE_DIR`, cache template đã compile, `GET /openapi.json` viết tay và đối chiếu với các route.**
 3. Binding Python (PyO3 + maturin), WASM (wasm-bindgen) + trang demo preview. **Đã xong (`07-api.md` §Python, §WASM); CI test cả hai.**
 4. Visual regression: PDF → PNG, so pixel/SSIM; báo cáo fidelity trong CI.
 5. **Backend Typst tự viết** (ADR-0006, 6–10 tuần), làm theo thứ tự, mỗi bước có fixture + visual test so với Word và office2pdf:
@@ -112,7 +112,7 @@
 ## v0.3 — Đường nhanh ổn định (khung)
 1. Router tự chọn backend theo lint report (W201 theo subset đo được của office2pdf).
 2. Batch job + webhook, cache IR và cache kết quả.
-3. Template con `{{> }}`.
+3. Template con `{{> }}`. **Đã xong (`04-template-syntax.md` §6, fixture `sub-templates`).**
 
 ## Thứ tự phụ thuộc
 ```mermaid

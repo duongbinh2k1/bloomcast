@@ -11,6 +11,7 @@ pub mod format;
 pub mod image;
 pub mod ir;
 pub mod normalize;
+pub mod partial;
 pub mod render;
 mod schema;
 pub mod syntax;
@@ -20,6 +21,7 @@ pub use compile::{CompiledPart, CompiledTemplate, Engine, Options, Rendered};
 pub use diagnostic::{CODES, Diagnostic, Location, TableCell};
 pub use docgen_ooxml as ooxml;
 pub use error::CoreError;
+pub use partial::PartialResolver;
 
 /// Version of the engine, part of the template cache key.
 pub const ENGINE_VERSION: &str = env!("CARGO_PKG_VERSION");

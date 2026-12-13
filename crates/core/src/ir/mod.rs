@@ -156,6 +156,19 @@ pub fn build_part(
             // Ends the tag's `<w:t>`, breaks the page in the same run, and
             // reopens it for the text after the tag.
             Tag::PageBreak => Event::Leaf(range, Node::Static(PAGE_BREAK.to_vec())),
+            // Sub-templates in the body are inserted before IR is built;
+            // one left here is in a header, footer or note.
+            Tag::Partial(_) => {
+                errors.push(Diagnostic {
+                    code: "E012",
+                    message: format!(
+                        "{}: sub-templates work only in the document body, not in headers, footers or notes",
+                        tag.text
+                    ),
+                    location: tag.location.clone(),
+                });
+                continue;
+            }
             _ => Event::Skip(range),
         });
     }

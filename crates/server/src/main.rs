@@ -9,6 +9,7 @@
 //! | `DOCGEN_MAX_BODY_MB` | `50` | request body limit |
 //! | `DOCGEN_TIMEOUT_SECS` | `60` | time limit per request |
 //! | `DOCGEN_API_KEY` | (none: open) | `Authorization: Bearer <key>` on `/v1/*` |
+//! | `DOCGEN_TEMPLATE_DIR` | (none) | folder of stored, versioned templates (`/v1/templates`) |
 
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -45,7 +46,12 @@ async fn run() -> Result<(), String> {
         max_body_bytes: number("DOCGEN_MAX_BODY_MB", 50)?.saturating_mul(MIB),
         timeout: Duration::from_secs(number("DOCGEN_TIMEOUT_SECS", 60)? as u64),
         api_key: env("DOCGEN_API_KEY"),
+        template_dir: env("DOCGEN_TEMPLATE_DIR").map(std::path::PathBuf::from),
     };
+    match &config.template_dir {
+        Some(dir) => tracing::info!("stored templates in {}", dir.display()),
+        None => tracing::info!("DOCGEN_TEMPLATE_DIR is not set: /v1/templates is disabled"),
+    }
     let mut converters = Router::default();
     if let Some(url) = env("DOCGEN_GOTENBERG_URL") {
         let gotenberg = Gotenberg::new(&url, config.timeout).map_err(|e| e.to_string())?;
@@ -91,7 +97,9 @@ async fn run() -> Result<(), String> {
         .await
         .map_err(|e| format!("{addr}: {e}"))?;
     tracing::info!("listening on {addr}");
-    let router = app(converters, config).layer(tower_http::trace::TraceLayer::new_for_http());
+    let router = app(converters, config)
+        .map_err(|e| format!("DOCGEN_TEMPLATE_DIR: {e}"))?
+        .layer(tower_http::trace::TraceLayer::new_for_http());
     axum::serve(listener, router)
         .with_graceful_shutdown(shutdown())
         .await

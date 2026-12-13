@@ -124,6 +124,20 @@ Chi tiết:
 - Đặt nó ở **đầu** đoạn cần mở trang mới. Nếu đặt cuối đoạn, hoặc đứng một mình trong đoạn, Word đẩy phần còn lại của đoạn đó (kể cả rỗng) sang trang mới thành một dòng trống đầu trang.
 - Chỉ `pagebreak` đứng riêng mới là tag; field trùng tên vẫn dùng được qua `{{@root.pagebreak}}` hoặc `{{pagebreak | upper}}`. Word bỏ qua ngắt trang trong ô bảng, header và footer.
 
+### Template con
+```
+{{#each items as |it|}}
+{{> item-line}}
+{{/each}}
+{{> general-terms}}
+```
+- `{{> ten}}` chèn phần thân của một template khác (đoạn văn, bảng) **lúc compile**, thay cho đoạn chứa tag. Các tag của nó được compile như một phần của template chính, trong phạm vi dữ liệu nơi tag đứng: trong vòng lặp thì thấy phần tử, bí danh vòng lặp và `@index`/`@number`. Schema, `lint` và `validate` đều tính cả chúng.
+- Template con có thể dùng template con khác, sâu tối đa 8 cấp (template tự gọi chính nó sẽ dừng ở đó với E012). Template đã compile liệt kê các tên đã dùng (`CompiledTemplate::partials`): khi một trong số đó đổi thì phải compile lại (server tự làm việc này).
+- Tag phải **đứng một mình trong đoạn của nó**, ở thân tài liệu, ô bảng hoặc content control, và không nằm trong đoạn kết thúc một section (đoạn đó giữ thiết lập trang). Chỉ ở thân tài liệu chính: không dùng trong header, footer hay ghi chú.
+- Thiết lập trang riêng của template con (`w:sectPr`) bị bỏ; style của template chính được dùng (style mà template chính không định nghĩa thì về Normal). Chưa dùng được trong template con: ảnh, liên kết và mọi thứ trỏ tới file riêng của nó, danh sách đánh số theo định nghĩa numbering riêng của nó; hãy dùng list style của template chính.
+- Tên: chữ, số, `.`, `_`, `-`, bắt đầu bằng chữ hoặc số, tối đa 64 ký tự (sai thì E001), nên tên là tên file hoặc id template lưu sẵn. Lấy từ đâu tùy host (core không làm I/O): `Options::with_partials` (closure hoặc map tên → byte .docx); CLI `--partials DIR` đọc `DIR/<ten>.docx`, mặc định là thư mục của template; server dùng version mới nhất của template lưu sẵn có id đó.
+- Lỗi là **E012**: không có template con tên đó, tag không đứng một mình trong đoạn hoặc sai chỗ, lồng quá sâu, nội dung template con chưa mang được. Lỗi ở tag của chính template con được báo như của template chính, với vị trí trong tài liệu chính đã ghép.
+
 ## 7. Rich text / HTML (v1)
 ```
 {{~noi_dung}}
@@ -133,7 +147,6 @@ HTML con được hỗ trợ: `p, br, b/strong, i/em, u, s, a, ul/ol/li, h1–h3
 ## 8. Khác (lộ trình)
 | Tính năng | Cú pháp dự kiến | Milestone |
 |---|---|---|
-| Template con | `{{> dieu_khoan_chung}}` | v0.3 |
 | QR / barcode | `{{%qr ma_don}}` | v1 |
 | Gộp ô dọc trong vòng lặp | `{{#each items merge="ten_nhom"}}` | v1 |
 | Phép tính | `{{so_luong * don_gia}}`, `{{sum items "thanh_tien"}}` | v1 (hạn chế) |
@@ -156,6 +169,7 @@ Ví dụ: `E002 Tag {{#each items}} chưa được đóng — document.xml, bả
 | E009 | Tag chứa phần tử không phải chữ (tab, xuống dòng, ảnh, field) giữa hai dấu mở/đóng |
 | E010 | Tùy chọn engine không hợp lệ (vd. delimiter rỗng hoặc mở/đóng giống nhau) |
 | E011 | Lỗi dữ liệu ở chế độ `strict`: thiếu field (W101) hoặc sai kiểu (W102) |
+| E012 | Lỗi template con (§6 Template con): không tìm thấy, tag không đứng một mình trong đoạn hoặc nằm trong header, lồng quá sâu, nội dung chưa mang được |
 | E999 | Lỗi nội bộ (bug của docgen), hoặc tính năng chưa cài đặt |
 | W101 | Field không có trong dữ liệu (lenient) |
 | W102 | Giá trị sai kiểu: in một mảng/object, lặp qua thứ không phải mảng, giá trị formatter không dùng được, dữ liệu ảnh không dùng được (lenient) |

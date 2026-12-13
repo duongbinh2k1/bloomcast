@@ -97,7 +97,7 @@
 
 ## v0.2 — Template author experience (outline)
 1. Full linter + JSON Schema generation + data validation against the schema. **Done: JSON Schema and data checks (`docs/04-template-syntax.md` §10; CLI, server, Node), W105 for tracked changes, W201 from the PDF backends in the server's `/v1/lint`.**
-2. Server: versioned template management (`TemplateStore` on the filesystem), `/lint`, `/schema`, API keys, OpenAPI (`utoipa`).
+2. Server: versioned template management (`TemplateStore` on the filesystem), `/lint`, `/schema`, API keys, OpenAPI (`utoipa`). **Done (`07-api.md` §Templates): store in `DOCGEN_TEMPLATE_DIR`, compiled-template cache, `GET /openapi.json` written by hand and checked against the routes.**
 3. Python binding (PyO3 + maturin), WASM (wasm-bindgen) + a preview demo page. **Done (`07-api.md` §Python, §WASM); CI tests both.**
 4. Visual regression: PDF → PNG, pixel/SSIM comparison; fidelity report in CI.
 5. **Our own Typst backend** (ADR-0006, 6–10 weeks), in this order, each step with fixtures + visual tests against Word and office2pdf:
@@ -112,7 +112,7 @@
 ## v0.3 — Stable fast path (outline)
 1. The router picks the backend from the lint report (W201 per the subset measured against office2pdf).
 2. Batch jobs + webhooks, IR cache and result cache.
-3. Sub-templates `{{> }}`.
+3. Sub-templates `{{> }}`. **Done (`04-template-syntax.md` §6, fixture `sub-templates`).**
 
 ## Dependency order
 ```mermaid

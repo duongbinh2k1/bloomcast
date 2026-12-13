@@ -11,7 +11,7 @@
 - [x] Đọc code office2pdf → `13-office2pdf-notes.md`.
 - [x] Đọc code docx-handlebars (gộp run) → `14-docx-handlebars-notes.md`.
 - [x] Spike chuẩn hóa run trên template thật.
-- [x] Chốt tên dự án (`docgen` đã bị chiếm trên crates.io), kiểm tra trùng tên crate/npm/pypi.
+- [ ] Chốt tên dự án (`docgen` đã bị chiếm trên crates.io), kiểm tra trùng tên crate/npm/pypi (Q1; `docgen` là tên tạm).
 
 **Xong khi**: có báo cáo spike trong `10-open-questions.md`, cổng G1–G4 có kết quả.
 
@@ -29,17 +29,17 @@
 
 ## v0.2 — Trải nghiệm người soạn
 - [x] Linter đầy đủ + JSON Schema (kiểm dữ liệu, W105 track changes, W201 từ backend PDF trong server).
-- [ ] Quản lý template có version trên server, `/lint`, `/schema`.
+- [x] Quản lý template có version trên server, `/lint`, `/schema`, OpenAPI.
 - [x] Binding Python, WASM; preview trong browser (demo page).
 - [ ] Visual regression test + báo cáo fidelity.
 - [x] Lặp nhiều hàng/bảng, `pagebreak`, lặp section (`scope="section"`), strict mode.
 - [ ] Backend Typst tự viết (tham khảo office2pdf, ADR-0006) cho safe subset, thử nghiệm qua `engine=typst`.
 
 ## v0.3 — Đường nhanh
-- [ ] `docgen-convert` + trait Converter + Router.
-- [ ] Router tự chọn backend; safe subset đo theo office2pdf; W201 trong linter.
+- [x] `docgen-convert` + trait Converter + Router (làm sớm, ở S9/T6).
+- [ ] Router tự chọn backend; safe subset đo theo office2pdf; W201 trong linter. (Đã xong `engine=auto` lùi từ Typst sang backend sau và W201 trong `/v1/lint` của server; chưa đo subset theo office2pdf.)
 - [ ] Batch job + webhook.
-- [ ] Template con.
+- [x] Template con (`{{> ten}}`, fixture `sub-templates`).
 
 ## v1.0
 - [ ] XLSX, PPTX.

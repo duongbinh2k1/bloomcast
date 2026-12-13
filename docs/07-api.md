@@ -5,36 +5,49 @@
 ## REST API (docgen-server)
 
 ### Available now (v0.1)
-`docgen-server` (crate `crates/server`) serves `GET /healthz`, `POST /v1/render`, `POST /v1/lint` and `POST /v1/schema`; the rest of this section is the target design.
-- **Request**: JSON with `template.inline` (base64 .docx), `data`, `output` (`docx` default, `pdf`, `pdfa` = PDF/A-2b) and `options` (`strict`, `locale`, `strip_comments`, `engine`: `auto` or `libreoffice`); or `multipart/form-data` with a `template` file and `data`, `output`, `options` text fields. Unknown fields → 400. `template.id` (stored templates) → 400 until template storage exists.
-- **Success**: the file, with `Content-Type`, `Content-Disposition`, `X-Docgen-Engine` (`docgen` for DOCX, the converter's name for PDF), `X-Docgen-Warnings` (count) and `X-Docgen-Warning-Codes` (e.g. `W101,W102`).
+`docgen-server` (crate `crates/server`) serves `GET /healthz`, `GET /openapi.json`, `POST /v1/render`, `POST /v1/lint`, `POST /v1/schema` and the stored-template routes below; batch jobs and metrics are still the target design.
+- **Request**: JSON with `template.inline` (base64 .docx), `data`, `output` (`docx` default, `pdf`, `pdfa` = PDF/A-2b) and `options` (`strict`, `locale`, `strip_comments`, `engine`: `auto` or `libreoffice`); or `multipart/form-data` with a `template` file and `data`, `output`, `options` text fields. Unknown fields → 400. A stored template is `template.id` (+ optional `template.version`, default the latest) in JSON, or `template_id`/`template_version` fields in multipart; send either it or an inline template.
+- **Success**: the file, with `Content-Type`, `Content-Disposition`, `X-Docgen-Engine` (`docgen` for DOCX, the converter's name for PDF), `X-Docgen-Warnings` (count) and `X-Docgen-Warning-Codes` (e.g. `W101,W102`), and `X-Docgen-Template: id@version` for a stored template.
 - **Errors**: JSON `{"code", "message", "errors"?, "warnings"?}`; template diagnostics carry their `location`.
 
   | Status | `code` | When |
   |---|---|---|
   | 400 | `BAD_REQUEST` | malformed JSON/base64/fields, unknown `engine` |
   | 401 | `UNAUTHORIZED` | API key set and `Authorization: Bearer` missing or wrong |
+  | 404 | `NOT_FOUND` | no such stored template or version |
+  | 409 | `CONFLICT` | `POST /v1/templates` with an id that is taken |
   | 413 | `TOO_LARGE` | body over the limit |
   | 415 | `UNSUPPORTED_MEDIA_TYPE` | neither JSON nor multipart |
   | 422 | `E…` | template or data errors (E001–E011, strict mode), not a DOCX (E006), bad locale (E010) |
   | 501 | `PDF_UNAVAILABLE` | PDF asked for, no converter configured |
+  | 501 | `STORE_UNAVAILABLE` | stored templates used, `DOCGEN_TEMPLATE_DIR` not set |
   | 502 | `CONVERTER_FAILED` | Gotenberg failed or is unreachable |
   | 504 | `TIMEOUT` | over the time limit (render + conversion) |
 - `POST /v1/lint` takes the same template forms and answers `200 {"ok", "errors", "warnings"}`; with `data`, the data is checked against the template too (`04-template-syntax.md` §10; `options.strict` makes its problems errors). Its warnings include W201 for each feature a configured PDF backend cannot lay out.
 - `POST /v1/schema` takes the same template forms and answers `200` with the JSON Schema of the data; template errors are `422` as for render.
 - `GET /healthz` → `{"status": "ok", "pdf": ["libreoffice"]}` (open even with an API key).
-- **Configuration** (environment): `DOCGEN_ADDR` (`0.0.0.0:8080`), `DOCGEN_GOTENBERG_URL` (unset: PDF disabled), `DOCGEN_MAX_BODY_MB` (50), `DOCGEN_TIMEOUT_SECS` (60), `DOCGEN_API_KEY` (unset: open; a warning is logged). Renders run on the blocking pool, at most one per CPU at a time. Images must be inline (`{"data": …}`): the server has no image resolver yet.
+- **Configuration** (environment): `DOCGEN_ADDR` (`0.0.0.0:8080`), `DOCGEN_GOTENBERG_URL` (unset: PDF disabled), `DOCGEN_MAX_BODY_MB` (50), `DOCGEN_TIMEOUT_SECS` (60), `DOCGEN_API_KEY` (unset: open; a warning is logged), `DOCGEN_TEMPLATE_DIR` (unset: no stored templates; the server image sets `/var/lib/docgen/templates`, a volume in `docker/compose.yaml`). Renders run on the blocking pool, at most one per CPU at a time. Images must be inline (`{"data": …}`): the server has no image resolver yet.
 - `docker compose -f docker/compose.yaml up --build` (or `podman compose`) starts the server and Gotenberg (with Carlito, Caladea, Liberation and Noto fonts); Gotenberg is not published outside the compose network.
 
 ### Templates
 | Method | Path | Description |
 |---|---|---|
-| `POST` | `/v1/templates` | Upload a template (multipart). Returns `id`, `version`, lint report, schema |
-| `GET` | `/v1/templates/{id}` | Info + versions |
-| `PUT` | `/v1/templates/{id}` | Upload a new version |
+| `GET` | `/v1/templates` | Every template with its latest version |
+| `POST` | `/v1/templates` | Store a new template (version 1): JSON `{"id"?, "inline"}` or multipart `id` + `template` file. Answers `201` with `id`, `version`, `sha256`, `size`, `created`, `lint` and `schema`, and `Location` |
+| `GET` | `/v1/templates/{id}` | `{"id", "latest", "versions": [{version, sha256, size, created}]}` |
+| `PUT` | `/v1/templates/{id}` | Store the next version (`201`); the same bytes as the latest store nothing (`200`, `"unchanged": true`) |
 | `GET` | `/v1/templates/{id}/schema?version=` | JSON Schema of the data |
-| `POST` | `/v1/lint` | Lint a template file without storing it |
-| `DELETE` | `/v1/templates/{id}` | Delete |
+| `GET` | `/v1/templates/{id}/file?version=` | The .docx as uploaded (`ETag` = SHA-256) |
+| `DELETE` | `/v1/templates/{id}` | Delete the template and all its versions (`204`) |
+| `POST` | `/v1/lint` | Lint a template without storing it |
+
+Available when `DOCGEN_TEMPLATE_DIR` is set (otherwise `501 STORE_UNAVAILABLE`):
+- `{{> name}}` in a template (stored or inline) is the latest version of the stored template `name`; a cached compiled template is compiled again once one of its sub-templates has a new version. Upload sub-templates before the templates that use them; deleting one makes those fail with E012.
+- An upload is compiled first: a template with errors is refused (`422`, as for a render) and nothing is stored. Without an `id`, one is made from the content (`t-` + 12 hex digits of its SHA-256); `POST` with an id that exists is `409`.
+- Ids are names, not paths: letters, digits, `.`, `_`, `-`, starting with a letter or digit, at most 64 characters (`400` otherwise).
+- On disk: `<dir>/<id>/<n>.docx` and `<n>.json` (metadata), written to a temporary name and renamed, so a half-written version is never seen; versions never change once written. Several server instances may share the folder for reading; uploads should go to one instance (version numbers are taken under an in-process lock).
+- Compiled templates (stored or inline) are cached in memory by SHA-256 + locale + `strip_comments` (least recently used out; at most 256 templates or 256 MiB of template files), so rendering the same template again skips compiling.
+- `GET /openapi.json` serves the OpenAPI 3.1 description of every route (`crates/server/src/openapi.json`, written by hand and checked against the routes by a test, rather than generated with `utoipa`).
 
 ### Render
 ```http
@@ -63,7 +76,7 @@ POST /v1/jobs
 ### Other
 - `GET /healthz`, `GET /metrics` (Prometheus).
 - Auth: API key (`Authorization: Bearer` header), can be disabled for internal use.
-- OpenAPI spec generated automatically (`utoipa`).
+- OpenAPI 3.1 at `GET /openapi.json` (see §Templates).
 
 ## In-process SDKs
 
