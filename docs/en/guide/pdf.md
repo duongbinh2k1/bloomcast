@@ -78,7 +78,7 @@ Rendered DOCX → bloomcast ooxml crate → DocModel (safe subset) → Typst sou
 - Extend the subset based on real templates first: **anchored horizontal lines** under the national motto/heading (nearly every Vietnamese administrative document has one) and **footnotes** (`../notes/template-survey.md` §3).
 
 ### 2. LibreOffice via Gotenberg (v0.1, the initial default)
-- Calls Gotenberg's (MIT) `POST /forms/libreoffice/convert` over HTTP. Official image `gotenberg/gotenberg:8` (~669 MiB full, ~422 MiB LibreOffice-only variant).
+- Calls Gotenberg's (MIT) `POST /forms/libreoffice/convert` over HTTP. Image `gotenberg/gotenberg:9` (about 1.6 GB unpacked; `docker/gotenberg.Dockerfile` adds the metric-compatible fonts). Gotenberg 8 and 9 both work: PDF/A is asked for with `pdfa` on 8 and `nativePdfa` on 9, chosen from `GET /version`.
 - Bundle fonts (Times New Roman, Arial, Calibri-compatible, common Vietnamese fonts) into a custom Gotenberg image.
 - PDF/A through Gotenberg's options.
 

@@ -105,7 +105,7 @@ bloomcast/
 | Exact decimals | Our own scaled `i128` (`format/decimal.rs`) |
 | Server | `axum`, `tokio`, `tower` |
 | PDF fast path | In-house DOCX → DocModel → Typst on Bloomcast's `ooxml` crate, calling `typst` + `typst-pdf` directly (ADR 0004); EMF/WMF through `metafile` |
-| PDF fallback | Gotenberg 8 (`gotenberg/gotenberg`) over HTTP (`reqwest`) |
+| PDF fallback | Gotenberg 9 (`gotenberg/gotenberg`; 8 still works) over HTTP (`reqwest`) |
 | Visual tests | PDF → pixels in process with `hayro`, ink-density SSIM (`bloomcast-fidelity`) |
 
 ## Safety limits (templates are untrusted input)

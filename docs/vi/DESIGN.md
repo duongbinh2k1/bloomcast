@@ -105,7 +105,7 @@ bloomcast/
 | Số thập phân chính xác | Tự cài bằng `i128` có thang (`format/decimal.rs`) |
 | Server | `axum`, `tokio`, `tower` |
 | PDF fast path | Tự viết DOCX → DocModel → Typst trên crate `ooxml` của Bloomcast, gọi `typst` + `typst-pdf` trực tiếp (ADR 0004); EMF/WMF qua `metafile` |
-| PDF dự phòng | Gotenberg 8 (`gotenberg/gotenberg`) qua HTTP (`reqwest`) |
+| PDF dự phòng | Gotenberg 9 (`gotenberg/gotenberg`; bản 8 vẫn chạy) qua HTTP (`reqwest`) |
 | Test hình ảnh | PDF → pixel ngay trong tiến trình bằng `hayro`, SSIM mật độ mực (`bloomcast-fidelity`) |
 
 ## Giới hạn an toàn (template là đầu vào không tin cậy)

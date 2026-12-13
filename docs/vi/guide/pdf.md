@@ -78,7 +78,7 @@ DOCX đã render → crate ooxml (bloomcast) → DocModel (safe subset) → mã 
 - Ưu tiên mở rộng subset theo template thật: **đường kẻ ngang neo** dưới quốc hiệu/tiêu ngữ (gần như văn bản hành chính VN nào cũng có) và **footnote** (`../notes/template-survey.md` §3).
 
 ### 2. LibreOffice qua Gotenberg (v0.1, mặc định ban đầu)
-- Gọi `POST /forms/libreoffice/convert` của Gotenberg (MIT) qua HTTP. Image chính thức `gotenberg/gotenberg:8` (~669 MiB đầy đủ, ~422 MiB biến thể chỉ LibreOffice).
+- Gọi `POST /forms/libreoffice/convert` của Gotenberg (MIT) qua HTTP. Image `gotenberg/gotenberg:9` (khoảng 1,6 GB khi giải nén; `docker/gotenberg.Dockerfile` thêm các font tương thích kích thước). Gotenberg 8 và 9 đều chạy: PDF/A được yêu cầu bằng trường `pdfa` ở bản 8 và `nativePdfa` ở bản 9, chọn theo `GET /version`.
 - Đóng gói font (Times New Roman, Arial, Calibri tương thích, font tiếng Việt phổ biến) vào image Gotenberg custom.
 - Hỗ trợ PDF/A qua tùy chọn của Gotenberg.
 

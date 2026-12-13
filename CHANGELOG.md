@@ -40,6 +40,7 @@ First usable version: DOCX templates filled from JSON, output as DOCX or PDF.
 - `bloomcast-fidelity` (`crates/fidelity`): rasterizes PDFs in process (hayro) and scores a PDF against a reference page by page — layout (ink density SSIM), pixel SSIM, ink difference, missing pages — with diff images; `compare` for any two PDFs, `report` for every fixture with Typst and LibreOffice against `reference-word.pdf` (or each other), `--check` against `visual_min_layout`.
 
 ### Server
+- Gotenberg 9 in the bundled image; PDF/A works with Gotenberg 8 and 9 (the form field is chosen from `GET /version`).
 - Stored, versioned templates in `BLOOMCAST_TEMPLATE_DIR`: `GET/POST /v1/templates`, `GET/PUT/DELETE /v1/templates/{id}`, `…/schema`, `…/file`; render, lint and schema by `template.id` (+ `version`). Uploads with errors are refused; re-uploading the same bytes adds no version.
 - Compiled templates cached in memory by SHA-256 (inline ones too).
 - `GET /openapi.json` (OpenAPI 3.1).
