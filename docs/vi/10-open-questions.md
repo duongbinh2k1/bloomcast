@@ -15,7 +15,7 @@
 | Q8 | Dùng `docx-rs` hay tự viết lớp OOXML | docx-rs / quick-xml tự viết | Đề xuất: **tự viết trên quick-xml** cho core — cần giữ nguyên byte các phần không đụng tới để không mất định dạng; docx-rs dựng mô hình đầy đủ nên dễ làm rơi thuộc tính lạ |
 
 ## Cần kiểm chứng (spike)
-- [ ] Chốt safe subset (đo office2pdf để tham chiếu): justify tiếng Việt, bảng gộp ô (rowspan hiện chỉ cảnh báo), lặp header bảng, NUMPAGES. Typst bản thân đã hỗ trợ `rowspan/colspan`, `table.header(repeat: true)` và `counter(page).final()`.
+- [x] Đã đo so với office2pdf (12/2026, `08-testing-fidelity.md`): backend Typst của docgen đạt điểm cao hơn trên template thật; gộp ô, lặp header bảng và NUMPAGES đã xong. Còn mở: safe subset mở rộng dần theo template thật. Mục gốc: chốt safe subset (đo office2pdf để tham chiếu): justify tiếng Việt, bảng gộp ô (rowspan hiện chỉ cảnh báo), lặp header bảng, NUMPAGES. Typst bản thân đã hỗ trợ `rowspan/colspan`, `table.header(repeat: true)` và `counter(page).final()`.
 - [ ] Độ lệch giữa Typst và Word trên template thật có chấp nhận được không.
 - [ ] Chuẩn hóa run xử lý được template Word thật (track changes, field, content control `w:sdt`).
 - [ ] Content control (`w:sdt`) — có nên hỗ trợ làm cách đánh dấu tag thay thế không.

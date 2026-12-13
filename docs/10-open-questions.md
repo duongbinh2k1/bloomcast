@@ -15,7 +15,7 @@
 | Q8 | Use `docx-rs` or our own OOXML layer | docx-rs / own on quick-xml | Proposal: **our own on quick-xml** for core — untouched parts must stay byte-identical so no formatting is lost; docx-rs builds a full model and easily drops unknown attributes |
 
 ## To verify (spikes)
-- [ ] Settle the safe subset (measure office2pdf as reference): Vietnamese justify, merged cells (rowspan currently only warns), repeated table headers, NUMPAGES. Typst itself supports `rowspan/colspan`, `table.header(repeat: true)` and `counter(page).final()`.
+- [x] Measured against office2pdf (Dec 2026, `08-testing-fidelity.md`): docgen's Typst backend scores higher on the real templates; merged cells, repeated headers and NUMPAGES are done. Still open: the safe subset grows with more real templates. Original item: settle the safe subset (measure office2pdf as reference): Vietnamese justify, merged cells (rowspan currently only warns), repeated table headers, NUMPAGES. Typst itself supports `rowspan/colspan`, `table.header(repeat: true)` and `counter(page).final()`.
 - [ ] Whether the difference between Typst and Word on real templates is acceptable.
 - [ ] Run normalization handles real Word templates (track changes, fields, content controls `w:sdt`).
 - [ ] Content controls (`w:sdt`) — should they be supported as an alternative way to mark tags?

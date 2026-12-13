@@ -37,7 +37,7 @@
 
 ## v0.3 — Fast path
 - [x] `docgen-convert` + Converter trait + Router (done early, in S9/T6).
-- [ ] Router picks the backend automatically; safe subset measured against office2pdf; W201 in the linter. (`engine=auto` falling back from Typst and W201 in the server's `/v1/lint` are done; measuring the subset against office2pdf is not.)
+- [x] Router picks the backend automatically; safe subset measured against office2pdf; W201 in the linter. (`engine=auto` falls back from Typst; W201 in the server's `/v1/lint`; against office2pdf see `08-testing-fidelity.md`.)
 - [x] Batch jobs + webhooks (`/v1/jobs`, in memory, ADR-0007).
 - [x] Sub-templates (`{{> name}}`, fixture `sub-templates`).
 
