@@ -1,5 +1,11 @@
 //! LibreOffice through Gotenberg (MIT): `POST /forms/libreoffice/convert`.
+//!
+//! PDF/A is asked for with a form field whose name changed in Gotenberg 9
+//! (`pdfa` became `nativePdfa`). Gotenberg 8 ignores the new name without an
+//! error and returns a plain PDF, so the version is read once from
+//! `GET /version` before the first PDF/A conversion.
 
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use reqwest::multipart::{Form, Part};
@@ -15,6 +21,9 @@ const MAX_ERROR_CHARS: usize = 300;
 pub struct Gotenberg {
     client: reqwest::Client,
     endpoint: String,
+    version_url: String,
+    /// The PDF/A field this instance understands, once known.
+    pdfa_field: Arc<OnceLock<&'static str>>,
 }
 
 impl Gotenberg {
@@ -24,20 +33,41 @@ impl Gotenberg {
             .timeout(timeout)
             .build()
             .map_err(|e| backend_error(&e))?;
+        let base = base_url.trim_end_matches('/');
         Ok(Self {
             client,
-            endpoint: format!(
-                "{}/forms/libreoffice/convert",
-                base_url.trim_end_matches('/')
-            ),
+            endpoint: format!("{base}/forms/libreoffice/convert"),
+            version_url: format!("{base}/version"),
+            pdfa_field: Arc::default(),
         })
+    }
+
+    /// `nativePdfa` from Gotenberg 9 on, `pdfa` before (or when the instance
+    /// has no `/version`). Not remembered when Gotenberg cannot be reached.
+    async fn pdfa_field(&self) -> Result<&'static str, ConvertError> {
+        if let Some(field) = self.pdfa_field.get() {
+            return Ok(field);
+        }
+        let response = self
+            .client
+            .get(&self.version_url)
+            .send()
+            .await
+            .map_err(|e| failure(&e))?;
+        let version = if response.status().is_success() {
+            response.text().await.map_err(|e| failure(&e))?
+        } else {
+            String::new()
+        };
+        let field = pdfa_field_for(&version);
+        Ok(self.pdfa_field.get_or_init(|| field))
     }
 
     async fn run(&self, input: Vec<u8>, request: ConvertRequest) -> Result<Vec<u8>, ConvertError> {
         let file = Part::bytes(input).file_name(format!("document.{}", request.input.extension()));
         let mut form = Form::new().part("files", file);
         if request.output == OutputFormat::PdfA2b {
-            form = form.text("pdfa", "PDF/A-2b");
+            form = form.text(self.pdfa_field().await?, "PDF/A-2b");
         }
         let response = self
             .client
@@ -78,6 +108,21 @@ impl Converter for Gotenberg {
     }
 }
 
+/// The PDF/A field for a `GET /version` answer such as `9.13.1`.
+fn pdfa_field_for(version: &str) -> &'static str {
+    let major = version
+        .trim()
+        .trim_matches('"')
+        .trim_start_matches('v')
+        .split('.')
+        .next()
+        .and_then(|m| m.parse::<u32>().ok());
+    match major {
+        Some(m) if m >= 9 => "nativePdfa",
+        _ => "pdfa",
+    }
+}
+
 fn failure(error: &reqwest::Error) -> ConvertError {
     if error.is_timeout() {
         ConvertError::Timeout { backend: NAME }
@@ -90,5 +135,20 @@ fn backend_error(error: &reqwest::Error) -> ConvertError {
     ConvertError::Backend {
         backend: NAME,
         message: error.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pdfa_field_for;
+
+    #[test]
+    fn pdfa_field_follows_the_major_version() {
+        assert_eq!(pdfa_field_for("9.13.1"), "nativePdfa");
+        assert_eq!(pdfa_field_for("10.0.0\n"), "nativePdfa");
+        assert_eq!(pdfa_field_for("\"v9.0.0\""), "nativePdfa");
+        assert_eq!(pdfa_field_for("8.40.0"), "pdfa");
+        assert_eq!(pdfa_field_for(""), "pdfa");
+        assert_eq!(pdfa_field_for("not a version"), "pdfa");
     }
 }

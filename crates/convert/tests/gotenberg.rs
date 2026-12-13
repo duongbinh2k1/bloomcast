@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use axum::extract::{Multipart, State};
 use axum::http::StatusCode;
-use axum::routing::post;
+use axum::routing::{get, post};
 use bloomcast_convert::{
     ConvertError, ConvertRequest, Converter, Gotenberg, InputFormat, OutputFormat, Router,
 };
@@ -22,6 +22,11 @@ enum Mode {
 type Seen = Arc<Mutex<Vec<(String, Option<String>, Vec<u8>)>>>;
 
 async fn fake(mode: Mode) -> (String, Seen) {
+    fake_version(mode, None).await
+}
+
+/// `version`: what `GET /version` answers; `None` for an instance without it.
+async fn fake_version(mode: Mode, version: Option<&'static str>) -> (String, Seen) {
     let seen: Seen = Arc::default();
     let handler = |State((mode, seen)): State<(Mode, Seen)>, mut form: Multipart| async move {
         while let Some(field) = form.next_field().await.unwrap() {
@@ -43,9 +48,12 @@ async fn fake(mode: Mode) -> (String, Seen) {
             }
         }
     };
-    let app = axum::Router::new()
+    let mut app = axum::Router::new()
         .route("/forms/libreoffice/convert", post(handler))
         .with_state((mode, Arc::clone(&seen)));
+    if let Some(version) = version {
+        app = app.route("/version", get(move || async move { version }));
+    }
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
@@ -73,21 +81,41 @@ async fn converts_and_sends_the_docx_as_a_file() {
     assert_eq!(seen[0].2, b"PK fake docx");
 }
 
-#[tokio::test]
-async fn pdf_a_is_requested_with_a_form_field() {
-    let (url, seen) = fake(Mode::Pdf).await;
+/// The PDF/A field sent to an instance answering `version` (twice, so the
+/// second conversion uses the remembered field).
+async fn pdf_a_field(version: Option<&'static str>) -> Vec<String> {
+    let (url, seen) = fake_version(Mode::Pdf, version).await;
     let gotenberg = Gotenberg::new(&url, Duration::from_secs(5)).unwrap();
     let request = ConvertRequest {
         output: OutputFormat::PdfA2b,
         ..DOCX
     };
-    gotenberg.convert(b"PK".to_vec(), request).await.unwrap();
+    for _ in 0..2 {
+        gotenberg.convert(b"PK".to_vec(), request).await.unwrap();
+    }
     let seen = seen.lock().unwrap();
-    assert!(
-        seen.iter()
-            .any(|(name, _, value)| name == "pdfa" && value == b"PDF/A-2b"),
-        "{seen:?}"
+    seen.iter()
+        .filter(|(_, file, value)| file.is_none() && value == b"PDF/A-2b")
+        .map(|(name, _, _)| name.clone())
+        .collect()
+}
+
+#[tokio::test]
+async fn pdf_a_uses_the_field_gotenberg_8_knows() {
+    assert_eq!(pdf_a_field(Some("8.40.0")).await, ["pdfa", "pdfa"]);
+}
+
+#[tokio::test]
+async fn pdf_a_uses_the_field_gotenberg_9_renamed() {
+    assert_eq!(
+        pdf_a_field(Some("9.13.1")).await,
+        ["nativePdfa", "nativePdfa"]
     );
+}
+
+#[tokio::test]
+async fn pdf_a_falls_back_to_the_old_field_without_a_version_route() {
+    assert_eq!(pdf_a_field(None).await, ["pdfa", "pdfa"]);
 }
 
 #[tokio::test]
