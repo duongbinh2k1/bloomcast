@@ -1,10 +1,12 @@
 [package]
 name = "bloomcast-ooxml"
-description = "Low-level, byte-preserving OOXML package reading and writing for bloomcast."
+description = "Low-level, byte-preserving OOXML package reading and writing for Bloomcast."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+repository.workspace = true
+homepage.workspace = true
 publish.workspace = true
 
 [dependencies]

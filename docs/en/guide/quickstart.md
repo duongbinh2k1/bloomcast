@@ -27,6 +27,15 @@ Total: {{sum items "amount" | money}} ({{sum items "amount" | words:"vi":"đồn
 
 ## 2. Check it
 
+The repository has ready-made templates under `fixtures/`; `fixtures/invoice-basic/` holds a `template.docx` and its `data.json`. The commands below use your own `invoice.docx`, or that one:
+
+```bash
+bloomcast lint fixtures/invoice-basic/template.docx
+bloomcast render -t fixtures/invoice-basic/template.docx -d fixtures/invoice-basic/data.json -o out.docx
+```
+
+For your own template:
+
 ```bash
 bloomcast lint invoice.docx                  # syntax errors with their location
 bloomcast schema invoice.docx > schema.json  # the JSON the template expects

@@ -1,10 +1,12 @@
 [package]
 name = "bloomcast-wasm"
-description = "WebAssembly binding of bloomcast (wasm-bindgen), for browsers and Node."
+description = "WebAssembly binding of Bloomcast (wasm-bindgen), for browsers and Node."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+repository.workspace = true
+homepage.workspace = true
 publish.workspace = true
 
 [lib]

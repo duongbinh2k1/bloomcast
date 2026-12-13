@@ -1,0 +1,26 @@
+# Weekly dependency updates, grouped per ecosystem so each is one pull request.
+# Typst crates and metafile are pinned on purpose (see docs/en/guide/pdf.md):
+# Dependabot still proposes them, review those by hand.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule: {interval: weekly}
+    groups:
+      cargo: {patterns: ["*"]}
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: {interval: weekly}
+    groups:
+      actions: {patterns: ["*"]}
+  - package-ecosystem: npm
+    directories: [/bindings/node, /site]
+    schedule: {interval: weekly}
+    groups:
+      npm: {patterns: ["*"]}
+  - package-ecosystem: pip
+    directory: /bindings/python
+    schedule: {interval: weekly}
+  - package-ecosystem: docker
+    directory: /docker
+    schedule: {interval: weekly}

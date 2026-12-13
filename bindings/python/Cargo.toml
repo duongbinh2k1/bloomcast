@@ -1,10 +1,12 @@
 [package]
 name = "bloomcast-python"
-description = "Python binding of bloomcast (PyO3 + maturin)."
+description = "Python binding of Bloomcast (PyO3 + maturin)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+repository.workspace = true
+homepage.workspace = true
 publish.workspace = true
 
 [lib]

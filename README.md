@@ -38,14 +38,16 @@ Bloomcast is not published yet; build it from source (Rust 1.89+):
 
 ```bash
 cargo build --release -p bloomcast-cli
-./target/release/bloomcast render -t invoice.docx -d data.json -o out.docx
+./target/release/bloomcast render -t fixtures/invoice-basic/template.docx \
+  -d fixtures/invoice-basic/data.json -o out.docx
 ```
 
 For PDF output, start the server and Gotenberg:
 
 ```bash
 docker compose -f docker/compose.yaml up -d --build
-curl -s localhost:8080/v1/render -F template=@invoice.docx -F data="$(cat data.json)" -F output=pdf -o out.pdf
+curl -s localhost:8080/v1/render -F template=@fixtures/invoice-basic/template.docx \
+  -F data="$(cat fixtures/invoice-basic/data.json)" -F output=pdf -o out.pdf
 ```
 
 Or from code:

@@ -27,6 +27,15 @@ Tổng cộng: {{sum items "amount" | money}} ({{sum items "amount" | words:"vi"
 
 ## 2. Kiểm tra
 
+Repo có sẵn template mẫu trong `fixtures/`; `fixtures/invoice-basic/` chứa `template.docx` và `data.json` của nó. Các lệnh dưới đây dùng `invoice.docx` của bạn, hoặc dùng file mẫu đó:
+
+```bash
+bloomcast lint fixtures/invoice-basic/template.docx
+bloomcast render -t fixtures/invoice-basic/template.docx -d fixtures/invoice-basic/data.json -o out.docx
+```
+
+Với template của bạn:
+
 ```bash
 bloomcast lint invoice.docx                  # lỗi cú pháp kèm vị trí
 bloomcast schema invoice.docx > schema.json  # JSON mà template cần

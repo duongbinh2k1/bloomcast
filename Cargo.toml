@@ -8,6 +8,10 @@ version = "0.0.0"
 edition = "2024"
 rust-version = "1.89"
 license = "Apache-2.0"
+repository = "https://github.com/duongbinh2k1/bloomcast"
+homepage = "https://duongbinh2k1.github.io/bloomcast/"
+keywords = ["docx", "template", "office", "pdf", "report"]
+categories = ["template-engine", "text-processing"]
 publish = false
 
 [workspace.dependencies]

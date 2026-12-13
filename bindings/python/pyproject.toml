@@ -4,14 +4,21 @@ build-backend = "maturin"
 
 [project]
 name = "bloomcast"
-description = "Fill JSON data into DOCX templates, keeping their formatting."
+description = "Fill JSON data into DOCX, XLSX and PPTX templates, keeping their formatting."
+keywords = ["docx", "xlsx", "pptx", "template", "office", "report"]
 requires-python = ">=3.9"
 license = "Apache-2.0"
 dynamic = ["version"]
 classifiers = [
     "Programming Language :: Rust",
     "Programming Language :: Python :: Implementation :: CPython",
+    "Topic :: Office/Business",
 ]
+
+[project.urls]
+Homepage = "https://duongbinh2k1.github.io/bloomcast/"
+Repository = "https://github.com/duongbinh2k1/bloomcast"
+Issues = "https://github.com/duongbinh2k1/bloomcast/issues"
 
 [tool.maturin]
 python-source = "python"
