@@ -20,7 +20,7 @@
   | 501 | `PDF_UNAVAILABLE` | PDF asked for, no converter configured |
   | 502 | `CONVERTER_FAILED` | Gotenberg failed or is unreachable |
   | 504 | `TIMEOUT` | over the time limit (render + conversion) |
-- `POST /v1/lint` takes the same template forms and answers `200 {"ok", "errors", "warnings"}`; with `data`, the data is checked against the template too (`04-template-syntax.md` §10; `options.strict` makes its problems errors).
+- `POST /v1/lint` takes the same template forms and answers `200 {"ok", "errors", "warnings"}`; with `data`, the data is checked against the template too (`04-template-syntax.md` §10; `options.strict` makes its problems errors). Its warnings include W201 for each feature a configured PDF backend cannot lay out.
 - `POST /v1/schema` takes the same template forms and answers `200` with the JSON Schema of the data; template errors are `422` as for render.
 - `GET /healthz` → `{"status": "ok", "pdf": ["libreoffice"]}` (open even with an API key).
 - **Configuration** (environment): `DOCGEN_ADDR` (`0.0.0.0:8080`), `DOCGEN_GOTENBERG_URL` (unset: PDF disabled), `DOCGEN_MAX_BODY_MB` (50), `DOCGEN_TIMEOUT_SECS` (60), `DOCGEN_API_KEY` (unset: open; a warning is logged). Renders run on the blocking pool, at most one per CPU at a time. Images must be inline (`{"data": …}`): the server has no image resolver yet.

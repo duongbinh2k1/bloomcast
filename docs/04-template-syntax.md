@@ -150,7 +150,8 @@ Example: `E002 Tag {{#each items}} is not closed — document.xml, table 1, row 
 | W102 | Value has the wrong type: printing a list/object, looping over a non-list, a value a formatter cannot use, unusable image data (lenient) |
 | W103 | Tag spans runs with different formatting → output takes the first run's formatting; reports both `rPr` so the author can fix it |
 | W104 | Template contains comments and `strip_comments` is off → internal notes stay in every generated document. `strip_comments` (on by default) removes the comment parts, their relationships and content types, and the comment markers |
-| W201 | Uses a feature outside the safe subset → PDF goes through LibreOffice |
+| W105 | Template contains tracked changes (insertions, deletions, formatting changes) → they stay in every generated document as revisions; one warning per part, at the first change, with counts. Accept or reject them in Word before saving the template |
+| W201 | Uses a feature a PDF backend cannot lay out (the Typst subset) → with `engine=auto` the PDF goes through the next backend (LibreOffice), with only that backend the PDF fails. Reported by the server's `/v1/lint`, from the backends it has, one warning per feature; unequal columns running past their page only show at conversion |
 
 ## 10. JSON Schema inference
 `CompiledTemplate::schema()` (CLI `docgen schema`, `POST /v1/schema`, Node `tpl.schema()`) gives the JSON Schema (draft 2020-12) of the data, inferred from the tags of every part (headers and footers included). A value must suit every tag that uses it:

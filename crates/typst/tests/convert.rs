@@ -1027,3 +1027,41 @@ fn columns_taller_than_their_page_are_not_balanced() {
         rendered.approximations
     );
 }
+
+#[test]
+fn subset_gaps_are_found_without_layout_and_described() {
+    let body = r#"<w:p><w:r><w:sym w:font="Wingdings" w:char="F0FC"/><w:t>Done</w:t></w:r></w:p>"#;
+    let gaps = docgen_typst::subset_gaps(&docx_with_body(body), &fonts()).unwrap();
+    assert_eq!(gaps.into_iter().collect::<Vec<_>>(), ["symbols"]);
+    let clean = docx_with_body("<w:p><w:r><w:t>Plain</w:t></w:r></w:p>");
+    assert!(
+        docgen_typst::subset_gaps(&clean, &fonts())
+            .unwrap()
+            .is_empty()
+    );
+    // Every feature the backend reports has a description.
+    let source = [
+        include_str!("../src/parse/mod.rs"),
+        include_str!("../src/parse/media.rs"),
+        include_str!("../src/parse/table.rs"),
+        include_str!("../src/parse/frames.rs"),
+        include_str!("../src/typst_gen/mod.rs"),
+        include_str!("../src/typst_gen/columns.rs"),
+        include_str!("../src/typst_gen/frames.rs"),
+        include_str!("../src/typst_gen/wrap.rs"),
+        include_str!("../src/typst_gen/table.rs"),
+        include_str!("../src/lib.rs"),
+    ]
+    .concat();
+    let mut checked = 0;
+    for chunk in source.split("unsupported.insert(\"").skip(1) {
+        let feature = &chunk[..chunk.find('"').unwrap()];
+        assert_ne!(
+            docgen_typst::describe(feature),
+            docgen_typst::describe("?"),
+            "{feature}"
+        );
+        checked += 1;
+    }
+    assert!(checked >= 10, "{checked}");
+}

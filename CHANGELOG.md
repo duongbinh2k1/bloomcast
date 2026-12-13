@@ -20,14 +20,14 @@ First usable version: DOCX templates filled from JSON, output as DOCX or PDF.
 - Tags split across runs by Word are merged (W103 when the runs differ in formatting); template formatting is kept.
 - Compile once (serializable IR), render many; deterministic output.
 - Duplicate IDs from repetition made unique; empty cells/tables repaired.
-- Comments stripped by default (W104 when kept).
+- Comments stripped by default (W104 when kept); tracked changes left in a template are a warning (W105).
 - Errors and warnings with locations (part, paragraph, table cell, snippet); strict mode turns data warnings into E011.
 - JSON Schema of the data inferred from the tags (`CompiledTemplate::schema`), and data checked against it without rendering (`Engine::validate`: W101/W102 with JSON Pointers, also for tags a condition would skip).
 - Safety limits on packages (zip bomb, zip slip, DTD); templates cannot run code or read files.
 
 ### Tools
 - CLI: `docgen lint` (text/JSON, `--data` to check data), `docgen schema`, `docgen render` (stdin/stdout, `--strict`, `--locale`, `--image-dir`).
-- Server: `POST /v1/render` (DOCX, PDF, PDF/A through Gotenberg), `POST /v1/lint` (with optional `data`), `POST /v1/schema`, `GET /healthz`; Docker compose with fonts.
+- Server: `POST /v1/render` (DOCX, PDF, PDF/A through Gotenberg), `POST /v1/lint` (with optional `data`; W201 for features a PDF backend cannot lay out), `POST /v1/schema`, `GET /healthz`; Docker compose with fonts.
 - In-process Typst PDF backend (experimental, `DOCGEN_FONT_DIR`): paragraphs, styles, tables, lists, footnotes, headers/footers with page numbers, pictures, paragraph borders and shading, sections, endnotes, columns, tab stops with leaders, text wrapped around pictures at the column edge, frames and drop caps, EMF/WMF and legacy VML pictures, columns of unequal widths that fit on their page, lines between columns, columns balanced before a continuous break; vertical layout follows Word's rules closely enough that page breaks on real templates land on the same word as Word's. `engine=auto` tries it first and falls back to LibreOffice for documents outside its subset (`DOCGEN_AUTO_ORDER`, `X-Docgen-Fallback`).
 - Node binding: `Engine`, `compile`, `render`, `renderWithReport`, `renderAsync`, `lint` (with optional data), `schema`, `DocgenError`.
 

@@ -18,7 +18,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use docgen_convert::{ConvertError, ConvertFuture, ConvertRequest, Converter, OutputFormat};
+use docgen_convert::{ConvertError, ConvertFuture, ConvertRequest, Converter, Gap, OutputFormat};
 use typst_layout::PagedDocument;
 
 pub use fonts::{FontSet, LineMetrics};
@@ -90,6 +90,40 @@ pub struct Rendered {
 /// Reads a DOCX into the model without typesetting (for linting and tests).
 pub fn read_model(docx: &[u8]) -> Result<model::Document, Error> {
     parse::read(docx)
+}
+
+/// Features of a DOCX outside the Typst subset that show without layout:
+/// those found reading it and writing the markup. Layout can still refuse
+/// unequal columns that run past their page.
+pub fn subset_gaps(docx: &[u8], fonts: &FontSet) -> Result<BTreeSet<&'static str>, Error> {
+    let document = parse::read(docx)?;
+    let mut gaps = document.unsupported.clone();
+    gaps.extend(typst_gen::generate(&document, fonts).unsupported);
+    Ok(gaps)
+}
+
+/// What a feature name from [`Error::Unsupported`] or [`subset_gaps`]
+/// means, for template authors.
+pub fn describe(feature: &str) -> &'static str {
+    match feature {
+        "alt-chunks" => "an embedded document (altChunk)",
+        "endnotes" => "an endnote inside a footnote, with a custom mark, or missing",
+        "equations" => "an equation",
+        "floating-tables" => "a floating table",
+        "footnotes" => "a footnote inside a footnote, with a custom mark, or missing",
+        "frames" => "a frame Typst cannot place (from the page, centred or without a width)",
+        "images" => "a picture that cannot be read",
+        "shapes" => "a shape, text box, chart, SmartArt or WordArt",
+        "symbols" => "a symbol character (Insert → Symbol)",
+        "text-wrap" => {
+            "text wrapped around a picture in a table cell, header or footer, or centred or placed from the page"
+        }
+        "unequal-columns" => {
+            "columns of unequal widths whose text flows from one column to the next"
+        }
+        "uneven-rows" => "a table row that starts after the first grid column",
+        _ => "a feature outside the subset",
+    }
 }
 
 /// The Typst source for a DOCX (best effort), for inspection.
@@ -248,6 +282,21 @@ impl TypstConverter {
 impl Converter for TypstConverter {
     fn name(&self) -> &'static str {
         NAME
+    }
+
+    fn gaps(&self, docx: &[u8]) -> Vec<Gap> {
+        // A package Typst cannot read at all fails the conversion the same
+        // way; the lint already reports why.
+        subset_gaps(docx, &self.fonts)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|feature| Gap {
+                backend: NAME,
+                feature,
+                description: describe(feature),
+                next: None,
+            })
+            .collect()
     }
 
     fn convert(&self, input: Vec<u8>, request: ConvertRequest) -> ConvertFuture<'_> {

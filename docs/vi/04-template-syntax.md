@@ -150,7 +150,8 @@ Ví dụ: `E002 Tag {{#each items}} chưa được đóng — document.xml, bả
 | W102 | Giá trị sai kiểu: in một mảng/object, lặp qua thứ không phải mảng, giá trị formatter không dùng được, dữ liệu ảnh không dùng được (lenient) |
 | W103 | Tag trải qua nhiều run khác định dạng → output lấy định dạng của run đầu; báo hai `rPr` khác nhau để người soạn sửa |
 | W104 | Template có comment mà `strip_comments` bị tắt → ghi chú nội bộ nằm trong mọi văn bản sinh ra. `strip_comments` (bật mặc định) xóa part comment, relationship, content type và các dấu comment |
-| W201 | Dùng tính năng ngoài safe subset → PDF sẽ đi LibreOffice |
+| W105 | Template còn thay đổi được theo dõi (track changes: chèn, xoá, đổi định dạng) → chúng nằm lại trong mọi tài liệu sinh ra dưới dạng revision; mỗi part một cảnh báo, tại thay đổi đầu tiên, kèm số lượng. Hãy chấp nhận hoặc từ chối chúng trong Word trước khi lưu template |
+| W201 | Dùng tính năng mà một backend PDF không dàn được (subset của Typst) → với `engine=auto` PDF đi backend kế tiếp (LibreOffice), nếu chỉ có backend đó thì PDF lỗi. Do `/v1/lint` của server báo, theo các backend server có, mỗi tính năng một cảnh báo; cột không đều tràn trang chỉ lộ ra lúc chuyển đổi |
 
 ## 10. Suy ra JSON Schema
 `CompiledTemplate::schema()` (CLI `docgen schema`, `POST /v1/schema`, Node `tpl.schema()`) trả JSON Schema (draft 2020-12) của dữ liệu, suy từ tag của mọi part (cả header và footer). Một giá trị phải hợp với mọi tag dùng nó:

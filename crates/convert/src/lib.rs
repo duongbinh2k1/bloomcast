@@ -72,11 +72,31 @@ pub struct Converted {
 pub type ConvertFuture<'a> =
     Pin<Box<dyn Future<Output = Result<Vec<u8>, ConvertError>> + Send + 'a>>;
 
+/// A feature of a document a backend cannot lay out, found without
+/// converting it (W201 in the lint report).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Gap {
+    pub backend: &'static str,
+    /// Short name, as in `ConvertError::Unsupported`.
+    pub feature: &'static str,
+    /// What it is, for template authors.
+    pub description: &'static str,
+    /// With `engine=auto`, the backend tried next (set by `Router::gaps`);
+    /// `None` when no other backend is configured, so the PDF fails.
+    pub next: Option<&'static str>,
+}
+
 /// A PDF backend.
 pub trait Converter: Send + Sync {
     /// Name used in `engine=` and the `X-Docgen-Engine` header.
     fn name(&self) -> &'static str;
     fn convert(&self, input: Vec<u8>, request: ConvertRequest) -> ConvertFuture<'_>;
+    /// Features of a DOCX this backend cannot lay out, as far as can be told
+    /// without converting it (CPU-bound). Backends that take any DOCX have
+    /// none.
+    fn gaps(&self, _docx: &[u8]) -> Vec<Gap> {
+        Vec::new()
+    }
 }
 
 /// Picks a backend: the one asked for by name, or for `"auto"` each in the
@@ -123,6 +143,23 @@ impl Router {
         } else {
             ordered
         }
+    }
+
+    /// What the backends `auto` tries cannot lay out in `docx`, each with
+    /// the backend `auto` goes on to.
+    pub fn gaps(&self, docx: &[u8]) -> Vec<Gap> {
+        let backends = self.auto_backends();
+        let mut gaps = Vec::new();
+        for (i, backend) in backends.iter().enumerate() {
+            let next = backends.get(i + 1).map(|b| b.name());
+            gaps.extend(
+                backend
+                    .gaps(docx)
+                    .into_iter()
+                    .map(|gap| Gap { next, ..gap }),
+            );
+        }
+        gaps
     }
 
     /// The backend for `engine`; for `"auto"`, the first one `auto` tries.

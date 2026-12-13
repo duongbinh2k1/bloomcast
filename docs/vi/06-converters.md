@@ -74,7 +74,7 @@ DOCX đã render → crate ooxml (docgen) → DocModel (safe subset) → mã Typ
 | Ngắt trang | Thủ công |
 
 - **Ngoài subset** (→ LibreOffice): textbox, chữ bao quanh ảnh mà backend không dàn được (ảnh trong ô bảng, căn giữa hoặc đặt theo trang), cột không đều nhau mà chữ chảy từ cột này sang cột kia, SmartArt, biểu đồ, WordArt, field phức tạp (TOC…).
-- Linter ghi cảnh báo W201 cho từng tính năng ngoài subset.
+- `/v1/lint` của server ghi cảnh báo W201 cho từng tính năng ngoài subset (`Converter::gaps`, `docgen_typst::subset_gaps`: tìm khi đọc tài liệu và sinh markup, không cần dàn trang; `describe` gọi tên từng tính năng cho người soạn template). CLI và binding Node không mang backend Typst nên không báo cảnh báo này.
 - Ưu tiên mở rộng subset theo template thật: **đường kẻ ngang neo** dưới quốc hiệu/tiêu ngữ (gần như văn bản hành chính VN nào cũng có) và **footnote** (`15-template-survey.md` §3).
 
 ### 2. LibreOffice qua Gotenberg (v0.1, mặc định ban đầu)

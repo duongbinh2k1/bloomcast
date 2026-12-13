@@ -258,3 +258,44 @@ async fn auto_order_left_empty_keeps_registration_order() {
     assert_eq!(converted.backend, "first");
     assert_eq!(converted.fallback, None);
 }
+
+/// A backend that cannot lay out one feature.
+struct Picky(&'static str);
+
+impl docgen_convert::Converter for Picky {
+    fn name(&self) -> &'static str {
+        self.0
+    }
+
+    fn convert(
+        &self,
+        _input: Vec<u8>,
+        _request: ConvertRequest,
+    ) -> docgen_convert::ConvertFuture<'_> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    fn gaps(&self, _docx: &[u8]) -> Vec<docgen_convert::Gap> {
+        vec![docgen_convert::Gap {
+            backend: self.0,
+            feature: "shapes",
+            description: "a shape",
+            next: None,
+        }]
+    }
+}
+
+#[test]
+fn gaps_name_the_backend_auto_goes_on_to() {
+    let router = Router::default()
+        .with(Arc::new(Picky("typst")))
+        .with(Fake::new("libreoffice", Ok(b"%PDF")))
+        .auto_order(["typst", "libreoffice"]);
+    let gaps = router.gaps(b"docx");
+    assert_eq!(gaps.len(), 1);
+    assert_eq!(gaps[0].next, Some("libreoffice"));
+    // Alone, the PDF has nowhere else to go.
+    let alone = Router::default().with(Arc::new(Picky("typst")));
+    assert_eq!(alone.gaps(b"docx")[0].next, None);
+    assert!(Router::default().gaps(b"docx").is_empty());
+}

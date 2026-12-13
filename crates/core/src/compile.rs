@@ -165,6 +165,7 @@ impl Engine {
                 Err(errors) => diagnostics.extend(errors),
             }
         }
+        diagnostics.extend(crate::track_changes::warnings(&package)?);
         if !self.options.strip_comments {
             diagnostics.extend(comments::comment_parts(&package)?.into_iter().take(1).map(|part| {
                 let message = "the template has comments; they stay in every document generated (use the strip_comments option to remove them)".to_string();

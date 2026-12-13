@@ -74,7 +74,7 @@ Rendered DOCX → docgen ooxml crate → DocModel (safe subset) → Typst source
 | Page breaks | Manual |
 
 - **Outside the subset** (→ LibreOffice): text boxes, text wrap the backend cannot lay out (pictures in cells, centred or page-placed), unequal columns whose text flows from one column to the next, SmartArt, charts, WordArt, complex fields (TOC…).
-- The linter emits a W201 warning for each feature outside the subset.
+- The server's `/v1/lint` emits a W201 warning for each feature outside the subset (`Converter::gaps`, `docgen_typst::subset_gaps`: found reading the document and writing the markup, without layout; `describe` names each feature for authors). The CLI and the Node binding do not carry the Typst backend, so they do not report it.
 - Extend the subset based on real templates first: **anchored horizontal lines** under the national motto/heading (nearly every Vietnamese administrative document has one) and **footnotes** (`15-template-survey.md` §3).
 
 ### 2. LibreOffice via Gotenberg (v0.1, the initial default)

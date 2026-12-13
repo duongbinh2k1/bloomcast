@@ -20,7 +20,7 @@
   | 501 | `PDF_UNAVAILABLE` | xin PDF nhưng chưa cấu hình converter |
   | 502 | `CONVERTER_FAILED` | Gotenberg lỗi hoặc không kết nối được |
   | 504 | `TIMEOUT` | quá thời gian cho phép (render + chuyển đổi) |
-- `POST /v1/lint` nhận template theo cùng các cách trên, trả `200 {"ok", "errors", "warnings"}`; khi có `data`, dữ liệu cũng được kiểm theo template (`04-template-syntax.md` §10; `options.strict` biến vấn đề thành lỗi).
+- `POST /v1/lint` nhận template theo cùng các cách trên, trả `200 {"ok", "errors", "warnings"}`; khi có `data`, dữ liệu cũng được kiểm theo template (`04-template-syntax.md` §10; `options.strict` biến vấn đề thành lỗi). Cảnh báo có thêm W201 cho từng tính năng mà backend PDF đã cấu hình không dàn được.
 - `POST /v1/schema` nhận template theo cùng các cách trên, trả `200` kèm JSON Schema của dữ liệu; lỗi template là `422` như khi render.
 - `GET /healthz` → `{"status": "ok", "pdf": ["libreoffice"]}` (không cần API key).
 - **Cấu hình** (biến môi trường): `DOCGEN_ADDR` (`0.0.0.0:8080`), `DOCGEN_GOTENBERG_URL` (không đặt: tắt PDF), `DOCGEN_MAX_BODY_MB` (50), `DOCGEN_TIMEOUT_SECS` (60), `DOCGEN_API_KEY` (không đặt: mở; có ghi cảnh báo vào log). Việc render chạy trên blocking pool, mỗi lúc tối đa một lượt mỗi CPU. Ảnh phải gửi kèm (`{"data": …}`): server chưa có image resolver.

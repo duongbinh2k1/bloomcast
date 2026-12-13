@@ -50,7 +50,7 @@ A DOCX is a zip file containing XML parts:
 | Empty table cell after removing content | Every `<w:tc>` must keep at least one `<w:p>` |
 | Numbered lists when repeating paragraphs | Keep `w:numPr`; optional numbering restart (v1) |
 | Tags in headers/footers | Render like document.xml, context = root |
-| Track changes left in the template | Linter warns; optional accept-all before compiling |
+| Track changes left in the template | W105 at compile (one per part, with counts); optional accept-all before compiling: not yet |
 | Lone `{` in normal text | Only `{{` starts a tag; never merge beyond the current paragraph |
 | Deleted text (`w:delText`) or field code (`w:instrText`) containing `{{` | Only search for tags in `<w:t>`; ignore `delText`/`instrText` |
 | Other elements (`w:tab`, `w:br`, `w:drawing`, `fldChar`) inside a tag | Error with location, never silently removed |

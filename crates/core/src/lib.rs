@@ -14,6 +14,7 @@ pub mod normalize;
 pub mod render;
 mod schema;
 pub mod syntax;
+mod track_changes;
 
 pub use compile::{CompiledPart, CompiledTemplate, Engine, Options, Rendered};
 pub use diagnostic::{CODES, Diagnostic, Location, TableCell};

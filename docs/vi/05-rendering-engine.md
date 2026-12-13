@@ -50,7 +50,7 @@ DOCX là file zip chứa các part XML:
 | Ô bảng rỗng sau khi xóa nội dung | Mỗi `<w:tc>` phải còn ít nhất một `<w:p>` |
 | Danh sách đánh số khi lặp đoạn | Giữ `w:numPr`; tùy chọn restart numbering (v1) |
 | Header/footer có tag | Render như document.xml, context = root |
-| Track changes còn trong template | Linter cảnh báo; tùy chọn accept-all trước khi compile |
+| Track changes còn trong template | W105 lúc compile (mỗi part một cảnh báo, kèm số lượng); tùy chọn accept-all trước khi compile: chưa có |
 | `{` lẻ trong văn bản thường | Chỉ coi là tag khi gặp `{{`; không bao giờ gom vượt quá đoạn hiện tại |
 | Chữ đã xóa (`w:delText`) hoặc mã field (`w:instrText`) có `{{` | Chỉ tìm tag trong `<w:t>`; bỏ qua `delText`/`instrText` |
 | Phần tử khác (`w:tab`, `w:br`, `w:drawing`, `fldChar`) nằm giữa một tag | Lỗi có vị trí, không xóa im lặng |

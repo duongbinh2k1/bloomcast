@@ -110,7 +110,9 @@ pub(crate) async fn lint(
         let job = Job::read(request).await?;
         let engine = Engine::new(options(&job.options));
         let _permit = state.renders.acquire().await.map_err(ApiError::internal)?;
-        // Data, when given, is checked against what the template expects.
+        let converters = state.converters.clone();
+        // Data, when given, is checked against what the template expects;
+        // PDF backends say what they cannot lay out (W201).
         let diagnostics =
             tokio::task::spawn_blocking(move || match engine.compile(&job.template) {
                 Ok(compiled) => {
@@ -118,6 +120,7 @@ pub(crate) async fn lint(
                     if !job.data.is_null() {
                         diagnostics.extend(engine.validate(&compiled, &job.data));
                     }
+                    diagnostics.extend(converters.gaps(&job.template).iter().map(gap));
                     Ok(diagnostics)
                 }
                 Err(CoreError::Template(diagnostics)) => Ok(diagnostics),
@@ -153,6 +156,30 @@ pub(crate) async fn schema(
     })
     .await
     .map_err(|_| ApiError::timeout())?
+}
+
+/// W201 for one feature a PDF backend cannot lay out.
+fn gap(gap: &docgen_convert::Gap) -> Diagnostic {
+    let then = match gap.next {
+        Some(next) => format!("engine=auto converts the PDF with {next} instead"),
+        None => format!(
+            "engine={} fails, and no other PDF backend is configured",
+            gap.backend
+        ),
+    };
+    Diagnostic {
+        code: "W201",
+        message: format!(
+            "the {} PDF backend cannot lay out {} ({}): {then}",
+            gap.backend, gap.description, gap.feature
+        ),
+        location: docgen_core::Location {
+            part: "word/document.xml".to_string(),
+            paragraph: 0,
+            table: None,
+            snippet: String::new(),
+        },
+    }
 }
 
 fn options(request: &RenderOptions) -> Options {

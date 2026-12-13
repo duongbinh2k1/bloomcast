@@ -596,3 +596,48 @@ async fn lint_checks_data_and_schema_describes_it() {
     .await;
     assert_eq!(failed.status, StatusCode::UNPROCESSABLE_ENTITY);
 }
+
+/// A PDF backend that cannot lay out shapes.
+struct NoShapes;
+
+impl docgen_convert::Converter for NoShapes {
+    fn name(&self) -> &'static str {
+        "typst"
+    }
+
+    fn convert(
+        &self,
+        _input: Vec<u8>,
+        _request: docgen_convert::ConvertRequest,
+    ) -> docgen_convert::ConvertFuture<'_> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    fn gaps(&self, _docx: &[u8]) -> Vec<docgen_convert::Gap> {
+        vec![docgen_convert::Gap {
+            backend: "typst",
+            feature: "shapes",
+            description: "a shape",
+            next: None,
+        }]
+    }
+}
+
+#[tokio::test]
+async fn lint_reports_what_pdf_backends_cannot_lay_out() {
+    let router = Router::default().with(Arc::new(NoShapes));
+    let report = call(
+        app(router, config()),
+        post_json("/v1/lint", &json!({"template": {"inline": hello()}})),
+    )
+    .await
+    .json();
+    assert_eq!(report["ok"], true);
+    let w201 = &report["warnings"][0];
+    assert_eq!(w201["code"], "W201", "{report}");
+    let message = w201["message"].as_str().unwrap();
+    assert!(
+        message.contains("cannot lay out a shape (shapes)") && message.contains("fails"),
+        "{message}"
+    );
+}

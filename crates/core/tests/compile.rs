@@ -284,3 +284,35 @@ fn comments_can_be_kept() {
     let document = String::from_utf8(out.part("word/document.xml").unwrap().to_vec()).unwrap();
     assert!(document.contains("commentReference"));
 }
+
+#[test]
+fn tracked_changes_are_a_warning_per_part() {
+    let body = concat!(
+        "<w:p><w:r><w:t>{{name}}</w:t></w:r></w:p>",
+        r#"<w:p><w:ins w:id="1" w:author="A"><w:r><w:t>new</w:t></w:r></w:ins>"#,
+        r#"<w:del w:id="2" w:author="A"><w:r><w:delText>old</w:delText></w:r></w:del>"#,
+        r#"<w:del w:id="3" w:author="A"><w:r><w:delText>older</w:delText></w:r></w:del></w:p>"#,
+    );
+    let header =
+        r#"<w:p><w:pPr><w:pPrChange w:id="4" w:author="A"><w:pPr/></w:pPrChange></w:pPr></w:p>"#;
+    let compiled = Engine::default().compile(&docx(body, header)).unwrap();
+    let w105: Vec<String> = compiled
+        .diagnostics
+        .iter()
+        .filter(|d| d.code == "W105")
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(w105.len(), 2, "{w105:?}");
+    assert!(
+        w105[0].contains("(2 deletions, 1 insertion)") && w105[0].contains("paragraph 2"),
+        "{}",
+        w105[0]
+    );
+    assert!(w105[1].contains("1 formatting change"), "{}", w105[1]);
+    assert!(w105[1].contains("header1.xml"), "{}", w105[1]);
+
+    let clean = Engine::default()
+        .compile(&docx("<w:p><w:r><w:t>{{name}}</w:t></w:r></w:p>", ""))
+        .unwrap();
+    assert!(clean.diagnostics.iter().all(|d| d.code != "W105"));
+}

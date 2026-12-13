@@ -40,6 +40,9 @@ impl fmt::Display for Location {
                 cell.table, cell.row, cell.cell
             )?;
         }
+        if self.snippet.is_empty() {
+            return Ok(());
+        }
         write!(f, ": \"…{}…\"", self.snippet)
     }
 }
@@ -67,7 +70,7 @@ impl fmt::Display for Diagnostic {
 /// Every diagnostic code docgen emits (`docs/04-template-syntax.md` §9).
 pub const CODES: &[&str] = &[
     "E001", "E002", "E003", "E004", "E005", "E006", "E007", "E008", "E009", "E010", "E011", "E999",
-    "W101", "W102", "W103", "W104", "W201",
+    "W101", "W102", "W103", "W104", "W105", "W201",
 ];
 
 /// Deserialized form of [`Diagnostic`]: the code is matched against [`CODES`].

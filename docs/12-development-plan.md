@@ -96,7 +96,7 @@
 **Definition of done for v0.1**: the full v0.1 checklist in `09-roadmap.md` + the 10 real M0 templates render correctly (reviewed by hand) + fuzzing runs ≥ 1 hour without a crash.
 
 ## v0.2 — Template author experience (outline)
-1. Full linter + JSON Schema generation + data validation against the schema. **JSON Schema and data checks done (`docs/04-template-syntax.md` §10; CLI, server, Node); W201 from the Typst subset and track-change warnings left.**
+1. Full linter + JSON Schema generation + data validation against the schema. **Done: JSON Schema and data checks (`docs/04-template-syntax.md` §10; CLI, server, Node), W105 for tracked changes, W201 from the PDF backends in the server's `/v1/lint`.**
 2. Server: versioned template management (`TemplateStore` on the filesystem), `/lint`, `/schema`, API keys, OpenAPI (`utoipa`).
 3. Python binding (PyO3 + maturin), WASM (wasm-bindgen) + a preview demo page.
 4. Visual regression: PDF → PNG, pixel/SSIM comparison; fidelity report in CI.
