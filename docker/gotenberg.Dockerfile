@@ -2,7 +2,7 @@
 # the template's line breaks and page breaks:
 #   Calibri → Carlito, Cambria → Caladea, Times New Roman/Arial/Courier New →
 #   Liberation, plus Noto for Vietnamese and other scripts.
-FROM gotenberg/gotenberg:8
+FROM gotenberg/gotenberg:9
 USER root
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
