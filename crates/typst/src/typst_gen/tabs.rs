@@ -7,7 +7,9 @@
 //!
 //! The pen follows the line: when a piece of text wraps, its end on the last
 //! line is found by measuring, and a tab whose stop lies past the line's end
-//! starts a new line, as in Word.
+//! starts a new line, as in Word. Each tab carries a zero-width character in
+//! its run's font: Typst drops a paragraph's last line when it holds only
+//! spacing, where Word keeps a line of tabs.
 
 use std::fmt::Write;
 
@@ -28,8 +30,9 @@ pub(super) const HELPERS: &str = "\
 #let docgen-pen(pen, piece, left, end) = {
   let width = measure(piece).width
   if pen + width <= end + 0.01pt { return pen + width }
-  // Wrapped: the widest box that still fits after it on its last line.
-  let lines(room) = measure(block(width: end - left, par(justify: false, first-line-indent: 0pt, hanging-indent: 0pt)[#h(pen - left)#piece#box(width: room)])).height
+  // Wrapped: the widest box that still fits after it on its last line. The
+  // box holds a character: a line with no text in it would have no height.
+  let lines(room) = measure(block(width: end - left, par(justify: false, first-line-indent: 0pt, hanging-indent: 0pt)[#h(pen - left)#piece#box(width: room)[\u{200B}]])).height
   let height = lines(0pt)
   let (lo, hi) = (0pt, end - left)
   for _ in range(12) {
@@ -38,7 +41,7 @@ pub(super) const HELPERS: &str = "\
   }
   end - lo
 }
-#let docgen-fill(advance, leader, style) = if leader == none { h(advance) } else { box(width: advance, repeat(style(leader))) }
+#let docgen-fill(advance, leader, style) = (if leader == none { h(advance) } else { box(width: advance, repeat(style(leader))) }) + style(\"\u{200B}\")
 ";
 
 impl Generator<'_> {

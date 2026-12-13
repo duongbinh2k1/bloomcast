@@ -23,6 +23,7 @@ First usable version: DOCX templates filled from JSON, output as DOCX or PDF.
 - Vertical cell merges in row loops: `{{#each items merge="field"}}` merges the cells showing the field over consecutive rows with the same value (`w:vMerge`, cell properties kept); E005 when misused. Fixture `table-vertical-merge`.
 
 ### Fidelity
+- Typst backend: lines break one at a time as in Word (`linebreaks: "simple"`), words with a slash inside stay whole, the pen after wrapped text before a tab is measured right, and a paragraph's last line of tabs keeps its height.
 - Typst backend: tables wider than their column keep a right or centre alignment (running past the left margin as in Word); row minimum heights (`w:trHeight`) are kept; widow control is on unless turned off, as Word and LibreOffice lay it out.
 - Typst backend: a centred or right-aligned paragraph keeps its first-line indent (Typst only indents start-aligned text), so date and signature blocks sit in the right half as in Word; the empty rest of a paragraph after a page or column break takes no line (measured against Word 2016 PDFs; the old note said otherwise).
 - `docgen-fidelity` (`crates/fidelity`): rasterizes PDFs in process (hayro) and scores a PDF against a reference page by page — layout (ink density SSIM), pixel SSIM, ink difference, missing pages — with diff images; `compare` for any two PDFs, `report` for every fixture with Typst and LibreOffice against `reference-word.pdf` (or each other), `--check` against `visual_min_layout`.

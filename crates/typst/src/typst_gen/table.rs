@@ -251,7 +251,7 @@ fn clusters(text: &str) -> impl Iterator<Item = &str> {
 }
 
 /// A mandatory line break inside a Typst string.
-const LINE_SEPARATOR: char = '\u{2028}';
+pub(super) const LINE_SEPARATOR: char = '\u{2028}';
 
 fn is_combining(c: char) -> bool {
     matches!(u32::from(c), 0x0300..=0x036F | 0x1AB0..=0x1AFF | 0x1DC0..=0x1DFF | 0x20D0..=0x20FF | 0xFE20..=0xFE2F)

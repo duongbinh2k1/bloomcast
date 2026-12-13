@@ -22,7 +22,7 @@ use crate::model::{
 };
 use decoration::Frame;
 use page::{anchor_code, image_call};
-use table::breakable_words;
+use table::{LINE_SEPARATOR, breakable_words};
 
 pub use columns::{OVERFLOW_LABEL, UNBALANCED_LABEL};
 
@@ -193,9 +193,11 @@ impl Generator<'_> {
         // Word's separator is a 2" rule in a paragraph of its own between
         // the text and the notes.
         let (above, below) = self.line_box(separator);
+        // Word breaks lines one at a time, filling each before the next;
+        // Typst would weigh a justified paragraph's breaks all together.
         let _ = writeln!(
             self.out,
-            "#set par(spacing: 0pt, leading: 0pt, justify: false)\n#set block(spacing: 0pt)\n\
+            "#set par(spacing: 0pt, leading: 0pt, justify: false, linebreaks: \"simple\")\n#set block(spacing: 0pt)\n\
              #set footnote.entry(separator: line(length: 144pt, stroke: 0.5pt), clearance: {}, gap: 0pt, indent: 0pt)",
             pt(above + below),
         );
@@ -584,7 +586,7 @@ impl Generator<'_> {
             }
             _ => text,
         };
-        self.styled(props, &family, &format!("#{}", string(&text)));
+        self.styled(props, &family, &slashed_words_kept(&text));
     }
 
     /// `body` (Typst markup) in the run's font, size, weight and decorations.
@@ -637,6 +639,38 @@ impl Generator<'_> {
 
 /// Space after a label wider than its hanging indent.
 const LABEL_GAP: f64 = 6.0;
+
+/// `text` as Typst code, a word with a slash inside (`a/b`) boxed whole:
+/// Word keeps it on one line, where Unicode (and Typst) may break after the
+/// slash. A box keeps the text as it is for copying and searching, unlike a
+/// joiner character. A word too wide for its line was already cut at its
+/// slashes by a line separator, so such pieces are left free.
+fn slashed_words_kept(text: &str) -> String {
+    let inner_slash =
+        |word: &str| word.trim_end_matches('/').contains('/') && !word.contains(LINE_SEPARATOR);
+    if !text.split_whitespace().any(inner_slash) {
+        return format!("#{}", string(text));
+    }
+    let mut out = String::new();
+    let mut plain = String::new();
+    for piece in text.split_inclusive(char::is_whitespace) {
+        let word = piece.trim_end_matches(char::is_whitespace);
+        if inner_slash(word) {
+            if !plain.is_empty() {
+                let _ = write!(out, "#{}", string(&plain));
+                plain.clear();
+            }
+            let _ = write!(out, "#box[#{}]", string(word));
+            plain.push_str(&piece[word.len()..]);
+        } else {
+            plain.push_str(piece);
+        }
+    }
+    if !plain.is_empty() {
+        let _ = write!(out, "#{}", string(&plain));
+    }
+    out
+}
 
 #[cfg(test)]
 mod tests {

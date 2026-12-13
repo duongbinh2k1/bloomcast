@@ -200,3 +200,58 @@ fn nothing_after_a_page_break_takes_no_line() {
         "{blocks:?}"
     );
 }
+
+#[test]
+fn the_pen_after_wrapped_text_is_measured_with_a_box_that_has_height() {
+    // The pen is found by adding a box after the text until it wraps. A
+    // line holding only an empty box has no height, so the wrap went unseen,
+    // the pen stayed at the line start, and the tabs after wrapped text
+    // pushed its last word onto a new line (measured against Word PDFs).
+    let body = format!(
+        r#"<w:p><w:r><w:t>{}</w:t></w:r><w:r><w:tab/><w:tab/></w:r></w:p>"#,
+        "wrapping words ".repeat(30)
+    );
+    let source = typst_source(&docx_with_body(&body), &fonts()).unwrap();
+    assert!(source.contains("#box(width: room)[\u{200B}]"), "{source}");
+}
+
+#[test]
+fn a_last_line_of_tabs_keeps_its_height() {
+    // Typst drops a paragraph's last line when it holds only spacing; Word
+    // keeps a line of tabs, so each tab carries a zero-width character. A
+    // page full of one-line paragraphs, the last ending in tabs: one tab
+    // past the first line's stops is enough to need a second page.
+    let plain = "<w:p><w:r><w:t>Line</w:t></w:r></w:p>";
+    let pages = |body: &str| {
+        convert(&docx_with_body(body), &fonts(), BEST_EFFORT)
+            .unwrap()
+            .pages
+    };
+    let per_page = (1..200)
+        .find(|n| pages(&plain.repeat(n + 1)) > 1)
+        .expect("a page holds fewer than 200 lines");
+    let with_tabs = |count: usize| {
+        let tabbed = format!(
+            r#"<w:p><w:r><w:t>Start</w:t></w:r><w:r>{}</w:r></w:p>"#,
+            "<w:tab/>".repeat(count)
+        );
+        pages(&(plain.repeat(per_page - 1) + &tabbed))
+    };
+    // About 13 default stops fit after the word; without the character the
+    // second line was dropped until a third one started, about 13 later.
+    let first_overflow = (1..40).find(|count| with_tabs(*count) == 2).unwrap();
+    assert!(first_overflow <= 16, "{first_overflow} tabs");
+}
+
+#[test]
+fn lines_break_one_at_a_time_and_words_with_slashes_stay_whole() {
+    let body = r#"<w:p><w:pPr><w:jc w:val="both"/></w:pPr><w:r><w:t>terms and/or conditions, either/ or, 1/2</w:t></w:r></w:p>"#;
+    let source = typst_source(&docx_with_body(body), &fonts()).unwrap();
+    // Word fills each line before the next, like Typst's simple breaking.
+    assert!(source.contains(r#"linebreaks: "simple""#), "{source}");
+    // Word keeps `a/b` on one line; a trailing slash is a word's end.
+    assert!(
+        source.contains(r##"#"terms "#box[#"and/or"]#" conditions, either/ or, "#box[#"1/2"]"##),
+        "{source}"
+    );
+}
