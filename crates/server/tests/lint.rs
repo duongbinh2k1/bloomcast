@@ -1,0 +1,249 @@
+//! docgen-server: Lint, schema, API key and the PDF engines (Typst, auto).
+
+mod common;
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::body::Body;
+use axum::http::{Request, StatusCode, header};
+use docgen_convert::{Gotenberg, Router};
+use docgen_server::Config;
+use serde_json::json;
+
+use common::{app, b64, call, config, docx, fake_gotenberg, hello, post_json};
+
+#[tokio::test]
+async fn lint_returns_a_report() {
+    let broken = b64(&docx(
+        "<w:p><w:r><w:t>{{#each items}}{{ a b }}</w:t></w:r></w:p>",
+    ));
+    let reply = call(
+        app(Router::default(), config()),
+        post_json("/v1/lint", &json!({"template": {"inline": broken}})),
+    )
+    .await;
+    assert_eq!(reply.status, StatusCode::OK);
+    let body = reply.json();
+    assert_eq!(body["ok"], false);
+    assert!(body["errors"].as_array().unwrap().len() >= 2, "{body}");
+    let clean = call(
+        app(Router::default(), config()),
+        post_json("/v1/lint", &json!({"template": {"inline": hello()}})),
+    )
+    .await
+    .json();
+    assert_eq!(clean, json!({"ok": true, "errors": [], "warnings": []}));
+}
+
+#[tokio::test]
+async fn api_key_guards_v1_but_not_healthz() {
+    let keyed = || {
+        app(
+            Router::default(),
+            Config {
+                api_key: Some("s3cret".to_string()),
+                ..config()
+            },
+        )
+    };
+    let body = json!({"template": {"inline": hello()}, "data": {"name": "An"}});
+    let reply = call(keyed(), post_json("/v1/render", &body)).await;
+    assert_eq!(reply.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(reply.json()["code"], "UNAUTHORIZED");
+    let mut wrong = post_json("/v1/render", &body);
+    wrong
+        .headers_mut()
+        .insert(header::AUTHORIZATION, "Bearer nope".parse().unwrap());
+    assert_eq!(call(keyed(), wrong).await.status, StatusCode::UNAUTHORIZED);
+    let mut right = post_json("/v1/render", &body);
+    right
+        .headers_mut()
+        .insert(header::AUTHORIZATION, "Bearer s3cret".parse().unwrap());
+    assert_eq!(call(keyed(), right).await.status, StatusCode::OK);
+    let health = call(
+        keyed(),
+        Request::get("/healthz").body(Body::empty()).unwrap(),
+    )
+    .await;
+    assert_eq!(health.status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn typst_engine_renders_pdf_in_process() {
+    let fonts = docgen_typst::FontSet::from_data(typst_assets::fonts().map(|f| f.to_vec()));
+    let converters = Router::default().with(Arc::new(docgen_typst::TypstConverter::new(fonts)));
+    let router = app(converters, config());
+    let request = json!({
+        "template": {"inline": hello()},
+        "data": {"name": "An"},
+        "output": "pdf",
+        "options": {"engine": "typst"},
+    });
+    let reply = call(router.clone(), post_json("/v1/render", &request)).await;
+    assert_eq!(
+        reply.status,
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&reply.body)
+    );
+    assert_eq!(reply.header("x-docgen-engine"), "typst");
+    assert!(reply.body.starts_with(b"%PDF"));
+
+    // Outside the subset (an equation): a clear 502 instead of a wrong PDF.
+    let list = b64(&docx(
+        "<w:p><w:r><w:t>{{name}}</w:t></w:r><m:oMath xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\"/></w:p>",
+    ));
+    let request = json!({
+        "template": {"inline": list},
+        "data": {"name": "An"},
+        "output": "pdf",
+        "options": {"engine": "typst"},
+    });
+    let reply = call(router, post_json("/v1/render", &request)).await;
+    assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(reply.json()["code"], "UNSUPPORTED_BY_ENGINE");
+    assert!(
+        reply.json()["message"]
+            .as_str()
+            .unwrap()
+            .contains("equations")
+    );
+}
+
+#[tokio::test]
+async fn auto_engine_prefers_typst_and_falls_back_to_libreoffice() {
+    let (url, seen) = fake_gotenberg((200, b"%PDF-fake"), Duration::ZERO).await;
+    let fonts = docgen_typst::FontSet::from_data(typst_assets::fonts().map(|f| f.to_vec()));
+    let converters = Router::default()
+        .with(Arc::new(
+            Gotenberg::new(&url, Duration::from_secs(10)).unwrap(),
+        ))
+        .with(Arc::new(docgen_typst::TypstConverter::new(fonts)))
+        .auto_order(["typst", "libreoffice"]);
+    let router = app(converters, config());
+
+    // Inside Typst's subset: drawn in process, LibreOffice never called.
+    let simple = json!({
+        "template": {"inline": hello()},
+        "data": {"name": "An"},
+        "output": "pdf",
+    });
+    let reply = call(router.clone(), post_json("/v1/render", &simple)).await;
+    assert_eq!(reply.status, StatusCode::OK);
+    assert_eq!(reply.header("x-docgen-engine"), "typst");
+    assert_eq!(reply.header("x-docgen-fallback"), "");
+    assert!(seen.lock().unwrap().is_empty());
+
+    // Outside it (an equation): LibreOffice takes over, and says why.
+    let equation = b64(&docx(
+        "<w:p><w:r><w:t>{{name}}</w:t></w:r><m:oMath xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\"/></w:p>",
+    ));
+    let request = json!({
+        "template": {"inline": equation},
+        "data": {"name": "An"},
+        "output": "pdf",
+        "options": {"engine": "auto"},
+    });
+    let reply = call(router, post_json("/v1/render", &request)).await;
+    assert_eq!(reply.status, StatusCode::OK);
+    assert_eq!(reply.header("x-docgen-engine"), "libreoffice");
+    assert!(reply.header("x-docgen-fallback").contains("equations"));
+    assert_eq!(reply.body, b"%PDF-fake");
+    assert_eq!(seen.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn lint_checks_data_and_schema_describes_it() {
+    let template = b64(&docx(
+        "<w:p><w:r><w:t>{{name}} {{total | money}}</w:t></w:r></w:p>",
+    ));
+    let report = call(
+        app(Router::default(), config()),
+        post_json(
+            "/v1/lint",
+            &json!({"template": {"inline": template}, "data": {"total": "n/a"}}),
+        ),
+    )
+    .await
+    .json();
+    assert_eq!(report["ok"], true, "{report}");
+    let codes: Vec<&str> = report["warnings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|w| w["code"].as_str().unwrap())
+        .collect();
+    assert_eq!(codes, ["W101", "W102"], "{report}");
+    // Strict mode makes them errors.
+    let strict = call(
+        app(Router::default(), config()),
+        post_json(
+            "/v1/lint",
+            &json!({"template": {"inline": template}, "data": {}, "options": {"strict": true}}),
+        ),
+    )
+    .await
+    .json();
+    assert_eq!(strict["ok"], false, "{strict}");
+
+    let schema = call(
+        app(Router::default(), config()),
+        post_json("/v1/schema", &json!({"template": {"inline": template}})),
+    )
+    .await;
+    assert_eq!(schema.status, StatusCode::OK);
+    assert_eq!(schema.json()["required"], json!(["name", "total"]));
+    let broken = b64(&docx("<w:p><w:r><w:t>{{ a b }}</w:t></w:r></w:p>"));
+    let failed = call(
+        app(Router::default(), config()),
+        post_json("/v1/schema", &json!({"template": {"inline": broken}})),
+    )
+    .await;
+    assert_eq!(failed.status, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+/// A PDF backend that cannot lay out shapes.
+struct NoShapes;
+
+impl docgen_convert::Converter for NoShapes {
+    fn name(&self) -> &'static str {
+        "typst"
+    }
+
+    fn convert(
+        &self,
+        _input: Vec<u8>,
+        _request: docgen_convert::ConvertRequest,
+    ) -> docgen_convert::ConvertFuture<'_> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    fn gaps(&self, _docx: &[u8]) -> Vec<docgen_convert::Gap> {
+        vec![docgen_convert::Gap {
+            backend: "typst",
+            feature: "shapes",
+            description: "a shape",
+            next: None,
+        }]
+    }
+}
+
+#[tokio::test]
+async fn lint_reports_what_pdf_backends_cannot_lay_out() {
+    let router = Router::default().with(Arc::new(NoShapes));
+    let report = call(
+        app(router, config()),
+        post_json("/v1/lint", &json!({"template": {"inline": hello()}})),
+    )
+    .await
+    .json();
+    assert_eq!(report["ok"], true);
+    let w201 = &report["warnings"][0];
+    assert_eq!(w201["code"], "W201", "{report}");
+    let message = w201["message"].as_str().unwrap();
+    assert!(
+        message.contains("cannot lay out a shape (shapes)") && message.contains("fails"),
+        "{message}"
+    );
+}
