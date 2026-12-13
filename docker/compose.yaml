@@ -1,10 +1,16 @@
 # bloomcast-server + Gotenberg (LibreOffice) for PDF output. The server image
 # carries fonts for the in-process Typst backend, so "engine": "auto" (the
 # default) tries Typst first and falls back to LibreOffice.
-#   docker compose -f docker/compose.yaml up --build
+#
+#   docker compose -f docker/compose.yaml up -d           # published images
+#   docker compose -f docker/compose.yaml up -d --build   # build from source
 #   curl localhost:8080/healthz
+#
+# Published images come from ghcr.io on each release; BLOOMCAST_VERSION
+# pins one (default: latest). Before the first release, use --build.
 services:
   bloomcast:
+    image: ghcr.io/duongbinh2k1/bloomcast/server:${BLOOMCAST_VERSION:-latest}
     build:
       context: ..
       dockerfile: docker/server.Dockerfile
@@ -24,6 +30,7 @@ services:
     restart: unless-stopped
 
   gotenberg:
+    image: ghcr.io/duongbinh2k1/bloomcast/gotenberg:${BLOOMCAST_VERSION:-latest}
     build:
       context: .
       dockerfile: gotenberg.Dockerfile

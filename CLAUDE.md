@@ -43,6 +43,7 @@ Git repo on `main`, Rust workspace, edition 2024 (toolchain 1.100, MSRV 1.89 for
 
 ## Commands
 - `cargo test --workspace` — all tests
+- Releases: tag `vX.Y.Z` after renaming the CHANGELOG `[Unreleased]` section; `.github/workflows/release.yml` builds `bloomcast_<tag>_<os>_<arch>` archives (CLI + server), signed `SHA256SUMS`, wheels, Node prebuilds and ghcr.io images (`server`, `gotenberg`; `docker/compose.yaml` pulls them, `--build` builds locally). `install.sh` installs from a release (test with `BLOOMCAST_DOWNLOAD_BASE` pointing at a local server)
 - `cd site && pnpm install && pnpm build` — docs site (fails on dead links); `pnpm dev` to preview
 - `cargo test -p bloomcast-ooxml <test_name>` — a single test (same for `bloomcast-core`)
 - `cargo clippy --workspace --all-targets -- -D warnings` and `cargo fmt --all` — CI runs both (`.github/workflows/ci.yml`)

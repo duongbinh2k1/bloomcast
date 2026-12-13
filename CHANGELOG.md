@@ -11,6 +11,7 @@ First usable version: DOCX templates filled from JSON, output as DOCX or PDF.
 ### Project
 - Named **Bloomcast** (crates `bloomcast-*`, CLI `bloomcast`, npm `@bloomcast/node`, PyPI `bloomcast`, `BLOOMCAST_*` variables, `X-Bloomcast-*` headers), with a logo in `docs/assets/`.
 - Documentation reorganized: guides in `docs/en/` and `docs/vi/`, `docs/ROADMAP.md`, decision records in `docs/adr/`; `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md` and issue/PR templates.
+- Install paths: release archives `bloomcast_<tag>_<os>_<arch>` with the CLI and the server, signed `SHA256SUMS`, `install.sh`; Python wheels and Node prebuilds attached to each release; server and Gotenberg images on ghcr.io, which `docker/compose.yaml` pulls by default.
 
 ### Template syntax (`docs/en/guide/templates.md`)
 - Variables with paths (`{{customer.name}}`, `{{items[0].name}}`), `??` fallback, comments, `\{{` escape.

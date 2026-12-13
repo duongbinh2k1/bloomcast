@@ -1,11 +1,32 @@
 # Bắt đầu nhanh
 
-Bloomcast chưa phát hành lên crates.io, npm hay PyPI. Trước bản phát hành đầu tiên, hãy build từ mã nguồn với Rust 1.89 trở lên (server và backend PDF Typst cần 1.92).
+Bloomcast gồm các phần cài riêng được: CLI, server (chạy riêng hoặc bằng Docker) và engine dạng thư viện. Hiện chưa có bản phát hành nào, nên tạm thời hãy build từ mã nguồn (bên dưới) hoặc chạy Docker với `--build`; các lệnh còn lại dùng được từ bản phát hành đầu tiên.
+
+## 0. Cài đặt
+
+**Binary CLI và server** (Linux, macOS; amd64, arm64):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/duongbinh2k1/bloomcast/main/install.sh | sh
+```
+
+Script cài `bloomcast` và `bloomcast-server` vào `~/.local/bin` sau khi đối chiếu file nén với `SHA256SUMS` của bản phát hành. `BLOOMCAST_VERSION=v0.1.0` để chọn bản, `BLOOMCAST_INSTALL=/usr/local/bin` để chọn thư mục khác. Trên Windows, tải `bloomcast_<phiên bản>_windows_amd64.zip` ở trang release (chỉ có CLI).
+
+**Server bằng Docker** (server + Gotenberg để xuất PDF qua LibreOffice, có sẵn font):
+
+```bash
+docker compose -f docker/compose.yaml up -d           # image đã phát hành trên ghcr.io
+docker compose -f docker/compose.yaml up -d --build   # hoặc build từ mã nguồn
+```
+
+**Engine dạng thư viện**: `npm install @bloomcast/node`, `pip install bloomcast`, hoặc trong Rust `bloomcast-core = { git = "https://github.com/duongbinh2k1/bloomcast" }`. Các gói chưa có trên npm hay PyPI; mỗi bản phát hành kèm sẵn wheel Python và file prebuild cho Node.
+
+**Từ mã nguồn** (Rust 1.89+ cho engine và CLI, 1.92 cho server và backend PDF Typst):
 
 ```bash
 git clone https://github.com/duongbinh2k1/bloomcast
 cd bloomcast
-cargo build --release -p bloomcast-cli    # → target/release/bloomcast
+cargo build --release -p bloomcast-cli -p bloomcast-server   # → target/release/
 ```
 
 ## 1. Viết template

@@ -1,11 +1,32 @@
 # Quickstart
 
-Bloomcast is not published to crates.io, npm or PyPI yet. Until the first release, build it from source with Rust 1.89 or newer (1.92 for the server and the Typst PDF backend).
+Bloomcast comes in parts you can install separately: the CLI, the server (alone or with Docker) and the engine as a library. No release is tagged yet, so for now build from source (below) or run Docker with `--build`; the other commands work from the first release on.
+
+## 0. Install
+
+**CLI and server binaries** (Linux, macOS; amd64, arm64):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/duongbinh2k1/bloomcast/main/install.sh | sh
+```
+
+It installs `bloomcast` and `bloomcast-server` into `~/.local/bin` after checking the archive against the release's `SHA256SUMS`. `BLOOMCAST_VERSION=v0.1.0` picks a release, `BLOOMCAST_INSTALL=/usr/local/bin` another folder. On Windows, download `bloomcast_<version>_windows_amd64.zip` from the release page (CLI only).
+
+**Server with Docker** (server + Gotenberg for LibreOffice output, fonts included):
+
+```bash
+docker compose -f docker/compose.yaml up -d           # published images from ghcr.io
+docker compose -f docker/compose.yaml up -d --build   # or build them from source
+```
+
+**Engine as a library**: `npm install @bloomcast/node`, `pip install bloomcast`, or in Rust `bloomcast-core = { git = "https://github.com/duongbinh2k1/bloomcast" }`. The packages are not on npm or PyPI yet; each release carries the Python wheels and the Node prebuilds.
+
+**From source** (Rust 1.89+ for the engine and CLI, 1.92 for the server and the Typst PDF backend):
 
 ```bash
 git clone https://github.com/duongbinh2k1/bloomcast
 cd bloomcast
-cargo build --release -p bloomcast-cli    # → target/release/bloomcast
+cargo build --release -p bloomcast-cli -p bloomcast-server   # → target/release/
 ```
 
 ## 1. Write a template

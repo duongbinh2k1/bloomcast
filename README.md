@@ -32,9 +32,22 @@ Bloomcast is one engine for all of it, under Apache-2.0 with nothing held back:
 - **Runs everywhere.** One Rust core behind a CLI, a REST server, Node, Python and WASM, all producing byte-identical output.
 - **Vietnamese first.** Numbers in words, VND, dates and diacritics handled correctly, alongside en-US.
 
+## Install
+
+Pick the part you need. Each one works on its own.
+
+| You want | Install | Notes |
+|---|---|---|
+| The CLI (`render`, `lint`, `schema`) and the server binary | `curl -fsSL https://raw.githubusercontent.com/duongbinh2k1/bloomcast/main/install.sh \| sh` | Linux and macOS, amd64 and arm64; checks `SHA256SUMS`. Windows: the `.zip` on the release page |
+| The server with PDF output | `docker compose -f docker/compose.yaml up -d` | Pulls `ghcr.io/duongbinh2k1/bloomcast/server` and `…/gotenberg`; add `--build` to build from source |
+| The engine in your app | `npm install @bloomcast/node` · `pip install bloomcast` | Not on npm or PyPI yet: until then, the wheels and Node prebuilds are attached to each release, or build from source |
+| Everything from source | `cargo build --release -p bloomcast-cli -p bloomcast-server` | Rust 1.89+ for the engine and CLI, 1.92 for the server and the Typst backend |
+
+No release is tagged yet, so today only the last two rows work: build from source, or run Docker with `--build`. See [Quickstart](docs/en/guide/quickstart.md) for every path.
+
 ## Quickstart
 
-Bloomcast is not published yet; build it from source (Rust 1.89+; the server and the Typst backend need 1.92):
+From a clone of this repository:
 
 ```bash
 cargo build --release -p bloomcast-cli
@@ -104,8 +117,8 @@ A template is compiled once into an intermediate representation and cached; rend
 
 ## Deploy
 
-- **CLI:** one `bloomcast` binary for `render`, `lint` and `schema`; no runtime needed.
-- **Server:** `bloomcast-server` with Gotenberg for LibreOffice conversion. [docker/compose.yaml](docker/compose.yaml) starts both, with fonts for the Typst backend and a volume for stored templates. Settings are environment variables (`BLOOMCAST_*`), listed in the [API guide](docs/en/guide/api.md).
+- **CLI:** one `bloomcast` binary for `render`, `lint` and `schema`; no runtime needed. Release archives and [install.sh](install.sh) are built by the [release workflow](.github/workflows/release.yml) on each tag, with signed checksums.
+- **Server:** `bloomcast-server` with Gotenberg for LibreOffice conversion. [docker/compose.yaml](docker/compose.yaml) starts both from the published images (multi-arch, signed), with fonts for the Typst backend and a volume for stored templates. The binary from the release archive runs without Docker; point `BLOOMCAST_GOTENBERG_URL` at a Gotenberg for LibreOffice output and `BLOOMCAST_FONT_DIR` at a font folder for Typst. Settings are environment variables (`BLOOMCAST_*`), listed in the [API guide](docs/en/guide/api.md).
 - **In your app:** the Node, Python and WASM bindings render in process; PDF still needs the server or your own converter.
 
 ## Documentation

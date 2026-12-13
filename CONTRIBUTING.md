@@ -47,6 +47,10 @@ Other useful commands:
 
 A change to the architecture, a public API, the template syntax or a security boundary needs an ADR: copy [`docs/adr/0000-template.md`](docs/adr/0000-template.md) to the next number and fill it in with the pull request.
 
+## Releasing
+
+Maintainers: rename `## [Unreleased]` in `CHANGELOG.md` to `## [x.y.z] — date`, commit, then push a tag `vx.y.z`. The [release workflow](.github/workflows/release.yml) builds the archives, wheels, Node prebuilds and images, signs them and publishes the release with that changelog section as its notes. Run it by hand (`workflow_dispatch`) to try a change without publishing.
+
 ## Code of conduct
 
 This project follows the [code of conduct](CODE_OF_CONDUCT.md). By contributing you agree that your work is licensed under [Apache-2.0](LICENSE).
