@@ -19,7 +19,7 @@ Current layout and tools:
 - `cargo test -p docgen-core --test fixtures` renders every case, checks the output is deterministic (byte-identical twice), well-formed and free of tags, and compares every part with `expected.docx`: XML parts **normalized** (`rsid*` attributes dropped, attributes sorted), other parts byte for byte. Failures list each case and part with the first difference.
 - Updating goldens: `UPDATE_GOLDEN=1 cargo test -p docgen-core --test fixtures` rewrites only the cases whose output changed and prints them (`updated golden: <case> (<part> differs …)`); review `git diff --stat fixtures/` and the listed parts before committing.
 - Current cases: `invoice-basic` (variables, split runs, row/paragraph loops, header/footer), `nested-loops-conditions`, `repeated-ids-empty-loops`, `comments-stripped`, `formatters-vi`, `images` (text tag, header, loop, alt-text swap), `table-loops-merged-cells` (two-row items, vMerge/gridSpan, row condition, table inside a paragraph loop), `lists-vietnamese-text` (numbered + bullet loops, NFD → NFC, rsid/proofErr split tag, footer with fields), `large-table` (1000 rows), `page-breaks` (`{{pagebreak}}` opening each letter of a loop, and mid-paragraph), `section-loop` (`scope="section"` repeating a landscape section; a hidden condition keeps its marker's section break).
-- `reference-word.pdf` is not there yet (no Word in CI); it arrives with the visual layer.
+- `reference-word.pdf` is not there yet (no Word in CI): the visual layer (§Fidelity report) uses it when present and otherwise compares Typst with LibreOffice.
 Case groups: variables, split runs, inline/paragraph/row/table loops, nested loops, if/else, Vietnamese formatters, images, headers/footers, merged table cells, numbered lists, Vietnamese diacritics, large files (1000+ rows).
 
 ## Test layers
@@ -28,13 +28,30 @@ Case groups: variables, split runs, inline/paragraph/row/table loops, nested loo
 | Unit | Parser, expressions, formatters (Vietnamese number→words has its own test table) |
 | XML golden | Compare normalized `document.xml` (rsid removed, attributes sorted) with the golden |
 | Validity | Re-open with the OOXML parser; validate against the OOXML schema; (optional CI) opens in headless LibreOffice without errors |
-| Visual | PDF → PNG per page → compare with `reference-word.pdf` by pixel difference ratio + SSIM; threshold per case |
+| Visual | PDF → pages rasterized in process → layout score (ink density SSIM), pixel SSIM and ink difference against `reference-word.pdf`; threshold per case (`docgen-fidelity`, §Fidelity report) |
 | Fuzz | `cargo fuzz` for the tag parser, zip/XML reading and EMF/WMF conversion (untrusted input); `docker/fuzz.sh` runs all targets in a container (no rustup needed) |
 | Property | Render with random data matching the schema → always a valid file |
 | Determinism | Render the same input twice → byte-identical output (IDs, zip entry order, timestamps) |
 
 ## Fidelity report
-CI produces a table: case × backend (typst / libreoffice) → difference score, diff images. Published on the docs site so users know exactly how well each feature renders.
+`crates/fidelity` (`docgen-fidelity`) rasterizes PDFs in process with hayro (pure Rust, the version Typst already uses: no poppler or other system tool) and scores a candidate PDF against a reference page by page, on **ink only** (pixels darker than 200), since white paper would make any two pages look alike:
+- **layout**: SSIM of ink density in ~3 mm cells. The same lines, tables and breaks in the same places score high even in another font; moved lines, a misplaced block or a page break elsewhere do not. This is the score thresholds use.
+- **ssim**: pixel-level SSIM over 8×8 blocks with ink (another font scores low).
+- **ink differing**: share of inked pixels that differ.
+- A page missing on either side scores 0, so a page count off by one shows.
+
+Commands (pages at 50 dpi by default):
+- `cargo run --release -p docgen-fidelity -- compare reference.pdf candidate.pdf [--diffs DIR]` — any two PDFs, e.g. a Word PDF of a private template (kept outside the repo) against docgen's. Diff images: gray = ink in both, red = only in the reference (missing), blue = only in the candidate (extra).
+- `cargo run --release -p docgen-fidelity -- report --fonts DIR [--gotenberg http://localhost:3000] [--out target/fidelity] [--check]` — converts every fixture's `expected.docx` with Typst (strict, else best effort with a note) and LibreOffice, scores each against `reference-word.pdf` when the fixture has one, else Typst against LibreOffice, and writes `report.md`, `report.json`, the PDFs and diff images. `--check` fails when a backend scores below the fixture's `visual_min_layout = 0.85` (in `meta.toml`) against its Word reference.
+
+First results (Dec 2026):
+- Fixtures, Typst against LibreOffice: layout 0.06–0.75. Both backends draw the same content and table structure; most of the gap is that the fixtures have no `styles.xml`, so each backend picks its own default font and line spacing and lines drift down the page. Only Word PDFs can say which default is right — the next step is `reference-word.pdf` for each fixture.
+- Three real templates against their Word 2016 PDFs: page counts match for both backends; layout LibreOffice 0.68–0.72, Typst 0.55–0.66. The worst pages point at concrete Typst issues (a right-aligned date and signature block laid out off the right edge, content about half a line lower on some pages).
+- `large-table`: Typst 17 pages, LibreOffice 21 (line height again).
+
+The report is not in CI yet: it needs Gotenberg and Word references to be meaningful. The library and the CLI are tested in `cargo test` (fonts from `typst-assets`).
+
+Goal: CI produces this table (case × backend → score, diff images) and the docs site publishes it, so users know exactly how well each feature renders.
 
 ## Benchmarks
 | Metric | Initial target (estimate, to be measured) |

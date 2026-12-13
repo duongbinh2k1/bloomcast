@@ -1,0 +1,30 @@
+[package]
+name = "docgen-fidelity"
+description = "Visual fidelity: rasterizes PDFs and scores how far a backend's PDF is from a reference (docs/08-testing-fidelity.md)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "docgen-fidelity"
+path = "src/main.rs"
+
+[dependencies]
+docgen-convert.workspace = true
+docgen-typst.workspace = true
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+# Pure-Rust PDF rasterizer, the version typst already uses (no system tools).
+hayro = { version = "=0.7.1", default-features = false }
+png = "0.18"
+
+
+[dev-dependencies]
+typst-assets = { version = "=0.15.1", features = ["fonts"] }
+
+[lints]
+workspace = true

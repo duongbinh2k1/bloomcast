@@ -19,7 +19,7 @@ Cách bố trí và công cụ hiện tại:
 - `cargo test -p docgen-core --test fixtures` render mọi case, kiểm tra output ổn định (render hai lần ra cùng bytes), XML hợp lệ, không còn tag, và so từng part với `expected.docx`: part XML được **chuẩn hóa** (bỏ thuộc tính `rsid*`, sắp xếp thuộc tính), part khác so theo từng byte. Khi sai, liệt kê từng case, từng part kèm chỗ khác đầu tiên.
 - Cập nhật golden: `UPDATE_GOLDEN=1 cargo test -p docgen-core --test fixtures` chỉ ghi lại các case có output thay đổi và in tên chúng (`updated golden: <case> (<part> differs …)`); xem `git diff --stat fixtures/` và các part được liệt kê trước khi commit.
 - Các case hiện có: `invoice-basic` (biến, tag tách run, lặp dòng/đoạn, header/footer), `nested-loops-conditions`, `repeated-ids-empty-loops`, `comments-stripped`, `formatters-vi`, `images` (tag trong văn bản, header, vòng lặp, thay ảnh qua alt text), `table-loops-merged-cells` (mỗi mục hai dòng, vMerge/gridSpan, điều kiện theo dòng, bảng trong vòng lặp đoạn), `lists-vietnamese-text` (danh sách đánh số + gạch đầu dòng lồng nhau, NFD → NFC, tag tách run có rsid/proofErr, footer có field), `large-table` (1000 dòng), `page-breaks` (`{{pagebreak}}` mở đầu mỗi thư trong vòng lặp, và giữa đoạn), `section-loop` (`scope="section"` lặp một section trang ngang; điều kiện bị ẩn vẫn giữ dấu ngắt section ở đoạn đánh dấu).
-- Chưa có `reference-word.pdf` (CI không có Word); sẽ có cùng lớp kiểm tra hình ảnh.
+- Chưa có `reference-word.pdf` (CI không có Word): tầng ảnh (§Báo cáo fidelity) dùng nó khi có, không thì so Typst với LibreOffice.
 Nhóm case: biến, run bị tách, lặp inline/đoạn/hàng/bảng, lặp lồng, if/else, formatter VN, ảnh, header/footer, bảng gộp ô, danh sách đánh số, tiếng Việt có dấu, file lớn (1000+ hàng).
 
 ## Các tầng test
@@ -28,13 +28,30 @@ Nhóm case: biến, run bị tách, lặp inline/đoạn/hàng/bảng, lặp l�
 | Unit | Parser, biểu thức, formatter (số→chữ tiếng Việt có bảng test riêng) |
 | XML golden | So `document.xml` đã chuẩn hóa (bỏ rsid, sắp xếp attribute) với golden |
 | Hợp lệ | Mở lại bằng parser OOXML; validate theo schema OOXML; (CI tùy chọn) mở bằng LibreOffice headless không lỗi |
-| Ảnh (visual) | PDF → PNG từng trang → so với `reference-word.pdf` bằng tỉ lệ pixel khác + SSIM; ngưỡng theo case |
+| Ảnh (visual) | PDF → raster hóa từng trang trong tiến trình → điểm layout (SSIM mật độ mực), SSIM điểm ảnh và tỉ lệ mực khác so với `reference-word.pdf`; ngưỡng theo case (`docgen-fidelity`, §Báo cáo fidelity) |
 | Fuzz | `cargo fuzz` cho parser tag, đọc zip/XML và chuyển EMF/WMF (đầu vào không tin cậy); `docker/fuzz.sh` chạy mọi target trong container (không cần rustup) |
 | Property | Render với dữ liệu ngẫu nhiên theo schema → luôn ra file hợp lệ |
 | Tất định | Render hai lần cùng đầu vào → output giống từng byte (ID, thứ tự entry zip, timestamp) |
 
 ## Báo cáo fidelity
-CI xuất bảng: case × backend (typst / libreoffice) → điểm sai khác, ảnh diff. Công bố trên docs site để người dùng biết rõ tính năng nào render chuẩn đến đâu.
+`crates/fidelity` (`docgen-fidelity`) raster hóa PDF ngay trong tiến trình bằng hayro (thuần Rust, đúng phiên bản Typst đang dùng: không cần poppler hay công cụ hệ thống nào) và chấm điểm một PDF so với PDF tham chiếu theo từng trang, **chỉ trên phần mực** (điểm ảnh tối hơn 200), vì giấy trắng sẽ khiến hai trang bất kỳ trông giống nhau:
+- **layout**: SSIM của mật độ mực trong các ô khoảng 3 mm. Cùng dòng, cùng bảng, cùng chỗ ngắt ở cùng vị trí thì điểm cao dù khác font; dòng bị dời, khối đặt sai chỗ hoặc ngắt trang ở chỗ khác thì điểm thấp. Ngưỡng dùng điểm này.
+- **ssim**: SSIM mức điểm ảnh trên các khối 8×8 có mực (khác font là điểm thấp).
+- **ink differing**: tỉ lệ điểm ảnh có mực bị khác.
+- Trang thiếu ở một bên được 0 điểm, nên lệch một trang là thấy ngay.
+
+Lệnh (mặc định 50 dpi):
+- `cargo run --release -p docgen-fidelity -- compare reference.pdf candidate.pdf [--diffs DIR]` — hai PDF bất kỳ, ví dụ PDF xuất từ Word của một template riêng (để ngoài repo) so với PDF của docgen. Ảnh diff: xám = có mực ở cả hai, đỏ = chỉ có ở bản tham chiếu (thiếu), xanh = chỉ có ở bản được chấm (thừa).
+- `cargo run --release -p docgen-fidelity -- report --fonts DIR [--gotenberg http://localhost:3000] [--out target/fidelity] [--check]` — chuyển `expected.docx` của mọi fixture bằng Typst (strict, không được thì best effort kèm ghi chú) và LibreOffice, chấm mỗi bản so với `reference-word.pdf` nếu fixture có, không thì chấm Typst so với LibreOffice; ghi `report.md`, `report.json`, các PDF và ảnh diff. `--check` báo lỗi khi một backend có điểm dưới `visual_min_layout = 0.85` (trong `meta.toml`) so với bản Word.
+
+Kết quả đầu tiên (12/2026):
+- Fixture, Typst so với LibreOffice: layout 0,06–0,75. Hai backend vẽ cùng nội dung và cấu trúc bảng; phần lớn chênh lệch là do fixture không có `styles.xml`, nên mỗi backend tự chọn font và giãn dòng mặc định, các dòng trôi dần xuống cuối trang. Chỉ PDF từ Word mới phân xử được mặc định nào đúng — bước tiếp theo là có `reference-word.pdf` cho từng fixture.
+- Ba template thật so với PDF xuất từ Word 2016: số trang khớp ở cả hai backend; layout LibreOffice 0,68–0,72, Typst 0,55–0,66. Các trang kém nhất chỉ ra lỗi cụ thể của Typst (khối ngày tháng và chữ ký căn phải bị đặt lệch khỏi lề phải, nội dung một số trang thấp hơn khoảng nửa dòng).
+- `large-table`: Typst 17 trang, LibreOffice 21 (lại do chiều cao dòng).
+
+Báo cáo chưa chạy trong CI: cần Gotenberg và bản tham chiếu từ Word mới có ý nghĩa. Thư viện và CLI được test trong `cargo test` (font từ `typst-assets`).
+
+Mục tiêu: CI xuất bảng này (case × backend → điểm, ảnh diff) và docs site công bố, để người dùng biết rõ tính năng nào render chuẩn đến đâu.
 
 ## Benchmark
 | Chỉ số | Mục tiêu ban đầu (ước lượng, đo lại) |

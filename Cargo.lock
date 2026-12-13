@@ -675,6 +675,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "docgen-fidelity"
+version = "0.0.0"
+dependencies = [
+ "clap",
+ "docgen-convert",
+ "docgen-typst",
+ "hayro",
+ "png 0.18.1",
+ "serde",
+ "serde_json",
+ "tokio",
+ "typst-assets",
+]
+
+[[package]]
 name = "docgen-node"
 version = "0.0.0"
 dependencies = [

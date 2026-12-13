@@ -31,7 +31,7 @@
 - [x] Linter đầy đủ + JSON Schema (kiểm dữ liệu, W105 track changes, W201 từ backend PDF trong server).
 - [x] Quản lý template có version trên server, `/lint`, `/schema`, OpenAPI.
 - [x] Binding Python, WASM; preview trong browser (demo page).
-- [ ] Visual regression test + báo cáo fidelity.
+- [x] Visual regression test + báo cáo fidelity (`docgen-fidelity`; còn thiếu PDF tham chiếu từ Word cho các fixture).
 - [x] Lặp nhiều hàng/bảng, `pagebreak`, lặp section (`scope="section"`), strict mode.
 - [ ] Backend Typst tự viết (tham khảo office2pdf, ADR-0006) cho safe subset, thử nghiệm qua `engine=typst`.
 

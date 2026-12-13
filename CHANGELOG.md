@@ -22,6 +22,9 @@ First usable version: DOCX templates filled from JSON, output as DOCX or PDF.
 - Sub-templates `{{> name}}`: the body of another template inserted at compile time, in the data scope of the tag (loops included), nested up to 8 levels; E012 for their problems. `Options::with_partials`, CLI `--partials DIR` (default: the template's folder), server: stored templates by id, recompiled when one changes. Fixture `sub-templates`.
 - Vertical cell merges in row loops: `{{#each items merge="field"}}` merges the cells showing the field over consecutive rows with the same value (`w:vMerge`, cell properties kept); E005 when misused. Fixture `table-vertical-merge`.
 
+### Fidelity
+- `docgen-fidelity` (`crates/fidelity`): rasterizes PDFs in process (hayro) and scores a PDF against a reference page by page — layout (ink density SSIM), pixel SSIM, ink difference, missing pages — with diff images; `compare` for any two PDFs, `report` for every fixture with Typst and LibreOffice against `reference-word.pdf` (or each other), `--check` against `visual_min_layout`.
+
 ### Server
 - Stored, versioned templates in `DOCGEN_TEMPLATE_DIR`: `GET/POST /v1/templates`, `GET/PUT/DELETE /v1/templates/{id}`, `…/schema`, `…/file`; render, lint and schema by `template.id` (+ `version`). Uploads with errors are refused; re-uploading the same bytes adds no version.
 - Compiled templates cached in memory by SHA-256 (inline ones too).
