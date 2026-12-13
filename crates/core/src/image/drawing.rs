@@ -69,7 +69,7 @@ impl Sample {
                     .map(|(_, v)| v.clone())
             };
             match local(name) {
-                "docPr" => {
+                "docPr" | "cNvPr" => {
                     if let Some(range) = value("descr") {
                         let text = unescape(&String::from_utf8_lossy(&drawing[range.clone()]))
                             .map_err(|e| e.to_string())?
@@ -98,7 +98,7 @@ impl Sample {
         }
         let embed =
             embed.ok_or("the image tag is in the alt text of something that is not a picture")?;
-        let size = size.ok_or("the picture has no size (wp:extent)")?;
+        let size = size.ok_or("the picture has no size (wp:extent, a:ext)")?;
         // Apply the alt text edit, shifting the recorded ranges after it.
         let mut xml = drawing.to_vec();
         let mut embed = embed;

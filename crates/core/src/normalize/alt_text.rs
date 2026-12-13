@@ -17,6 +17,13 @@ pub(super) fn spans(
     delimiters: &Delimiters,
     text_spans: &[Span],
 ) -> Result<(Vec<Span>, Vec<Diagnostic>), CoreError> {
+    // A Word drawing names its alt text in `wp:docPr`; a slide picture in
+    // its `p:nvPicPr/p:cNvPr`.
+    let (container, holder) = if super::drawingml(part) {
+        ("pic", "cNvPr")
+    } else {
+        ("drawing", "docPr")
+    };
     let mut reader = Reader::from_reader(xml);
     // Open drawings: start offset and the alt-text tag found inside, if any.
     let mut drawings: Vec<(usize, Option<String>)> = Vec::new();
@@ -32,7 +39,7 @@ pub(super) fn spans(
             Event::Start(e) => (Some(e), false),
             Event::Empty(e) => (Some(e), true),
             Event::End(_) => {
-                if depth_names.pop().as_deref() == Some("drawing") {
+                if depth_names.pop().as_deref() == Some(container) {
                     let (start, tag) = drawings.pop().unwrap_or_default();
                     if let Some(text) = tag {
                         let location = Location {
@@ -69,8 +76,8 @@ pub(super) fn spans(
         let name = element.local_name().into_inner().to_string();
         match name.as_str() {
             "p" => paragraph += 1,
-            "drawing" if !empty => drawings.push((before, None)),
-            "docPr" => {
+            n if n == container && !empty => drawings.push((before, None)),
+            n if n == holder => {
                 if let Some(drawing) = drawings.last_mut() {
                     drawing.1 = alt_text_tag(element, delimiters);
                 }

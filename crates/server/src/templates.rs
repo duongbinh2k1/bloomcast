@@ -226,10 +226,14 @@ pub(crate) async fn file(
         state.store()?.read(&wanted, query.version)
     })
     .await?;
-    // Zip entry names are stored as written: a workbook part marks a spreadsheet.
+    // Zip entry names are stored as written: a workbook part marks a
+    // spreadsheet, a presentation part a presentation.
     let spreadsheet = bytes.windows(15).any(|w| w == b"xl/workbook.xml");
+    let presentation = bytes.windows(20).any(|w| w == b"ppt/presentation.xml");
     let (content_type, extension) = if spreadsheet {
         (crate::handlers::XLSX_TYPE, "xlsx")
+    } else if presentation {
+        (crate::handlers::PPTX_TYPE, "pptx")
     } else {
         (DOCX_TYPE, "docx")
     };

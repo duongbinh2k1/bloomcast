@@ -13,7 +13,7 @@ pub use code::CodeKind;
 pub(crate) use code::draw as draw_code;
 pub use drawing::Sample;
 pub(crate) use drawing::inline;
-pub(crate) use media::Media;
+pub(crate) use media::{Media, relative};
 pub(crate) use size::Size;
 
 /// Supplies image bytes for `{"ref": "…"}` values. docgen-core never reads

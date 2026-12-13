@@ -123,6 +123,12 @@
                   "format": "binary"
                 }
               },
+              "application/vnd.openxmlformats-officedocument.presentationml.presentation": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
               "application/pdf": {
                 "schema": {
                   "type": "string",

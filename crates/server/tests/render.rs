@@ -51,6 +51,33 @@ async fn renders_an_inline_template_to_docx() {
 }
 
 #[tokio::test]
+async fn renders_a_presentation_to_pptx() {
+    let root =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/presentation-slides");
+    let template = std::fs::read(root.join("template.pptx")).unwrap();
+    let data: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(root.join("data.json")).unwrap()).unwrap();
+    let reply = render(json!({"template": {"inline": b64(&template)}, "data": data})).await;
+    assert_eq!(
+        reply.status,
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&reply.body)
+    );
+    assert_eq!(
+        reply.header("content-type"),
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+    );
+    assert!(
+        reply
+            .header("content-disposition")
+            .contains("document.pptx")
+    );
+    let mut archive = zip::ZipArchive::new(Cursor::new(reply.body)).unwrap();
+    assert!(archive.by_name("ppt/presentation.xml").is_ok());
+}
+
+#[tokio::test]
 async fn data_warnings_are_counted_in_headers() {
     let reply = render(json!({"template": {"inline": hello()}})).await;
     assert_eq!(reply.status, StatusCode::OK);

@@ -338,6 +338,7 @@ impl<'a> Resolver<'a> {
                     ))
                 }
             }
+            Some("slide") => Err(self.error(open, format!("{}: scope=\"slide\" is only allowed on a presentation slide", open.text))),
             Some(other) => Err(self.error(open, format!("scope=\"{other}\" is not supported yet"))),
         }?;
         let merge = self.merge(block, &resolved, skips)?;

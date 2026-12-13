@@ -19,6 +19,8 @@ pub(crate) const DOCX_TYPE: &str =
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 pub(crate) const XLSX_TYPE: &str =
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+pub(crate) const PPTX_TYPE: &str =
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation";
 
 pub(crate) async fn healthz(State(state): State<Arc<AppState>>) -> Json<Value> {
     Json(json!({"status": "ok", "pdf": state.converters.names()}))
@@ -173,7 +175,7 @@ pub(crate) async fn produce(
     output: Output,
     engine_choice: &str,
 ) -> Result<Produced, ApiError> {
-    let spreadsheet = compiled.is_spreadsheet();
+    let (spreadsheet, presentation) = (compiled.is_spreadsheet(), compiled.is_presentation());
     let (engine, compiled) = (engine.clone(), Arc::clone(compiled));
     let rendered = tokio::task::spawn_blocking(move || -> Result<Rendered, CoreError> {
         let mut rendered = engine.render(&compiled, &data)?;
@@ -187,6 +189,8 @@ pub(crate) async fn produce(
     let warnings = rendered.diagnostics;
     let (input, content_type) = if spreadsheet {
         (InputFormat::Xlsx, XLSX_TYPE)
+    } else if presentation {
+        (InputFormat::Pptx, PPTX_TYPE)
     } else {
         (InputFormat::Docx, DOCX_TYPE)
     };

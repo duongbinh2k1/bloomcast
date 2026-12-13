@@ -17,11 +17,20 @@ const MAX_BOOKMARK_NAME: usize = 40;
 
 /// Returns an error message if the rendered XML cannot be read back (a docgen bug).
 pub(super) fn fix(part: &str, xml: &[u8]) -> Result<Vec<u8>, String> {
+    if crate::normalize::drawingml(part) {
+        // A text body must hold a paragraph; DrawingML table cells hold a
+        // text body, and an empty table stays (its frame would be left empty).
+        let tree = tree::scan(part, xml).map_err(|e| e.to_string())?;
+        return Ok(apply(xml, fill_empty_containers(xml, &tree, &["txBody"])));
+    }
     let xml = unique_ids(xml)?;
     let tree = tree::scan(part, &xml).map_err(|e| e.to_string())?;
     let xml = apply(&xml, remove_empty_tables(&tree));
     let tree = tree::scan(part, &xml).map_err(|e| e.to_string())?;
-    Ok(apply(&xml, fill_empty_containers(&xml, &tree)))
+    Ok(apply(
+        &xml,
+        fill_empty_containers(&xml, &tree, &["tc", "txbxContent"]),
+    ))
 }
 
 /// Replaces byte ranges; edits inside an earlier edit are ignored.
@@ -62,10 +71,14 @@ fn remove_empty_tables(tree: &Tree) -> Vec<(Range<usize>, Vec<u8>)> {
 }
 
 /// Cells and text boxes must hold a paragraph and end with one (not a table).
-fn fill_empty_containers(xml: &[u8], tree: &Tree) -> Vec<(Range<usize>, Vec<u8>)> {
+fn fill_empty_containers(
+    xml: &[u8],
+    tree: &Tree,
+    containers: &[&str],
+) -> Vec<(Range<usize>, Vec<u8>)> {
     let mut edits = Vec::new();
     for (index, element) in tree.elements.iter().enumerate() {
-        if !matches!(element.name.as_str(), "tc" | "txbxContent") {
+        if !containers.contains(&element.name.as_str()) {
             continue;
         }
         let last_block = tree.children[index]
@@ -75,7 +88,12 @@ fn fill_empty_containers(xml: &[u8], tree: &Tree) -> Vec<(Range<usize>, Vec<u8>)
         if last_block.is_some_and(|&c| tree.name(c) != "tbl") {
             continue;
         }
-        let prefix = prefix_of(&xml[element.start..element.open_end]);
+        // `p:txBody` (a shape's text) holds DrawingML paragraphs: `a:p`.
+        let prefix = if element.name == "txBody" {
+            "a:".to_string()
+        } else {
+            prefix_of(&xml[element.start..element.open_end])
+        };
         let paragraph = format!("<{prefix}p/>").into_bytes();
         if element.open_end == element.end {
             // `<w:tc/>`: open it up.

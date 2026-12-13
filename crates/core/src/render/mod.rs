@@ -54,26 +54,8 @@ pub(crate) fn render_part_with(
     options: &Options,
     media: &mut Media,
 ) -> Result<(Vec<u8>, Vec<Diagnostic>), Vec<Diagnostic>> {
-    let locale = Locale::from_tag(&options.locale).ok_or_else(|| {
-        let message = format!("unknown locale \"{}\"", options.locale);
-        vec![data_diagnostic(part, "E010", message)]
-    })?;
-    let mut renderer = Renderer {
-        part,
-        strict: options.strict,
-        formatters: &options.formatters,
-        locale,
-        media,
-        scope: Scope {
-            root: data,
-            frames: Vec::new(),
-            problems: std::cell::RefCell::new(Vec::new()),
-        },
-        out: Vec::new(),
-        diagnostics: Vec::new(),
-        reported: HashSet::new(),
-        plain: false,
-    };
+    let locale = locale_of(part, options)?;
+    let mut renderer = Renderer::new(part, data, options, locale, media);
     renderer.nodes(nodes);
     let Renderer {
         out,
@@ -89,6 +71,81 @@ pub(crate) fn render_part_with(
         return Err(diagnostics);
     }
     Ok((xml, diagnostics))
+}
+
+/// Rendered copies of a slide, and warnings.
+pub(crate) type SlideCopies = (Vec<Vec<u8>>, Vec<Diagnostic>);
+
+/// Renders a slide whose IR is one block with `scope="slide"`: one XML per
+/// copy (a loop's items; one or none for a condition).
+pub(crate) fn render_slide_copies(
+    part: &str,
+    block: &Node,
+    data: &Value,
+    options: &Options,
+    media: &mut Media,
+) -> Result<SlideCopies, Vec<Diagnostic>> {
+    let locale = locale_of(part, options)?;
+    let mut renderer = Renderer::new(part, data, options, locale, media);
+    let mut copies = Vec::new();
+    match block {
+        Node::Each {
+            list,
+            item,
+            index,
+            body,
+            ..
+        } => {
+            let items = renderer.list(list);
+            renderer.flush_problems(false);
+            for (i, value) in items.iter().enumerate() {
+                renderer.scope.frames.push(Frame {
+                    item: value,
+                    alias: item.as_deref(),
+                    index_alias: index.as_deref(),
+                    index: i,
+                    length: items.len(),
+                });
+                renderer.nodes(body);
+                renderer.scope.frames.pop();
+                copies.push(std::mem::take(&mut renderer.out));
+            }
+        }
+        Node::If { branches, .. } => {
+            let branch = branches.iter().find(|b| renderer.scope.truthy(&b.cond));
+            renderer.flush_problems(false);
+            if let Some(branch) = branch {
+                renderer.nodes(&branch.body);
+                copies.push(std::mem::take(&mut renderer.out));
+            }
+        }
+        other => {
+            renderer.node(other);
+            copies.push(std::mem::take(&mut renderer.out));
+        }
+    }
+    let mut diagnostics = renderer.diagnostics;
+    if diagnostics.iter().any(Diagnostic::is_error) {
+        diagnostics.sort_by_key(|d| !d.is_error());
+        return Err(diagnostics);
+    }
+    let copies = copies
+        .iter()
+        .map(|xml| fixup::fix(part, xml))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|message| {
+            let message = format!("rendered XML is broken (a docgen bug): {message}");
+            vec![data_diagnostic(part, "E999", message)]
+        })?;
+    Ok((copies, diagnostics))
+}
+
+/// The locale named by the options, or E010.
+pub(super) fn locale_of(part: &str, options: &Options) -> Result<Locale, Vec<Diagnostic>> {
+    Locale::from_tag(&options.locale).ok_or_else(|| {
+        let message = format!("unknown locale \"{}\"", options.locale);
+        vec![data_diagnostic(part, "E010", message)]
+    })
 }
 
 pub(crate) fn data_diagnostic(part: &str, code: &'static str, message: String) -> Diagnostic {
@@ -120,7 +177,32 @@ struct Renderer<'a, 'd> {
     plain: bool,
 }
 
-impl<'d> Renderer<'_, 'd> {
+impl<'a, 'd> Renderer<'a, 'd> {
+    pub(super) fn new(
+        part: &'a str,
+        data: &'d Value,
+        options: &'a Options,
+        locale: Locale,
+        media: &'a mut Media,
+    ) -> Self {
+        Renderer {
+            part,
+            strict: options.strict,
+            formatters: &options.formatters,
+            locale,
+            media,
+            scope: Scope {
+                root: data,
+                frames: Vec::new(),
+                problems: std::cell::RefCell::new(Vec::new()),
+            },
+            out: Vec::new(),
+            diagnostics: Vec::new(),
+            reported: HashSet::new(),
+            plain: false,
+        }
+    }
+
     fn nodes(&mut self, nodes: &'d [Node]) {
         for node in nodes {
             self.node(node);

@@ -6,7 +6,7 @@
 - **Do not write a full docx→PDF layout engine** ([ADR-0004](adr/0004-pluggable-converter.md)). That means rewriting Word (shaping, line breaking, tables, pagination, fields…): far too large, and not a differentiator.
 - PDF goes through the `Converter` trait; backends are replaceable.
 - **Fast path**: supports only a *safe subset* of Word features, translated to Typst. Outside the subset → LibreOffice fallback.
-- Spreadsheets (`InputFormat::Xlsx`) go to LibreOffice only: the Typst backend answers `Unsupported`, so `engine=auto` moves on.
+- Spreadsheets and presentations (`InputFormat::Xlsx`, `InputFormat::Pptx`) go to LibreOffice only: the Typst backend answers `Unsupported`, so `engine=auto` moves on.
 
 ## Trait
 ```rust

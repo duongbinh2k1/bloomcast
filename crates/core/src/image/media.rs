@@ -45,6 +45,8 @@ pub(crate) struct Media {
     taken_names: HashSet<String>,
     parts: HashMap<String, PartLinks>,
     drawings: u32,
+    /// Where new images go: `media/` next to the main document.
+    folder: Option<String>,
 }
 
 impl Media {
@@ -54,9 +56,17 @@ impl Media {
         package: &Package,
         parts: &[String],
     ) -> Result<Self, PackageError> {
+        let folder = package
+            .main_document()
+            .ok()
+            .map(|main| match main.rsplit_once('/') {
+                Some((dir, _)) => format!("{dir}/media/"),
+                None => "media/".to_string(),
+            });
         let mut media = Self {
             resolver,
             taken_names: package.part_names().map(str::to_ascii_lowercase).collect(),
+            folder,
             ..Self::default()
         };
         for part in parts {
@@ -141,7 +151,10 @@ impl Media {
         let (format, pixels) =
             probe(&bytes).ok_or("not a supported image (PNG, JPEG, GIF or BMP)")?;
         let name = (1..)
-            .map(|n| format!("{MEDIA_FOLDER}docgen-image{n}.{}", format.extension()))
+            .map(|n| {
+                let folder = self.folder.as_deref().unwrap_or(MEDIA_FOLDER);
+                format!("{folder}docgen-image{n}.{}", format.extension())
+            })
             .find(|name| !self.taken_names.contains(name))
             .unwrap_or_default();
         self.taken_names.insert(name.clone());
@@ -244,7 +257,7 @@ fn short(value: &Value) -> String {
 
 /// `target` relative to the folder of `source` (`word/document.xml`,
 /// `word/media/a.png` → `media/a.png`).
-fn relative(source: &str, target: &str) -> String {
+pub(crate) fn relative(source: &str, target: &str) -> String {
     let from: Vec<&str> = source.split('/').collect();
     let from = &from[..from.len() - 1];
     let to: Vec<&str> = target.split('/').collect();

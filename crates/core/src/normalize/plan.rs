@@ -121,7 +121,8 @@ pub(super) fn plan(
         flat: &flat,
         delimiters,
     };
-    plan_edits(xml, paragraph, &new_text, &changed, &mut planned);
+    let preserve = !super::drawingml(part);
+    plan_edits(xml, paragraph, &new_text, &changed, preserve, &mut planned);
     for (kind, range) in found {
         match kind {
             Found::Unclosed | Found::Barrier => {
@@ -154,6 +155,7 @@ fn plan_edits(
     paragraph: &Paragraph,
     new_text: &[Vec<char>],
     changed: &[bool],
+    preserve: bool,
     planned: &mut Planned,
 ) {
     let nodes = || {
@@ -188,7 +190,7 @@ fn plan_edits(
         });
     }
     for (k, node) in nodes().filter(|(k, node)| changed[*k] && !dropped[node.run]) {
-        if !node.preserve && text::has_edge_whitespace(&new_text[k]) {
+        if preserve && !node.preserve && text::has_edge_whitespace(&new_text[k]) {
             planned.edits.push(Edit {
                 range: node.start_tag.clone(),
                 bytes: preserve_tag(xml, node),

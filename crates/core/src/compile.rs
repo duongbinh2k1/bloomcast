@@ -138,6 +138,11 @@ impl CompiledTemplate {
         )
     }
 
+    /// Whether the template is a presentation (PPTX).
+    pub fn is_presentation(&self) -> bool {
+        self.parts.iter().any(|p| p.name.starts_with("ppt/"))
+    }
+
     /// Whether the template is a spreadsheet (XLSX).
     pub fn is_spreadsheet(&self) -> bool {
         !self.sheets.is_empty()
@@ -192,7 +197,32 @@ impl Engine {
         let mut diagnostics: Vec<Diagnostic> = Vec::new();
         let mut parts = Vec::new();
         for normalized in normalize_package(&package, delimiters)? {
-            let parsed = parse_part(&normalized, delimiters, &formatters);
+            let mut normalized = normalized;
+            let mut parsed = parse_part(&normalized, delimiters, &formatters);
+            let mut slide_block = None;
+            if crate::normalize::drawingml(&normalized.part) {
+                let clean = !normalized
+                    .diagnostics
+                    .iter()
+                    .chain(&parsed.diagnostics)
+                    .any(Diagnostic::is_error);
+                match clean.then(|| crate::slide::take_block(&normalized, &parsed)) {
+                    Some(Ok(Some((block, xml)))) => {
+                        normalized =
+                            crate::normalize::normalize_part(&normalized.part, &xml, delimiters)?;
+                        parsed = parse_part(&normalized, delimiters, &formatters);
+                        slide_block = Some(block);
+                    }
+                    Some(Err(errors)) => {
+                        diagnostics.extend(errors);
+                        continue;
+                    }
+                    Some(Ok(None)) | None => {}
+                }
+                parsed
+                    .diagnostics
+                    .extend(crate::slide::unsupported(&normalized, &parsed));
+            }
             let part_diagnostics: Vec<Diagnostic> = normalized
                 .diagnostics
                 .iter()
@@ -207,7 +237,10 @@ impl Engine {
             match build_part(&normalized, &parsed) {
                 Ok(nodes) => parts.push(CompiledPart {
                     name: normalized.part.clone(),
-                    nodes,
+                    nodes: match slide_block {
+                        Some(block) => vec![block.wrap(nodes)],
+                        None => nodes,
+                    },
                 }),
                 Err(errors) => diagnostics.extend(errors),
             }
@@ -329,7 +362,24 @@ impl Engine {
         let mut media = Media::new(self.options.image_resolver.clone(), &package, &part_names)?;
         let mut errors = Vec::new();
         let mut warnings = Vec::new();
+        let mut slide_copies = Vec::new();
         for part in &compiled.parts {
+            if let Some(block) = crate::slide::block_of(&part.nodes) {
+                match crate::render::render_slide_copies(
+                    &part.name,
+                    block,
+                    data,
+                    &self.options,
+                    &mut media,
+                ) {
+                    Ok((copies, part_warnings)) => {
+                        slide_copies.push((part.name.clone(), copies));
+                        warnings.extend(part_warnings);
+                    }
+                    Err(part_errors) => errors.extend(part_errors),
+                }
+                continue;
+            }
             match render_part_with(&part.name, &part.nodes, data, &self.options, &mut media) {
                 Ok((xml, part_warnings)) => {
                     package.set_part(&part.name, xml)?;
@@ -344,6 +394,12 @@ impl Engine {
             ));
         }
         media.apply(&mut package)?;
+        if !slide_copies.is_empty() {
+            let presentation = package.main_document()?;
+            for (slide, copies) in slide_copies {
+                crate::slide::place_copies(&mut package, &presentation, &slide, copies)?;
+            }
+        }
         if self.options.strip_comments {
             let story_parts = template_parts(&package)?;
             comments::strip(&mut package, &story_parts)?;

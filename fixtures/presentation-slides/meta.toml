@@ -1,0 +1,3 @@
+description = "Presentation template: tags in text boxes (one split over two runs), a slide repeated per item through a marker box that is removed, a table row loop and a picture swapped through its alt text on each copy, a slide kept by a condition and one removed by another"
+features = ["pptx", "slide-loop", "table-loop", "image-alt-text"]
+strict = true

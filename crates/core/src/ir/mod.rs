@@ -26,6 +26,8 @@ pub enum Scope {
     Table,
     /// Paragraphs and tables whose last paragraph ends a section.
     Section,
+    /// A whole presentation slide, repeated or removed.
+    Slide,
 }
 
 impl Scope {
@@ -36,6 +38,7 @@ impl Scope {
             Self::Row => "row",
             Self::Table => "table",
             Self::Section => "section",
+            Self::Slide => "slide",
         }
     }
 }
@@ -223,15 +226,18 @@ pub fn build_part(
     {
         events.push(Event::Skip(span.range.start..span.range.start + 1)); // the backslash
     }
-    events.extend(preserve_patches(
-        xml,
-        &tree,
-        &normalized
-            .spans
-            .iter()
-            .map(|s| s.range.clone())
-            .collect::<Vec<_>>(),
-    ));
+    let preserve = !crate::normalize::drawingml(&normalized.part);
+    if preserve {
+        events.extend(preserve_patches(
+            xml,
+            &tree,
+            &normalized
+                .spans
+                .iter()
+                .map(|s| s.range.clone())
+                .collect::<Vec<_>>(),
+        ));
+    }
     if !replaced.is_empty() {
         // What was inside a replaced paragraph goes with it.
         events.retain(|event| {

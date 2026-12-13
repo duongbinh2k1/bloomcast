@@ -1,0 +1,57 @@
+{
+  "title": "Danh mục sản phẩm",
+  "company": "Công ty TNHH Mẫu Thử",
+  "report_date": "2026-12-01",
+  "products": [
+    {
+      "name": "Máy lọc nước Gia Đình A1",
+      "price": "4590000",
+      "discount": 10,
+      "note": "Bảo hành 24 tháng",
+      "photo": {
+        "data": "iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAEElEQVR4nGPQyNsCQQxwFgBKJAe9WPZVqQAAAABJRU5ErkJggg=="
+      },
+      "specs": [
+        {
+          "name": "Công suất",
+          "value": "10 L/giờ"
+        },
+        {
+          "name": "Số lõi lọc",
+          "value": "7"
+        }
+      ]
+    },
+    {
+      "name": "Nồi chiên không dầu B2",
+      "price": "2150000",
+      "discount": null,
+      "note": "",
+      "photo": {
+        "data": "iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAEElEQVR4nGM4ESUHQQxwFgBPEAeBazYwJwAAAABJRU5ErkJggg=="
+      },
+      "specs": [
+        {
+          "name": "Dung tích",
+          "value": "5,5 L"
+        }
+      ]
+    },
+    {
+      "name": "Quạt đứng tiết kiệm điện C3",
+      "price": "1290000",
+      "discount": 5,
+      "note": null,
+      "photo": {
+        "data": "iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAEElEQVR4nGMI6LGBIAY4CwBCLAaR/n20ZQAAAABJRU5ErkJggg=="
+      },
+      "specs": []
+    }
+  ],
+  "show_summary": true,
+  "final": true,
+  "contact": {
+    "name": "Trần Thị Mai",
+    "phone": "0900 000 000"
+  }
+}

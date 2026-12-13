@@ -16,6 +16,7 @@ pub mod render;
 mod richtext;
 mod schema;
 mod sheet;
+mod slide;
 pub mod syntax;
 mod track_changes;
 

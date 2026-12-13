@@ -272,6 +272,34 @@ impl Package {
         self.set_part(CONTENT_TYPES_PART, data)
     }
 
+    /// Declares `content_type` for part `name` with an `Override`, unless the
+    /// part already has one.
+    pub fn ensure_override_content_type(
+        &mut self,
+        name: &str,
+        content_type: &str,
+    ) -> Result<(), PackageError> {
+        let name = name.trim_start_matches('/');
+        part_name::validate(name)?;
+        let key = part_name::key(name);
+        let types = self
+            .part(CONTENT_TYPES_PART)
+            .ok_or_else(|| PackageError::MissingPart(CONTENT_TYPES_PART.to_string()))?;
+        let exists = xml::elements(CONTENT_TYPES_PART, types)?.iter().any(|e| {
+            e.name == "Override" && e.attr("PartName").is_some_and(|p| part_name::key(p) == key)
+        });
+        if exists {
+            return Ok(());
+        }
+        let element = format!(
+            r#"<Override PartName="/{}" ContentType="{}"/>"#,
+            xml::escape_attribute(name),
+            xml::escape_attribute(content_type)
+        );
+        let data = xml::append_to_root(CONTENT_TYPES_PART, types, &element)?;
+        self.set_part(CONTENT_TYPES_PART, data)
+    }
+
     /// Parsed `[Content_Types].xml`.
     pub fn content_types(&self) -> Result<ContentTypes, PackageError> {
         let xml = self

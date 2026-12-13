@@ -15,6 +15,7 @@ pub use gotenberg::Gotenberg;
 pub enum InputFormat {
     Docx,
     Xlsx,
+    Pptx,
 }
 
 impl InputFormat {
@@ -22,6 +23,7 @@ impl InputFormat {
         match self {
             Self::Docx => "docx",
             Self::Xlsx => "xlsx",
+            Self::Pptx => "pptx",
         }
     }
 }

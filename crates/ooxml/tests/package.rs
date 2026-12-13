@@ -466,3 +466,26 @@ fn ensure_default_content_type_adds_once() {
         Some("image/jpeg")
     );
 }
+
+#[test]
+fn ensure_override_content_type_adds_once() {
+    let mut package = read(&common::build_zip(&common::minimal_docx_entries())).unwrap();
+    let kind = "application/vnd.example.slide+xml";
+    package
+        .ensure_override_content_type("/word/extra.xml", kind)
+        .unwrap();
+    package
+        .ensure_override_content_type("word/extra.xml", kind)
+        .unwrap();
+    let types = String::from_utf8(package.part("[Content_Types].xml").unwrap().to_vec()).unwrap();
+    assert_eq!(types.matches(r#"PartName="/word/extra.xml""#).count(), 1);
+    assert_eq!(
+        package.content_types().unwrap().of("word/extra.xml"),
+        Some(kind)
+    );
+    assert!(
+        package
+            .ensure_override_content_type("../x.xml", kind)
+            .is_err()
+    );
+}

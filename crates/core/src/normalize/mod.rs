@@ -160,9 +160,19 @@ pub fn normalize_package(
         .collect()
 }
 
+/// Whether a part holds DrawingML text (presentation slides and notes:
+/// `a:p`/`a:r`/`a:t`): `a:t` takes no `xml:space`, a line break is an
+/// `a:br` between runs, and pictures are `p:pic`.
+pub fn drawingml(part: &str) -> bool {
+    part.starts_with("ppt/")
+}
+
 /// Parts that may contain tags: the main document, then its headers and footers.
 pub fn template_parts(package: &Package) -> Result<Vec<String>, CoreError> {
     let main = package.main_document()?;
+    if main.starts_with("ppt/") {
+        return crate::slide::story_parts(package, &main);
+    }
     let mut parts = vec![main.clone()];
     for rel in package.relationships_of(&main)? {
         let kind = rel.rel_type.rsplit('/').next().unwrap_or_default();

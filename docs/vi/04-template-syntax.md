@@ -47,7 +47,7 @@ Engine xác định **đơn vị được nhân bản** dựa vào vị trí tag
 | Cùng một hàng bảng (ô đầu và ô cuối, hoặc cùng ô) | **Hàng bảng** |
 | Ở hai hàng khác nhau của cùng bảng | Các hàng từ hàng mở đến hàng đóng |
 | Bao quanh cả bảng | Cả bảng |
-| Đánh dấu tường minh | `{{#each items scope="row"}}`, `"paragraph"`, `"table"`, `"inline"`, `"section"` |
+| Đánh dấu tường minh | `{{#each items scope="row"}}`, `"paragraph"`, `"table"`, `"inline"`, `"section"`, `"slide"` (bài trình chiếu, §12) |
 
 Bộ dò scope đi xuyên content control (`w:sdt`/`w:sdtContent`, kể cả loại bị khóa do Google Docs sinh).
 Đoạn văn/hàng chỉ chứa tag điều khiển (không có nội dung khác) sẽ bị **xóa** sau khi render để không để lại dòng trống.
@@ -248,3 +248,19 @@ Template `.xlsx` dùng cùng các tag trong text của ô (gõ trong ô, shared 
 - **Tham chiếu đi theo hàng**: trong công thức của sheet, tham chiếu tới một hàng của khối, từ công thức trong cùng bản sao, trỏ tới hàng của bản sao đó (`=C3*D3` ở mỗi bản sao); từ ngoài khối, một vùng bao các hàng của khối sẽ bao mọi bản sao (`=SUM(E3:E3)` thành `=SUM(E3:E7)`), một ô đơn trỏ tới bản sao đầu, và các hàng sau khối được dời. Shared formula được tách thành công thức riêng cho từng ô. Tham chiếu chỉ tới các hàng mà khối không render (vòng lặp rỗng) thành `#REF!`: giữ một hàng tiêu đề hoặc hàng trống trong vùng cộng nếu vòng lặp có thể rỗng. Ô gộp, định dạng có điều kiện, data validation, hyperlink, auto filter, ngắt trang theo hàng, dimension và vùng chọn dời theo cùng cách (ô gộp trong hàng lặp được lặp theo từng bản sao); vùng in và các defined name khác trỏ vào sheet, cùng table trên sheet, cũng vậy. Công thức mất giá trị cache và workbook yêu cầu Excel/LibreOffice tính lại khi mở (calculation chain bị bỏ).
 - Chưa hỗ trợ (E006): ảnh và mã (`{{%…}}`), rich text (`{{~…}}`), `{{pagebreak}}`, sub-template (`{{> …}}`). Chưa xử lý: tag trong header/footer, biểu đồ, comment/note, công thức ở sheet khác trỏ vào sheet được render, công thức của quy tắc định dạng có điều kiện và validation, lặp sheet hoặc cột, và định dạng từng đoạn chữ trong ô có tag (thành text thường với style của ô). Sheet không có tag được chép nguyên byte.
 - Lỗi ghi rõ part của sheet và ô (`xl/worksheets/sheet1.xml, cell B5`). Suy luận schema và `validate` đọc sheet như tài liệu.
+
+## 12. Bài trình chiếu (PPTX)
+Template `.pptx` dùng cùng các tag trong text của slide (text box, hình, ô bảng) và của ghi chú người trình bày. Đầu ra là `.pptx` (PDF qua LibreOffice; backend Typst không đọc bài trình chiếu).
+```
+Slide 1   {{title}}                      {{company}} · {{date | date:"DD/MM/YYYY"}}
+Slide 2   [ô nhỏ] {{#each products as |p| scope="slide"}}  …  {{/each}}
+          {{p.name}}  Giá: {{p.price | money:"VND"}}
+          [bảng]  {{#each p.specs as |s|}}{{s.name}} | {{s.value}}{{/each}}
+          [ảnh, alt text {{%p.photo}}]
+Slide 3   {{#if show_summary scope="slide"}} Tổng kết … {{/if}}
+```
+- **Text** hoạt động như trong Word: tag bị tách qua nhiều run được gộp vào run đầu (các run chỉ khác ngôn ngữ hay trạng thái kiểm tra chính tả coi như cùng định dạng), vòng lặp và điều kiện trong một đoạn là inline, qua nhiều đoạn của một text box thì lặp hoặc ẩn các đoạn đó, qua các dòng của bảng (`a:tr`) thì lặp dòng. Đoạn chỉ chứa tag điều khiển bị xóa; text box luôn giữ ít nhất một đoạn.
+- **`scope="slide"`** trên `#each`, `#if` hoặc `#unless` bao **cả slide**, dù hai tag nằm ở đâu trên slide: vòng lặp cho mỗi phần tử một slide, ngay tại chỗ, điều kiện giữ hoặc xóa slide. Nên đặt hai tag trong một text box nhỏ riêng — box (hoặc đoạn) không còn chữ nào sau khi bỏ tag sẽ bị xóa. Bên trong, tag thấy phần tử như thường (`{{p.name}}`, `{{@index}}`). Mỗi slide một block như vậy, không có `{{else}}`; trái lại là E005, `scope="slide"` trong tài liệu Word hay trên trang ghi chú cũng vậy. Các bản sao giữ layout và quan hệ của slide; ghi chú chỉ ở bản sao đầu (slide bị xóa thì ghi chú bị xóa theo). Ghi chú được render với dữ liệu gốc.
+- **Ảnh**: đặt tag ảnh vào alt text của một ảnh (`{{%photo}}`, `{{%qr link}}`) để thay ảnh mẫu; khung giữ kích thước trừ khi có `width`/`height`. Tag ảnh trong text, rich text `{{~…}}` và `{{pagebreak}}` là E001 trên slide; sub-template (`{{> …}}`) không được đọc.
+- Chưa xử lý: tag trong slide layout và master, biểu đồ, comment, text của SmartArt. Slide không có tag được chép nguyên từng byte.
+

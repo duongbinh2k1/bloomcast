@@ -2,13 +2,11 @@
 //! numbered again, typed cell values, and every reference moved to where
 //! its rows went.
 
-use std::collections::HashSet;
-
 use serde_json::Value;
 
-use super::eval::{Frame, Scope};
-use super::{Renderer, data_diagnostic};
-use crate::format::{Decimal, Locale};
+use super::Renderer;
+use super::eval::Frame;
+use crate::format::Decimal;
 use crate::image::Media;
 use crate::sheet::refs::{self, Copies, MAX_ROW, RowMap};
 use crate::sheet::{Cell, CellValue, Row, RowItem, Sheet};
@@ -34,27 +32,10 @@ pub(crate) fn render_sheet(
     options: &Options,
 ) -> Result<(Vec<u8>, RowMap, Vec<Diagnostic>), Vec<Diagnostic>> {
     let part = sheet.part.as_str();
-    let locale = Locale::from_tag(&options.locale).ok_or_else(|| {
-        let message = format!("unknown locale \"{}\"", options.locale);
-        vec![data_diagnostic(part, "E010", message)]
-    })?;
+    let locale = super::locale_of(part, options)?;
     let mut media = Media::default();
-    let mut renderer = Renderer {
-        part,
-        strict: options.strict,
-        formatters: &options.formatters,
-        locale,
-        media: &mut media,
-        scope: Scope {
-            root: data,
-            frames: Vec::new(),
-            problems: std::cell::RefCell::new(Vec::new()),
-        },
-        out: Vec::new(),
-        diagnostics: Vec::new(),
-        reported: HashSet::new(),
-        plain: true,
-    };
+    let mut renderer = Renderer::new(part, data, options, locale, &mut media);
+    renderer.plain = true;
     let mut state = State {
         next: 1,
         copies: Vec::new(),

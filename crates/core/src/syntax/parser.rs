@@ -7,7 +7,7 @@ use super::ast::{
 use super::lexer::{Spanned, Token, tokenize};
 
 const SPECIAL_VARIABLES: &[&str] = &["index", "number", "first", "last", "length"];
-const BLOCK_SCOPES: &[&str] = &["inline", "paragraph", "row", "table", "section"];
+const BLOCK_SCOPES: &[&str] = &["inline", "paragraph", "row", "table", "section", "slide"];
 const EACH_OPTIONS: &[&str] = &["scope", "merge"];
 const CONDITION_OPTIONS: &[&str] = &["scope"];
 const IMAGE_OPTIONS: &[&str] = &["width", "height"];

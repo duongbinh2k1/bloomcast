@@ -5,6 +5,10 @@ use quick_xml::events::Event;
 
 /// Elements that differ between runs for reasons invisible to the reader.
 const IGNORED: &[&str] = &["lang", "noProof", "proofErr", "webHidden"];
+/// Attributes of a DrawingML `a:rPr` that do not change how text looks.
+const IGNORED_ATTRIBUTES: &[&str] = &[
+    "lang", "altLang", "dirty", "err", "noProof", "smtClean", "smtId",
+];
 /// `w:val` values meaning "on" for toggle properties (`<w:b/>` ≡ `<w:b w:val="1"/>`).
 const TRUE_VALUES: &[&str] = &["1", "true", "on"];
 
@@ -17,7 +21,7 @@ pub(super) fn canonical(rpr: Option<&[u8]>) -> Vec<String> {
         match reader.read_event() {
             Ok(Event::Start(e) | Event::Empty(e)) => {
                 let name = e.local_name().into_inner().to_string();
-                if name == "rPr" || IGNORED.contains(&name.as_str()) {
+                if IGNORED.contains(&name.as_str()) {
                     continue;
                 }
                 let mut attrs: Vec<String> = e
@@ -27,11 +31,15 @@ pub(super) fn canonical(rpr: Option<&[u8]>) -> Vec<String> {
                         let key = a.key.local_name().into_inner().to_string();
                         let value = a.value.to_string();
                         let redundant = key.starts_with("rsid")
+                            || (name == "rPr" && IGNORED_ATTRIBUTES.contains(&key.as_str()))
                             || (key == "val" && TRUE_VALUES.contains(&value.as_str()));
                         (!redundant).then(|| format!("{key}={value}"))
                     })
                     .collect();
                 attrs.sort();
+                if name == "rPr" && attrs.is_empty() {
+                    continue;
+                }
                 items.push(format!("{name}[{}]", attrs.join(",")));
             }
             Ok(Event::Eof) | Err(_) => break,
@@ -45,6 +53,18 @@ pub(super) fn canonical(rpr: Option<&[u8]>) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::canonical;
+
+    #[test]
+    fn drawingml_run_attributes_count() {
+        let a = canonical(Some(br#"<a:rPr lang="vi-VN" dirty="0" b="1"/>"#));
+        let b = canonical(Some(br#"<a:rPr b="1" lang="en-US"/>"#));
+        assert_eq!(a, b);
+        assert_ne!(a, canonical(Some(br#"<a:rPr lang="vi-VN"/>"#)));
+        assert_eq!(
+            canonical(Some(br#"<a:rPr lang="vi-VN"/>"#)),
+            canonical(None)
+        );
+    }
 
     #[test]
     fn ignores_language_proofing_and_true_values() {
