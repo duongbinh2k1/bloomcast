@@ -585,10 +585,10 @@ fn explicit_inline_scope_across_paragraphs_is_e005() {
 }
 
 #[test]
-fn section_scope_is_not_supported_yet() {
+fn section_scope_without_a_section_break_is_e005() {
     assert_e005(
         &[p(r#"{{#each items scope="section"}}"#), p("{{/each}}")].concat(),
-        "not supported",
+        "needs a section break",
     );
 }
 

@@ -23,6 +23,8 @@ pub enum Scope {
     Paragraph,
     Row,
     Table,
+    /// Paragraphs and tables whose last paragraph ends a section.
+    Section,
 }
 
 impl Scope {
@@ -32,6 +34,7 @@ impl Scope {
             Self::Paragraph => "paragraph",
             Self::Row => "row",
             Self::Table => "table",
+            Self::Section => "section",
         }
     }
 }

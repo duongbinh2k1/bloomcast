@@ -107,7 +107,7 @@
    - T4: lists (bullets, basic multi-level numbering).
    - T5: inline images, headers/footers, PAGE/NUMPAGES, page breaks.
    - T6: detection of features outside the subset shared with the linter (W201), explicit `engine=typst`.
-6. `pagebreak`, multi-row/table loops, complete strict mode. **`{{pagebreak}}` done (`04-template-syntax.md` §6, fixture `page-breaks`).**
+6. `pagebreak`, multi-row/table loops, complete strict mode. **Done: `{{pagebreak}}` (`04-template-syntax.md` §6, fixture `page-breaks`) and `scope="section"` (§3, fixture `section-loop`); multi-row and whole-table loops and strict mode (E011) were already in S5.**
 
 ## v0.3 — Stable fast path (outline)
 1. The router picks the backend from the lint report (W201 per the subset measured against office2pdf).

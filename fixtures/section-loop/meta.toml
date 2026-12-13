@@ -1,0 +1,4 @@
+description = "scope=\"section\" repeats a landscape section per item (its last paragraph carries the section break); a hidden condition whose closing marker carries a section break keeps that break"
+features = ["section-loop", "section-break-marker", "loop-helpers"]
+strict = true
+strip_comments = true

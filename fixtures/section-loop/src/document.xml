@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>
+<w:p><w:r><w:rPr><w:b/><w:sz w:val="32"/></w:rPr><w:t>Bảng kê giấy chứng nhận</w:t></w:r></w:p>
+<w:p><w:r><w:t xml:space="preserve">Đợt {{batch}}: mỗi giấy chứng nhận in trên một trang ngang ở các trang sau.</w:t></w:r></w:p>
+<w:p><w:r><w:t>{{#if note}}</w:t></w:r></w:p>
+<w:p><w:r><w:rPr><w:i/></w:rPr><w:t>Ghi chú: {{note}}</w:t></w:r></w:p>
+<w:p><w:pPr><w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="567" w:footer="567" w:gutter="0"/></w:sectPr></w:pPr><w:r><w:t>{{/if}}</w:t></w:r></w:p>
+<w:p><w:r><w:t>{{#each certificates scope="section"}}</w:t></w:r></w:p>
+<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="48"/></w:rPr><w:t>GIẤY CHỨNG NHẬN</w:t></w:r></w:p>
+<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:t xml:space="preserve">Chứng nhận {{name}} đã hoàn thành khóa học {{course}}.</w:t></w:r></w:p>
+<w:p><w:pPr><w:jc w:val="right"/><w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="567" w:footer="567" w:gutter="0"/></w:sectPr></w:pPr><w:r><w:t xml:space="preserve">Số {{@number}}/{{@length}}</w:t></w:r></w:p>
+<w:p><w:r><w:t>{{/each}}</w:t></w:r></w:p>
+<w:p><w:r><w:t>Hết bảng kê.</w:t></w:r></w:p>
+<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="567" w:footer="567" w:gutter="0"/></w:sectPr>
+</w:body></w:document>

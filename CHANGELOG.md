@@ -12,6 +12,7 @@ First usable version: DOCX templates filled from JSON, output as DOCX or PDF.
 - Variables with paths (`{{customer.name}}`, `{{items[0].name}}`), `??` fallback, comments, `\{{` escape.
 - Loops `{{#each}}` with `{{else}}`, aliases (`as |item i|`), `@index`/`@number`/`@first`/`@last`/`@length`; scope found automatically (inline, paragraph, table row, rows) or set with `scope=`.
 - `{{pagebreak}}`: a page break where the tag stands, in loops and conditions too.
+- `scope="section"` on `#each`/`#if`/`#unless`: repeats or hides whole sections (page size, orientation, headers per copy).
 - Conditions `{{#if}}` / `{{else if}}` / `{{else}}` / `{{#unless}}`, comparisons and `and`/`or`/`not`.
 - Formatters: `number`, `money`, `date`, Vietnamese `words`, `upper`/`lower`/`title`/`trim`/`truncate`, `default`, `checkbox`; locales vi-VN and en-US; host formatters (Rust API).
 - Images `{{%name}}` in text or by swapping a sample picture through its alt text; PNG/JPEG/GIF/BMP.
@@ -20,7 +21,7 @@ First usable version: DOCX templates filled from JSON, output as DOCX or PDF.
 ### Engine
 - Tags split across runs by Word are merged (W103 when the runs differ in formatting); template formatting is kept.
 - Compile once (serializable IR), render many; deterministic output.
-- Duplicate IDs from repetition made unique; empty cells/tables repaired.
+- Duplicate IDs from repetition made unique; empty cells/tables repaired; a marker paragraph carrying a section break is kept, so sections never merge.
 - Comments stripped by default (W104 when kept); tracked changes left in a template are a warning (W105).
 - Errors and warnings with locations (part, paragraph, table cell, snippet); strict mode turns data warnings into E011.
 - JSON Schema of the data inferred from the tags (`CompiledTemplate::schema`), and data checked against it without rendering (`Engine::validate`: W101/W102 with JSON Pointers, also for tags a condition would skip).

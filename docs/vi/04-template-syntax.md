@@ -47,7 +47,7 @@ Engine xác định **đơn vị được nhân bản** dựa vào vị trí tag
 | Cùng một hàng bảng (ô đầu và ô cuối, hoặc cùng ô) | **Hàng bảng** |
 | Ở hai hàng khác nhau của cùng bảng | Các hàng từ hàng mở đến hàng đóng |
 | Bao quanh cả bảng | Cả bảng |
-| Đánh dấu tường minh | `{{#each items scope="row"}}`, `"paragraph"`, `"table"`, `"inline"` (`"section"`: dự kiến, hiện báo E005) |
+| Đánh dấu tường minh | `{{#each items scope="row"}}`, `"paragraph"`, `"table"`, `"inline"`, `"section"` |
 
 Bộ dò scope đi xuyên content control (`w:sdt`/`w:sdtContent`, kể cả loại bị khóa do Google Docs sinh).
 Đoạn văn/hàng chỉ chứa tag điều khiển (không có nội dung khác) sẽ bị **xóa** sau khi render để không để lại dòng trống.
@@ -59,6 +59,8 @@ Chi tiết:
 - Trong khối theo đoạn hoặc theo hàng, `{{else}}`/`{{else if}}` phải nằm riêng một đoạn hoặc một hàng (nếu không: E005); khối inline thì `{{else}}` đặt ở đâu trong đoạn cũng được.
 - Khối inline cần mọi tag của nó nằm dưới cùng loại phần tử: không được một tag trong hyperlink, tag kia ở ngoài (E005).
 - Các khối dùng chung một đoạn đánh dấu (`{{/if}}{{#if b}}`, hoặc `{{#if a}}{{#each items}}`) vẫn chạy đúng: thứ tự lồng nhau theo thứ tự tag.
+- `scope="section"` lặp (hoặc ẩn) cả section: các đoạn và bảng từ tag mở tới tag đóng, ngoài bảng, với điều kiện đoạn cuối của mỗi nhánh mang dấu ngắt section (Word: Layout → Breaks → Next page) — là đoạn ngay trước tag đóng, hoặc chính đoạn chứa tag đóng. Mỗi bản sao khi đó là một section riêng với khổ giấy, hướng trang, lề, header và footer của section đó. Không thì báo E005.
+- Đoạn đánh dấu (chỉ chứa tag điều khiển) mà mang dấu ngắt section thì không bao giờ bị xóa, vì xóa sẽ gộp hai section: nó nằm lại ngoài khối, để trống, nên ẩn hay lặp khối vẫn giữ đúng một dấu ngắt. Ngoại lệ là đoạn đóng của khối `scope="section"`, vì đó chính là dấu ngắt của các bản sao.
 - `scope=` dùng được với `#each`, `#if` và `#unless`. Ví dụ: trong một ô, `{{#if note scope="paragraph"}}` … `{{/if}}` chỉ ẩn các đoạn đó (không có nó thì hai đoạn trong cùng một ô nghĩa là cả hàng).
 
 ## 4. Điều kiện

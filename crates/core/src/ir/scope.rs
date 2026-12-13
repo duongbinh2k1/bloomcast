@@ -173,7 +173,11 @@ impl<'a> Resolver<'a> {
     fn removable_paragraphs(&self) -> HashSet<usize> {
         let tree = self.tree;
         let mut removable: HashSet<usize> = (0..tree.elements.len())
-            .filter(|&i| tree.name(i) == "p" && self.control_only(&tree.elements[i].range()))
+            .filter(|&i| {
+                tree.name(i) == "p"
+                    && !self.ends_section(i)
+                    && self.control_only(&tree.elements[i].range())
+            })
             .collect();
         for (parent, children) in tree.children.iter().enumerate() {
             if !KEEP_ONE_PARAGRAPH.contains(&tree.name(parent)) {
@@ -197,6 +201,33 @@ impl<'a> Resolver<'a> {
             }
         }
         removable
+    }
+
+    /// Whether paragraph `p` carries a section break (`w:pPr/w:sectPr`):
+    /// removing it would merge two sections, so it stays even when it held
+    /// only control tags.
+    fn ends_section(&self, p: usize) -> bool {
+        let tree = self.tree;
+        tree.name(p) == "p"
+            && tree.children[p].iter().any(|&c| {
+                tree.name(c) == "pPr" && tree.children[c].iter().any(|&s| tree.name(s) == "sectPr")
+            })
+    }
+
+    /// For `scope="section"`: every branch of `extent` ends with a paragraph
+    /// carrying a section break, so each copy is a section of its own.
+    fn branches_end_sections(&self, parent: Option<usize>, extent: &Extent) -> bool {
+        let Some(parent) = parent else { return false };
+        extent.branches.iter().all(|branch| {
+            self.tree.children[parent]
+                .iter()
+                .copied()
+                .rfind(|&c| {
+                    let e = &self.tree.elements[c];
+                    branch.start <= e.start && e.end <= branch.end
+                })
+                .is_some_and(|last| self.ends_section(last))
+        })
     }
 
     fn unit_removable(&self, unit: usize) -> bool {
@@ -286,6 +317,26 @@ impl<'a> Resolver<'a> {
                     format!("scope=\"table\" needs {} and {} in the same table", open.text, close.text),
                 )),
             },
+            Some("section") if matches!(self.tree.name(lca), "tc" | "tr" | "tbl") || table_unit(uo) || table_unit(uc) => {
+                Err(self.error(
+                    open,
+                    format!("scope=\"section\" needs {} and {} outside tables", open.text, close.text),
+                ))
+            }
+            Some("section") => {
+                let extent = self.units(block, Scope::Section, uo, uc, skips)?;
+                if self.branches_end_sections(self.tree.elements[uo].parent, &extent) {
+                    Ok(extent)
+                } else {
+                    Err(self.error(
+                        close,
+                        format!(
+                            "scope=\"section\" needs a section break on the last paragraph before {} (or on its own paragraph)",
+                            close.text
+                        ),
+                    ))
+                }
+            }
             Some(other) => Err(self.error(open, format!("scope=\"{other}\" is not supported yet"))),
         }?;
         Ok(self.planned(block, resolved))
@@ -389,14 +440,23 @@ impl<'a> Resolver<'a> {
     ) -> Result<Extent, Box<Diagnostic>> {
         let elements = &self.tree.elements;
         let distinct = uo != uc;
+        // A marker paragraph that carries a section break stays, outside
+        // the block, so hiding or repeating the block keeps exactly one
+        // break; only a section block takes its closing one in.
+        let keeps_break =
+            |u: usize| self.ends_section(u) && self.control_only(&elements[u].range());
         let start = if distinct && self.unit_removable(uo) {
             skips.push(Event::Skip(elements[uo].range()));
+            elements[uo].end
+        } else if distinct && keeps_break(uo) {
             elements[uo].end
         } else {
             elements[uo].start
         };
         let end = if distinct && self.unit_removable(uc) {
             skips.push(Event::Skip(elements[uc].range()));
+            elements[uc].start
+        } else if distinct && scope != Scope::Section && keeps_break(uc) {
             elements[uc].start
         } else {
             elements[uc].end

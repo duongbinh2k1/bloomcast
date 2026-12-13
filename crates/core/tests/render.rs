@@ -432,3 +432,88 @@ fn a_field_named_pagebreak_is_still_reachable() {
     );
     assert_eq!(out, rp("x X"));
 }
+
+// ---------- sections ----------
+
+const SECT: &str = r#"<w:pPr><w:sectPr><w:type w:val="nextPage"/></w:sectPr></w:pPr>"#;
+
+/// A paragraph carrying a section break, with `text`.
+fn sp(text: &str) -> String {
+    format!("<w:p>{SECT}<w:r><w:t>{text}</w:t></w:r></w:p>")
+}
+
+#[test]
+fn a_control_paragraph_holding_a_section_break_keeps_the_break() {
+    let body = [p("{{#if a}}"), p("A"), sp("{{/if}}"), p("After")].concat();
+    let kept = format!(r#"<w:p>{SECT}<w:r><w:t xml:space="preserve"></w:t></w:r></w:p>"#);
+    assert_eq!(
+        render(&body, json!({"a": true})),
+        [p("A"), kept.clone(), p("After")].concat()
+    );
+    // The break is the template's, not the block's: it stays when hidden.
+    assert_eq!(
+        render(&body, json!({"a": false})),
+        [kept, p("After")].concat()
+    );
+}
+
+#[test]
+fn section_scope_repeats_paragraphs_ending_in_a_section_break() {
+    let body = [
+        p(r#"{{#each letters scope="section"}}"#),
+        p("Dear {{name}}"),
+        sp("{{/each}}"),
+        p("End"),
+    ]
+    .concat();
+    let brk = format!(r#"<w:p>{SECT}<w:r><w:t xml:space="preserve"></w:t></w:r></w:p>"#);
+    assert_eq!(
+        render(&body, json!({"letters": [{"name": "A"}, {"name": "B"}]})),
+        [rp("Dear A"), brk.clone(), rp("Dear B"), brk, p("End")].concat()
+    );
+    // Same with the break on the last content paragraph.
+    let body = [
+        p(r#"{{#each letters scope="section"}}"#),
+        format!("<w:p>{SECT}<w:r><w:t>Dear {{{{name}}}}</w:t></w:r></w:p>"),
+        p("{{/each}}"),
+    ]
+    .concat();
+    let dear = |n: &str| {
+        format!(r#"<w:p>{SECT}<w:r><w:t xml:space="preserve">Dear {n}</w:t></w:r></w:p>"#)
+    };
+    assert_eq!(
+        render(&body, json!({"letters": [{"name": "A"}, {"name": "B"}]})),
+        [dear("A"), dear("B")].concat()
+    );
+}
+
+#[test]
+fn section_scope_without_a_closing_section_break_is_e005() {
+    let errors = compile_errors(
+        &[
+            p(r#"{{#each letters scope="section"}}"#),
+            p("Dear {{name}}"),
+            p("{{/each}}"),
+        ]
+        .concat(),
+    );
+    assert!(
+        errors[0].starts_with("E005") && errors[0].contains("section break"),
+        "{errors:?}"
+    );
+    let in_table = compile_errors(&tbl(&[tr(&[tc(&[
+        p(r#"{{#each l scope="section"}}"#),
+        sp("{{/each}}"),
+    ])])]));
+    assert!(in_table[0].starts_with("E005"), "{in_table:?}");
+}
+
+fn compile_errors(body: &str) -> Vec<String> {
+    let xml = format!("{HEAD}{body}{TAIL}");
+    let delimiters = Delimiters::default();
+    let normalized = normalize_part("word/document.xml", xml.as_bytes(), &delimiters).unwrap();
+    let parsed = parse_part(&normalized, &delimiters, BUILTIN_FORMATTERS);
+    build_part(&normalized, &parsed)
+        .map(|_| Vec::new())
+        .unwrap_or_else(|e| e.iter().map(ToString::to_string).collect())
+}
