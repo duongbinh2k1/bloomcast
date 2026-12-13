@@ -51,7 +51,7 @@ fn paragraph_borders_and_shading_share_one_frame() {
 }
 
 #[test]
-fn lone_lines_are_allowed_unless_widow_control_is_on() {
+fn lone_lines_are_avoided_unless_widow_control_is_off() {
     let body = r#"<w:p><w:r><w:t>Default</w:t></w:r></w:p><w:p><w:pPr><w:widowControl/><w:keepLines/></w:pPr><w:r><w:t>Guarded</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val="0"/></w:pPr><w:r><w:t>Off</w:t></w:r></w:p>"#;
     let source = typst_source(&docx_with_body(body), &fonts()).unwrap();
     let paragraphs: Vec<&str> = source
@@ -59,8 +59,9 @@ fn lone_lines_are_allowed_unless_widow_control_is_on() {
         .filter(|l| l.starts_with("#block("))
         .collect();
     assert_eq!(paragraphs.len(), 3, "{source}");
-    // The property is off unless turned on: Typst's own guard is lifted.
-    assert!(paragraphs[0].contains("costs: (widow: 0%, orphan: 0%)"));
+    // On unless turned off (as Word and LibreOffice lay it out): Typst's
+    // own guard is lifted only for the paragraph that turns it off.
+    assert!(!paragraphs[0].contains("costs:"));
     assert!(paragraphs[0].contains("breakable: true"));
     assert!(!paragraphs[1].contains("costs:"));
     assert!(paragraphs[1].contains("breakable: false"));

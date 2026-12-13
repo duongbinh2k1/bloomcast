@@ -36,9 +36,10 @@ pub struct ParagraphProps {
     pub keep_next: Option<bool>,
     /// `w:keepLines`: the paragraph is not split across pages.
     pub keep_lines: Option<bool>,
-    /// `w:widowControl`: no lone first or last line at a page edge. Off
-    /// unless a style or the paragraph turns it on (Word's Normal template
-    /// does, but the property's default is off).
+    /// `w:widowControl`: no lone first or last line at a page edge. On
+    /// unless a style or the paragraph turns it off: Word 2016 and
+    /// LibreOffice both keep a paragraph's first line off the page bottom
+    /// when no style says anything (measured against Word PDFs).
     pub widow_control: Option<bool>,
     /// Tab stop positions from the left indent, in points (clear stops removed).
     pub tabs: Option<Vec<TabStop>>,

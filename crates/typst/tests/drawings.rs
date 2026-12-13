@@ -272,3 +272,47 @@ fn unreadable_metafiles_and_floating_vml_are_outside_the_subset() {
         "{error:?}"
     );
 }
+
+/// A one-cell table of `width` twips, aligned by `jc`, on a page 480pt wide
+/// between its margins.
+fn aligned_table(jc: &str, width: u32) -> Vec<u8> {
+    docx_with_body(&format!(
+        r#"<w:tbl><w:tblPr><w:jc w:val="{jc}"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="{width}"/></w:tblGrid><w:tr><w:tc><w:p><w:r><w:t>Cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p/><w:sectPr><w:pgSz w:w="12000" w:h="16000"/><w:pgMar w:top="1000" w:right="1200" w:bottom="1000" w:left="1200" w:header="500" w:footer="500" w:gutter="0"/></w:sectPr>"#
+    ))
+}
+
+#[test]
+fn tables_wider_than_the_column_keep_their_alignment() {
+    // Word aligns a table wider than its column by its right edge or its
+    // centre, running past the left margin; Typst's `align` would not.
+    let cases = [
+        ("right", 12000, "#pad(left: -120pt)[#align(left)[#table("),
+        ("center", 12000, "#pad(left: -60pt)[#align(left)[#table("),
+        ("right", 6000, "#pad(left: 180pt)[#align(left)[#table("),
+        ("left", 12000, "#pad(left: 0pt)[#align(left)[#table("),
+    ];
+    for (jc, width, expected) in cases {
+        let source = typst_source(&aligned_table(jc, width), &fonts()).unwrap();
+        assert!(source.contains(expected), "{jc} {width}: {source}");
+    }
+}
+
+#[test]
+fn rows_keep_their_minimum_height() {
+    // Typst rows have no minimum: an empty column as tall as `w:trHeight`
+    // (less the cell margins) holds the row open.
+    let body = r#"<w:tbl><w:tblPr><w:tblCellMar><w:top w:w="40" w:type="dxa"/><w:bottom w:w="60" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid><w:tr><w:trPr><w:trHeight w:val="1000" w:hRule="atLeast"/></w:trPr><w:tc><w:p><w:r><w:t>Tall</w:t></w:r></w:p></w:tc><w:tc><w:tcPr><w:vAlign w:val="center"/><w:vMerge w:val="restart"/></w:tcPr><w:p><w:r><w:t>Spans</w:t></w:r></w:p></w:tc></w:tr><w:tr><w:tc><w:p><w:r><w:t>Plain</w:t></w:r></w:p></w:tc><w:tc><w:tcPr><w:vMerge/></w:tcPr><w:p/></w:tc></w:tr></w:tbl>"#;
+    let source = typst_source(&docx_with_body(body), &fonts()).unwrap();
+    let struts: Vec<&str> = source
+        .lines()
+        .filter(|l| l.starts_with("#grid(columns: (0pt, 1fr)"))
+        .collect();
+    // 50pt less 2pt and 3pt of margins, in the one-row cell only.
+    assert_eq!(
+        struts,
+        ["#grid(columns: (0pt, 1fr), align: left + top, box(height: 45pt), ["],
+        "{source}"
+    );
+    let rendered = convert(&docx_with_body(body), &fonts(), BEST_EFFORT).unwrap();
+    assert!(rendered.pdf.starts_with(b"%PDF"));
+}

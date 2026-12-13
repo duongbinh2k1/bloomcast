@@ -7,6 +7,28 @@ use super::{Generator, pt};
 use crate::model::{Align, Cell, CellAlign, Margins, Table, TableBorders};
 
 impl Generator<'_> {
+    /// Where the table starts and how what is left is aligned. With a known
+    /// grid the offset is computed: Word aligns a table wider than its
+    /// column by its right edge (or centre), running past the left margin,
+    /// where Typst's `align` would keep it at the left.
+    fn table_offset(&self, table: &Table) -> (f64, &'static str) {
+        let total: f64 = table.columns.iter().sum();
+        let available = self.cell_width.unwrap_or(self.column_width);
+        match table.align {
+            Align::Left | Align::Justify => (table.indent, "left"),
+            _ if total <= 0.0 || available <= 0.0 => (
+                0.0,
+                if table.align == Align::Center {
+                    "center"
+                } else {
+                    "right"
+                },
+            ),
+            Align::Center => ((available - total) / 2.0, "left"),
+            Align::Right => (available - total, "left"),
+        }
+    }
+
     pub(super) fn table(&mut self, table: &Table) {
         let columns = if table.columns.iter().sum::<f64>() > 0.0 {
             let widths: Vec<String> = table.columns.iter().map(|w| pt(*w)).collect();
@@ -20,19 +42,11 @@ impl Generator<'_> {
                 .unwrap_or(1)
                 .to_string()
         };
-        let align = match table.align {
-            Align::Center => "center",
-            Align::Right => "right",
-            Align::Left | Align::Justify => "left",
-        };
+        let (offset, align) = self.table_offset(table);
         let _ = writeln!(
             self.out,
             "#pad(left: {})[#align({align})[#table(columns: {columns}, stroke: none, inset: {}, align: left + top,",
-            pt(if table.align == Align::Left {
-                table.indent
-            } else {
-                0.0
-            }),
+            pt(offset),
             inset(table.cell_margins),
         );
         let grid_width = table.columns.len().max(
@@ -76,7 +90,14 @@ impl Generator<'_> {
                     margins.bottom += BORDER;
                 }
                 let own_inset = (margins != table.cell_margins).then_some(margins);
-                self.cell(cell, sides.stroke(), own_inset, !row.cant_split);
+                // `w:trHeight` counts the cell margins; a cell spanning rows
+                // is left to the rows it spans.
+                let min_height = row
+                    .min_height
+                    .filter(|_| cell.row_span == 1)
+                    .map(|h| h - margins.top - margins.bottom)
+                    .filter(|h| *h > 0.0);
+                self.cell(cell, sides.stroke(), own_inset, !row.cant_split, min_height);
                 self.cell_width = outer;
             }
             if header && index + 1 == table.header_rows {
@@ -86,17 +107,23 @@ impl Generator<'_> {
         self.out.push_str(")]]\n");
     }
 
-    fn cell(&mut self, cell: &Cell, stroke: String, own_inset: Option<Margins>, breakable: bool) {
+    fn cell(
+        &mut self,
+        cell: &Cell,
+        stroke: String,
+        own_inset: Option<Margins>,
+        breakable: bool,
+        min_height: Option<f64>,
+    ) {
+        let valign = match cell.valign {
+            CellAlign::Top => "top",
+            CellAlign::Center => "horizon",
+            CellAlign::Bottom => "bottom",
+        };
         let _ = write!(
             self.out,
-            "table.cell(colspan: {}, rowspan: {}, align: left + {}",
-            cell.col_span,
-            cell.row_span,
-            match cell.valign {
-                CellAlign::Top => "top",
-                CellAlign::Center => "horizon",
-                CellAlign::Bottom => "bottom",
-            }
+            "table.cell(colspan: {}, rowspan: {}, align: left + {valign}",
+            cell.col_span, cell.row_span,
         );
         if let Some(fill) = &cell.fill {
             let _ = write!(self.out, ", fill: rgb(\"#{fill}\")");
@@ -109,7 +136,19 @@ impl Generator<'_> {
             let _ = write!(self.out, ", inset: {}", inset(margins));
         }
         self.out.push_str(")[\n");
+        // Typst rows have no minimum height: an empty column as tall as
+        // the minimum holds the row open, the text aligned beside it.
+        if let Some(height) = min_height {
+            let _ = writeln!(
+                self.out,
+                "#grid(columns: (0pt, 1fr), align: left + {valign}, box(height: {}), [",
+                pt(height)
+            );
+        }
         self.blocks(&cell.blocks, false);
+        if min_height.is_some() {
+            self.out.push_str("])\n");
+        }
         self.out.push_str("],\n");
     }
 }

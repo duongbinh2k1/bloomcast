@@ -411,8 +411,9 @@ impl Generator<'_> {
             },
             pt(above),
             pt(below),
-            // Typst avoids lone lines by default; Word only with widow control.
-            if props.widow_control == Some(true) {
+            // Typst avoids lone lines, as Word does unless widow control is
+            // turned off.
+            if props.widow_control != Some(false) {
                 ""
             } else {
                 ", costs: (widow: 0%, orphan: 0%)"
