@@ -52,6 +52,7 @@ pub fn app(converters: Converters, config: Config) -> axum::Router {
     let v1 = axum::Router::new()
         .route("/v1/render", post(handlers::render))
         .route("/v1/lint", post(handlers::lint))
+        .route("/v1/schema", post(handlers::schema))
         .route_layer(middleware::from_fn_with_state(
             Arc::clone(&state),
             authorize,

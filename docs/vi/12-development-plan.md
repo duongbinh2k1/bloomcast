@@ -96,7 +96,7 @@
 **Định nghĩa xong v0.1**: toàn bộ checklist v0.1 ở `09-roadmap.md` + 10 template thật trong M0 render đúng (review tay) + fuzz chạy ≥ 1 giờ không crash.
 
 ## v0.2 — Trải nghiệm người soạn (khung)
-1. Linter đầy đủ + sinh JSON Schema + validate dữ liệu theo schema.
+1. Linter đầy đủ + sinh JSON Schema + validate dữ liệu theo schema. **Đã xong JSON Schema và kiểm dữ liệu (`docs/04-template-syntax.md` §10; CLI, server, Node); còn W201 từ subset Typst và cảnh báo track changes.**
 2. Server: quản lý template có version (`TemplateStore` filesystem), `/lint`, `/schema`, API key, OpenAPI (`utoipa`).
 3. Binding Python (PyO3 + maturin), WASM (wasm-bindgen) + trang demo preview.
 4. Visual regression: PDF → PNG, so pixel/SSIM; báo cáo fidelity trong CI.

@@ -546,3 +546,53 @@ async fn auto_engine_prefers_typst_and_falls_back_to_libreoffice() {
     assert_eq!(reply.body, b"%PDF-fake");
     assert_eq!(seen.lock().unwrap().len(), 1);
 }
+
+#[tokio::test]
+async fn lint_checks_data_and_schema_describes_it() {
+    let template = b64(&docx(
+        "<w:p><w:r><w:t>{{name}} {{total | money}}</w:t></w:r></w:p>",
+    ));
+    let report = call(
+        app(Router::default(), config()),
+        post_json(
+            "/v1/lint",
+            &json!({"template": {"inline": template}, "data": {"total": "n/a"}}),
+        ),
+    )
+    .await
+    .json();
+    assert_eq!(report["ok"], true, "{report}");
+    let codes: Vec<&str> = report["warnings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|w| w["code"].as_str().unwrap())
+        .collect();
+    assert_eq!(codes, ["W101", "W102"], "{report}");
+    // Strict mode makes them errors.
+    let strict = call(
+        app(Router::default(), config()),
+        post_json(
+            "/v1/lint",
+            &json!({"template": {"inline": template}, "data": {}, "options": {"strict": true}}),
+        ),
+    )
+    .await
+    .json();
+    assert_eq!(strict["ok"], false, "{strict}");
+
+    let schema = call(
+        app(Router::default(), config()),
+        post_json("/v1/schema", &json!({"template": {"inline": template}})),
+    )
+    .await;
+    assert_eq!(schema.status, StatusCode::OK);
+    assert_eq!(schema.json()["required"], json!(["name", "total"]));
+    let broken = b64(&docx("<w:p><w:r><w:t>{{ a b }}</w:t></w:r></w:p>"));
+    let failed = call(
+        app(Router::default(), config()),
+        post_json("/v1/schema", &json!({"template": {"inline": broken}})),
+    )
+    .await;
+    assert_eq!(failed.status, StatusCode::UNPROCESSABLE_ENTITY);
+}

@@ -119,10 +119,22 @@ impl Template {
         }))
     }
 
-    /// Compile warnings (a compiled template has no errors).
+    /// Compile warnings (a compiled template has no errors), and, when
+    /// `data` is given, its problems against what the template expects.
     #[napi]
-    pub fn lint(&self) -> Value {
-        report(&self.compiled.diagnostics)
+    pub fn lint(&self, data: Option<Value>) -> napi::Result<Value> {
+        let mut diagnostics = self.compiled.diagnostics.clone();
+        if data.is_some() {
+            let data = checked(data)?;
+            diagnostics.extend(self.engine.validate(&self.compiled, &data));
+        }
+        Ok(report(&diagnostics))
+    }
+
+    /// The JSON Schema of the data the template expects.
+    #[napi]
+    pub fn schema(&self) -> Value {
+        self.compiled.schema()
     }
 }
 

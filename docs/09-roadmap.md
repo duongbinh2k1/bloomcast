@@ -28,7 +28,7 @@
 - [x] Fixtures + XML golden tests.
 
 ## v0.2 — Template author experience
-- [ ] Full linter + JSON Schema.
+- [ ] Full linter + JSON Schema. (JSON Schema inference and data checks done; W201 and track-change warnings left.)
 - [ ] Versioned template management on the server, `/lint`, `/schema`.
 - [ ] Python and WASM bindings; in-browser preview (demo page).
 - [ ] Visual regression tests + fidelity report.

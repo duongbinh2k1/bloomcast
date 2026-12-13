@@ -299,3 +299,41 @@ fn render_with_locale() {
     .unwrap();
     assert!(document.contains("1,234.5"), "{document}");
 }
+
+#[test]
+fn schema_prints_the_data_schema() {
+    let t = template(
+        "schema.docx",
+        "<w:p><w:r><w:t>{{name}} {{total | money}}</w:t></w:r></w:p>",
+    );
+    let out = docgen(&["schema", path(&t)], None);
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    let schema: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(schema["required"], serde_json::json!(["name", "total"]));
+}
+
+#[test]
+fn lint_checks_data_against_the_template() {
+    let t = template(
+        "lint-data.docx",
+        "<w:p><w:r><w:t>{{name}} {{total | money}}</w:t></w:r></w:p>",
+    );
+    let bad = br#"{"total": "n/a"}"#;
+    let out = docgen(&["lint", path(&t), "--data", "-"], Some(bad));
+    // Data problems are warnings unless --strict.
+    assert!(out.status.success(), "{}", text(&out.stdout));
+    let report = text(&out.stdout);
+    assert!(
+        report.contains("W101 /name: missing from the data"),
+        "{report}"
+    );
+    assert!(report.contains("W102 /total"), "{report}");
+    let strict = docgen(&["lint", path(&t), "--data", "-", "--strict"], Some(bad));
+    assert_eq!(strict.status.code(), Some(1));
+    assert!(text(&strict.stdout).contains("E011 /name"));
+    let good = docgen(
+        &["lint", path(&t), "--data", "-", "--deny-warnings"],
+        Some(br#"{"name": "A", "total": 5}"#),
+    );
+    assert!(good.status.success(), "{}", text(&good.stdout));
+}

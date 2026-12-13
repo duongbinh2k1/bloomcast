@@ -12,6 +12,7 @@ pub mod image;
 pub mod ir;
 pub mod normalize;
 pub mod render;
+mod schema;
 pub mod syntax;
 
 pub use compile::{CompiledPart, CompiledTemplate, Engine, Options, Rendered};

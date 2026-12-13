@@ -61,8 +61,14 @@ export class Template {
   renderWithReport(data?: Data): RenderReport;
   /** Renders on the libuv thread pool. */
   renderAsync(data?: Data): Promise<Buffer>;
-  /** Compile warnings. */
-  lint(): LintReport;
+  /**
+   * Compile warnings; with `data`, also its problems against what the
+   * template expects (W101 missing, W102 wrong type; E011 in strict mode),
+   * located by JSON Pointer, including tags a condition would skip.
+   */
+  lint(data?: Data): LintReport;
+  /** The JSON Schema (draft 2020-12) of the data the template expects. */
+  schema(): Record<string, unknown>;
 }
 
 export class Engine {

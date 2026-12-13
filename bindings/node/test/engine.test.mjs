@@ -92,3 +92,17 @@ test("templates are reusable across engines' lifetimes", () => {
   const docx = template.render(json("images"));
   assert.ok(docx.length > 1000);
 });
+
+test("schema and data checks", () => {
+  const template = new Engine().compile(fixture("invoice-basic", "template.docx"));
+  const schema = template.schema();
+  assert.equal(schema.type, "object");
+  assert.ok(schema.required.includes("items"));
+  assert.deepEqual(template.lint(json("invoice-basic")).warnings, []);
+  const report = template.lint({ items: [{}] });
+  assert.equal(report.ok, true);
+  assert.ok(report.warnings.some((w) => w.code === "W101" && w.message.startsWith("/items/0/")));
+  assert.throws(() => template.lint([]));
+  const strict = new Engine({ strict: true }).compile(fixture("invoice-basic", "template.docx"));
+  assert.equal(strict.lint({}).ok, false);
+});

@@ -153,10 +153,21 @@ Ví dụ: `E002 Tag {{#each items}} chưa được đóng — document.xml, bả
 | W201 | Dùng tính năng ngoài safe subset → PDF sẽ đi LibreOffice |
 
 ## 10. Suy ra JSON Schema
-Từ cây tag, linter sinh schema:
-- `{{a.b}}` → `a: object { b: string|number }`
-- `{{#each items}}{{ten}}{{/each}}` → `items: array<object { ten }>`
-- `{{#if x}}` → `x: any` (truthy)
-- `{{n | money}}` → `n: number`; `{{d | date}}` → `d: string (date)`
-- `{{x | checkbox}}` → `x: boolean`
-- `{{%logo}}` → `logo: ImageRef`
+`CompiledTemplate::schema()` (CLI `docgen schema`, `POST /v1/schema`, Node `tpl.schema()`) trả JSON Schema (draft 2020-12) của dữ liệu, suy từ tag của mọi part (cả header và footer). Một giá trị phải hợp với mọi tag dùng nó:
+
+| Cách dùng | Chấp nhận |
+|---|---|
+| In ra: `{{x}}`, `{{x \| upper}}` | string, number, boolean hoặc null |
+| `{{x \| money}}`, `number`, `words` | number, chuỗi chứa số (`pattern`), hoặc null |
+| `{{x \| date}}` | chuỗi ngày ISO (`pattern` kiểm phần đầu `YYYY-MM-DD`) hoặc null |
+| `{{#if x}}`, phép so sánh, `??`, `{{x \| default}}`, `{{x \| checkbox}}`, đối số formatter | bất kỳ |
+| `{{#each x}}` | list hoặc null; thân vòng lặp mô tả `items` |
+| `{{x.y}}` | object (`properties`) |
+| `{{x[0].y}}` | list có phần tử chứa `y` (không bắt buộc: không phải phần tử nào cũng có) |
+| `{{%x}}` | `{"data": …}` hoặc `{"ref": …}`, hoặc null |
+
+- **Bắt buộc** (`required`): field mà một tag luôn được render sẽ báo thiếu (W101): không nằm trong `#if`/`else`, không chỉ dùng để kiểm tra hay có giá trị dự phòng. Đường dẫn ra ngoài vòng lặp (`../x`, `@root.x`) không bắt buộc vì vòng lặp có thể rỗng; trong vòng lặp, field của chính phần tử là bắt buộc. Object có field bắt buộc, hoặc list được truy cập theo chỉ số mà thiếu phần tử sẽ bị báo, thì không được null.
+- Trong vòng lặp, đường dẫn không có alias đọc từ phần tử, như khi render; `@index`, `@first`… và alias chỉ số không phải dữ liệu.
+- Object được phép có field template không dùng.
+
+**Kiểm dữ liệu**: `Engine::validate(&compiled, &data)` (CLI `lint --data`, `POST /v1/lint` kèm `data`, Node `tpl.lint(data)`) báo, không cần render, những gì render sẽ báo: W101 khi thiếu field bắt buộc và W102 khi giá trị sai kiểu (kể cả chuỗi `money` hay `date` không đọc được, ảnh không có `data`/`ref`), E011 ở strict mode. Mỗi thông báo bắt đầu bằng JSON Pointer của giá trị (`/items/2/price: expected a number, found "n/a"`), part của vị trí là `data`. Khác với render, nó kiểm cả tag mà điều kiện sẽ bỏ qua với dữ liệu này.

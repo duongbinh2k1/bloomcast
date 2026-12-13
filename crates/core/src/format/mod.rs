@@ -2,8 +2,8 @@
 //! numbers, money, dates, Vietnamese number words, text helpers, and the
 //! registry of formatters supplied by the host.
 
-mod date;
-mod decimal;
+pub(crate) mod date;
+pub(crate) mod decimal;
 mod words;
 
 use std::collections::BTreeMap;

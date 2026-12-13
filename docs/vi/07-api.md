@@ -5,7 +5,7 @@
 ## REST API (docgen-server)
 
 ### Đã có (v0.1)
-`docgen-server` (crate `crates/server`) phục vụ `GET /healthz`, `POST /v1/render` và `POST /v1/lint`; phần còn lại của mục này là thiết kế đích.
+`docgen-server` (crate `crates/server`) phục vụ `GET /healthz`, `POST /v1/render`, `POST /v1/lint` và `POST /v1/schema`; phần còn lại của mục này là thiết kế đích.
 - **Request**: JSON có `template.inline` (file .docx dạng base64), `data`, `output` (`docx` mặc định, `pdf`, `pdfa` = PDF/A-2b) và `options` (`strict`, `locale`, `strip_comments`, `engine`: `auto` hoặc `libreoffice`); hoặc `multipart/form-data` với file `template` và các trường text `data`, `output`, `options`. Trường lạ → 400. `template.id` (template lưu sẵn) → 400 cho đến khi có kho template.
 - **Thành công**: trả file, kèm `Content-Type`, `Content-Disposition`, `X-Docgen-Engine` (`docgen` với DOCX, tên converter với PDF), `X-Docgen-Warnings` (số cảnh báo) và `X-Docgen-Warning-Codes` (vd. `W101,W102`).
 - **Lỗi**: JSON `{"code", "message", "errors"?, "warnings"?}`; chẩn đoán của template có `location`.
@@ -20,7 +20,8 @@
   | 501 | `PDF_UNAVAILABLE` | xin PDF nhưng chưa cấu hình converter |
   | 502 | `CONVERTER_FAILED` | Gotenberg lỗi hoặc không kết nối được |
   | 504 | `TIMEOUT` | quá thời gian cho phép (render + chuyển đổi) |
-- `POST /v1/lint` nhận template theo cùng các cách trên, trả `200 {"ok", "errors", "warnings"}`.
+- `POST /v1/lint` nhận template theo cùng các cách trên, trả `200 {"ok", "errors", "warnings"}`; khi có `data`, dữ liệu cũng được kiểm theo template (`04-template-syntax.md` §10; `options.strict` biến vấn đề thành lỗi).
+- `POST /v1/schema` nhận template theo cùng các cách trên, trả `200` kèm JSON Schema của dữ liệu; lỗi template là `422` như khi render.
 - `GET /healthz` → `{"status": "ok", "pdf": ["libreoffice"]}` (không cần API key).
 - **Cấu hình** (biến môi trường): `DOCGEN_ADDR` (`0.0.0.0:8080`), `DOCGEN_GOTENBERG_URL` (không đặt: tắt PDF), `DOCGEN_MAX_BODY_MB` (50), `DOCGEN_TIMEOUT_SECS` (60), `DOCGEN_API_KEY` (không đặt: mở; có ghi cảnh báo vào log). Việc render chạy trên blocking pool, mỗi lúc tối đa một lượt mỗi CPU. Ảnh phải gửi kèm (`{"data": …}`): server chưa có image resolver.
 - `docker compose -f docker/compose.yaml up --build` (hoặc `podman compose`) chạy server và Gotenberg (có font Carlito, Caladea, Liberation, Noto); Gotenberg không mở ra ngoài mạng compose.
@@ -73,6 +74,8 @@ import { Engine, DocgenError } from "@docgen/node";
 const engine = new Engine({ locale: "vi-VN", strict: false, stripComments: true });
 const tpl = engine.compile(await fs.readFile("hop-dong.docx")); // ném DocgenError khi template lỗi
 console.log(tpl.lint());                                        // { ok, errors, warnings }
+console.log(tpl.lint(data));                                    // + vấn đề của dữ liệu (W101/W102)
+const schema = tpl.schema();                                    // JSON Schema của dữ liệu
 const docx: Buffer = tpl.render({ so_hop_dong: "HD-2026-015", items: [...] });
 const { docx: out, warnings } = tpl.renderWithReport(data);
 const viaPool: Buffer = await tpl.renderAsync(data);            // chạy trên thread pool của libuv
@@ -80,7 +83,7 @@ engine.lint(buffer);                                            // báo cáo, kh
 ```
 - `DocgenError` có `code` (mã lỗi đầu tiên) và `diagnostics` (`{code, message, location}`); dữ liệu không phải object thì ném `TypeError`.
 - Template đã compile dùng lại được và render song song an toàn. Binary dựng sẵn: linux x64/arm64 (glibc, musl), macOS x64/arm64, Windows x64.
-- Dự kiến: `tpl.schema()` (v0.2), formatter và image resolver viết bằng JS.
+- Dự kiến: formatter và image resolver viết bằng JS.
 
 ### Python
 ```python
@@ -106,7 +109,8 @@ docgen lint --format json --deny-warnings hop-dong.docx
 docgen render -t hop-dong.docx -d data.json -o out.docx
 cat data.json | docgen render -t hop-dong.docx -d - -o - > out.docx
 docgen render -t hop-dong.docx -d data.json -o out.docx --strict --locale en-US --image-dir ./images --keep-comments
-docgen schema hop-dong.docx > schema.json      # dự kiến
+docgen lint hop-dong.docx --data data.json [--strict]   # kiểm cả dữ liệu theo template
+docgen schema hop-dong.docx > schema.json      # JSON Schema của dữ liệu
 docgen render -t hop-dong.docx -d data.json -o out.pdf --engine typst   # dự kiến (hiện từ chối xuất PDF)
 ```
 - `-` đọc dữ liệu từ standard input / ghi tài liệu ra standard output. Cảnh báo in ra standard error; khi lỗi thì không ghi file output.

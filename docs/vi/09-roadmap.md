@@ -28,7 +28,7 @@
 - [x] Fixture + XML golden test.
 
 ## v0.2 — Trải nghiệm người soạn
-- [ ] Linter đầy đủ + JSON Schema.
+- [ ] Linter đầy đủ + JSON Schema. (Đã xong suy JSON Schema và kiểm dữ liệu; còn W201 và cảnh báo track changes.)
 - [ ] Quản lý template có version trên server, `/lint`, `/schema`.
 - [ ] Binding Python, WASM; preview trong browser (demo page).
 - [ ] Visual regression test + báo cáo fidelity.

@@ -110,9 +110,16 @@ pub(crate) async fn lint(
         let job = Job::read(request).await?;
         let engine = Engine::new(options(&job.options));
         let _permit = state.renders.acquire().await.map_err(ApiError::internal)?;
+        // Data, when given, is checked against what the template expects.
         let diagnostics =
             tokio::task::spawn_blocking(move || match engine.compile(&job.template) {
-                Ok(compiled) => Ok(compiled.diagnostics),
+                Ok(compiled) => {
+                    let mut diagnostics = compiled.diagnostics.clone();
+                    if !job.data.is_null() {
+                        diagnostics.extend(engine.validate(&compiled, &job.data));
+                    }
+                    Ok(diagnostics)
+                }
                 Err(CoreError::Template(diagnostics)) => Ok(diagnostics),
                 Err(other) => Err(other),
             })
@@ -123,6 +130,26 @@ pub(crate) async fn lint(
         Ok(Json(
             json!({"ok": errors.is_empty(), "errors": errors, "warnings": warnings}),
         ))
+    })
+    .await
+    .map_err(|_| ApiError::timeout())?
+}
+
+/// The JSON Schema of the data a template expects; template errors fail
+/// like a render does.
+pub(crate) async fn schema(
+    State(state): State<Arc<AppState>>,
+    request: Request,
+) -> Result<Json<Value>, ApiError> {
+    tokio::time::timeout(state.config.timeout, async {
+        let job = Job::read(request).await?;
+        let engine = Engine::new(options(&job.options));
+        let _permit = state.renders.acquire().await.map_err(ApiError::internal)?;
+        let schema =
+            tokio::task::spawn_blocking(move || engine.compile(&job.template).map(|c| c.schema()))
+                .await
+                .map_err(ApiError::internal)??;
+        Ok(Json(schema))
     })
     .await
     .map_err(|_| ApiError::timeout())?

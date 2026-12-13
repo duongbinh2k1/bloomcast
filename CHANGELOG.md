@@ -22,13 +22,14 @@ First usable version: DOCX templates filled from JSON, output as DOCX or PDF.
 - Duplicate IDs from repetition made unique; empty cells/tables repaired.
 - Comments stripped by default (W104 when kept).
 - Errors and warnings with locations (part, paragraph, table cell, snippet); strict mode turns data warnings into E011.
+- JSON Schema of the data inferred from the tags (`CompiledTemplate::schema`), and data checked against it without rendering (`Engine::validate`: W101/W102 with JSON Pointers, also for tags a condition would skip).
 - Safety limits on packages (zip bomb, zip slip, DTD); templates cannot run code or read files.
 
 ### Tools
-- CLI: `docgen lint` (text/JSON), `docgen render` (stdin/stdout, `--strict`, `--locale`, `--image-dir`).
-- Server: `POST /v1/render` (DOCX, PDF, PDF/A through Gotenberg), `POST /v1/lint`, `GET /healthz`; Docker compose with fonts.
+- CLI: `docgen lint` (text/JSON, `--data` to check data), `docgen schema`, `docgen render` (stdin/stdout, `--strict`, `--locale`, `--image-dir`).
+- Server: `POST /v1/render` (DOCX, PDF, PDF/A through Gotenberg), `POST /v1/lint` (with optional `data`), `POST /v1/schema`, `GET /healthz`; Docker compose with fonts.
 - In-process Typst PDF backend (experimental, `DOCGEN_FONT_DIR`): paragraphs, styles, tables, lists, footnotes, headers/footers with page numbers, pictures, paragraph borders and shading, sections, endnotes, columns, tab stops with leaders, text wrapped around pictures at the column edge, frames and drop caps, EMF/WMF and legacy VML pictures, columns of unequal widths that fit on their page, lines between columns, columns balanced before a continuous break; vertical layout follows Word's rules closely enough that page breaks on real templates land on the same word as Word's. `engine=auto` tries it first and falls back to LibreOffice for documents outside its subset (`DOCGEN_AUTO_ORDER`, `X-Docgen-Fallback`).
-- Node binding: `Engine`, `compile`, `render`, `renderWithReport`, `renderAsync`, `lint`, `DocgenError`.
+- Node binding: `Engine`, `compile`, `render`, `renderWithReport`, `renderAsync`, `lint` (with optional data), `schema`, `DocgenError`.
 
 ### Known limits
 - The Typst backend does not yet draw frames placed from the page that text runs beside, unequal columns whose text flows on to the next column or page, or text wrapped around pictures in cells or centred between text; those documents go to LibreOffice.

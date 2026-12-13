@@ -66,7 +66,8 @@ class Template {
   render(data) { return guard(() => this.#inner.render(data))(); }
   renderWithReport(data) { return guard(() => this.#inner.renderWithReport(data))(); }
   renderAsync(data) { return guard(() => this.#inner.renderAsync(data))(); }
-  lint() { return this.#inner.lint(); }
+  lint(data) { return guard(() => this.#inner.lint(data))(); }
+  schema() { return this.#inner.schema(); }
 }
 
 class Engine {

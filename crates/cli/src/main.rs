@@ -56,6 +56,18 @@ enum Command {
         /// Fail (exit 1) on warnings too.
         #[arg(long)]
         deny_warnings: bool,
+        /// Also check this data (.json, or "-" for standard input) against
+        /// what the template expects, including tags a condition would skip.
+        #[arg(short, long)]
+        data: Option<PathBuf>,
+        /// With --data: report data problems as errors (E011).
+        #[arg(long, requires = "data")]
+        strict: bool,
+    },
+    /// Print the JSON Schema of the data a template expects.
+    Schema {
+        /// Template (.docx).
+        template: PathBuf,
     },
 }
 
@@ -107,7 +119,23 @@ fn run(command: Command) -> Result<bool, String> {
             template,
             format,
             deny_warnings,
-        } => lint(&template, format, deny_warnings),
+            data,
+            strict,
+        } => {
+            let engine = Engine::new(Options {
+                strict,
+                ..Options::default()
+            });
+            lint(&engine, &template, data.as_deref(), format, deny_warnings)
+        }
+        Command::Schema { template } => {
+            let compiled = Engine::default()
+                .compile(&read(&template)?)
+                .map_err(report)?;
+            let schema =
+                serde_json::to_string_pretty(&compiled.schema()).map_err(|e| e.to_string())?;
+            write(Path::new(STDIO), format!("{schema}\n").as_bytes()).map(|()| true)
+        }
     }
 }
 
@@ -131,9 +159,28 @@ fn render(engine: &Engine, template: &Path, data: &Path, out: &Path) -> Result<(
     write(out, &rendered.docx)
 }
 
-fn lint(template: &Path, format: Format, deny_warnings: bool) -> Result<bool, String> {
-    let diagnostics = match Engine::default().compile(&read(template)?) {
-        Ok(compiled) => compiled.diagnostics,
+fn lint(
+    engine: &Engine,
+    template: &Path,
+    data: Option<&Path>,
+    format: Format,
+    deny_warnings: bool,
+) -> Result<bool, String> {
+    let data = match data {
+        Some(path) => Some(
+            serde_json::from_slice::<serde_json::Value>(&read(path)?)
+                .map_err(|e| format!("{}: invalid JSON: {e}", name(path)))?,
+        ),
+        None => None,
+    };
+    let diagnostics = match engine.compile(&read(template)?) {
+        Ok(compiled) => {
+            let mut diagnostics = compiled.diagnostics.clone();
+            if let Some(data) = &data {
+                diagnostics.extend(engine.validate(&compiled, data));
+            }
+            diagnostics
+        }
         Err(CoreError::Template(diagnostics)) => diagnostics,
         Err(other) => return Err(report(other)),
     };

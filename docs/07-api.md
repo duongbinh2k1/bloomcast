@@ -5,7 +5,7 @@
 ## REST API (docgen-server)
 
 ### Available now (v0.1)
-`docgen-server` (crate `crates/server`) serves `GET /healthz`, `POST /v1/render` and `POST /v1/lint`; the rest of this section is the target design.
+`docgen-server` (crate `crates/server`) serves `GET /healthz`, `POST /v1/render`, `POST /v1/lint` and `POST /v1/schema`; the rest of this section is the target design.
 - **Request**: JSON with `template.inline` (base64 .docx), `data`, `output` (`docx` default, `pdf`, `pdfa` = PDF/A-2b) and `options` (`strict`, `locale`, `strip_comments`, `engine`: `auto` or `libreoffice`); or `multipart/form-data` with a `template` file and `data`, `output`, `options` text fields. Unknown fields → 400. `template.id` (stored templates) → 400 until template storage exists.
 - **Success**: the file, with `Content-Type`, `Content-Disposition`, `X-Docgen-Engine` (`docgen` for DOCX, the converter's name for PDF), `X-Docgen-Warnings` (count) and `X-Docgen-Warning-Codes` (e.g. `W101,W102`).
 - **Errors**: JSON `{"code", "message", "errors"?, "warnings"?}`; template diagnostics carry their `location`.
@@ -20,7 +20,8 @@
   | 501 | `PDF_UNAVAILABLE` | PDF asked for, no converter configured |
   | 502 | `CONVERTER_FAILED` | Gotenberg failed or is unreachable |
   | 504 | `TIMEOUT` | over the time limit (render + conversion) |
-- `POST /v1/lint` takes the same template forms and answers `200 {"ok", "errors", "warnings"}`.
+- `POST /v1/lint` takes the same template forms and answers `200 {"ok", "errors", "warnings"}`; with `data`, the data is checked against the template too (`04-template-syntax.md` §10; `options.strict` makes its problems errors).
+- `POST /v1/schema` takes the same template forms and answers `200` with the JSON Schema of the data; template errors are `422` as for render.
 - `GET /healthz` → `{"status": "ok", "pdf": ["libreoffice"]}` (open even with an API key).
 - **Configuration** (environment): `DOCGEN_ADDR` (`0.0.0.0:8080`), `DOCGEN_GOTENBERG_URL` (unset: PDF disabled), `DOCGEN_MAX_BODY_MB` (50), `DOCGEN_TIMEOUT_SECS` (60), `DOCGEN_API_KEY` (unset: open; a warning is logged). Renders run on the blocking pool, at most one per CPU at a time. Images must be inline (`{"data": …}`): the server has no image resolver yet.
 - `docker compose -f docker/compose.yaml up --build` (or `podman compose`) starts the server and Gotenberg (with Carlito, Caladea, Liberation and Noto fonts); Gotenberg is not published outside the compose network.
@@ -73,6 +74,8 @@ import { Engine, DocgenError } from "@docgen/node";
 const engine = new Engine({ locale: "vi-VN", strict: false, stripComments: true });
 const tpl = engine.compile(await fs.readFile("contract.docx")); // throws DocgenError on template errors
 console.log(tpl.lint());                                         // { ok, errors, warnings }
+console.log(tpl.lint(data));                                     // + data problems (W101/W102)
+const schema = tpl.schema();                                     // JSON Schema of the data
 const docx: Buffer = tpl.render({ contract_no: "HD-2026-015", items: [...] });
 const { docx: out, warnings } = tpl.renderWithReport(data);
 const viaPool: Buffer = await tpl.renderAsync(data);             // libuv thread pool
@@ -80,7 +83,7 @@ engine.lint(buffer);                                             // report witho
 ```
 - `DocgenError` has `code` (first error code) and `diagnostics` (`{code, message, location}`); data that is not an object throws `TypeError`.
 - A compiled template is reusable and safe to render concurrently. Prebuilt binaries: linux x64/arm64 (glibc, musl), macOS x64/arm64, Windows x64.
-- Planned: `tpl.schema()` (v0.2), host formatters and image resolvers from JS.
+- Planned: host formatters and image resolvers from JS.
 
 ### Python
 ```python
@@ -106,7 +109,8 @@ docgen lint --format json --deny-warnings contract.docx
 docgen render -t contract.docx -d data.json -o out.docx
 cat data.json | docgen render -t contract.docx -d - -o - > out.docx
 docgen render -t contract.docx -d data.json -o out.docx --strict --locale en-US --image-dir ./images --keep-comments
-docgen schema contract.docx > schema.json      # planned
+docgen lint contract.docx --data data.json [--strict]   # also check data against the template
+docgen schema contract.docx > schema.json      # JSON Schema of the data
 docgen render -t contract.docx -d data.json -o out.pdf --engine typst   # planned (PDF output is refused for now)
 ```
 - `-` reads data from standard input / writes the document to standard output. Warnings go to standard error; on failure no output file is written.

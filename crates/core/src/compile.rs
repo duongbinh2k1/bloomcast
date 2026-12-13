@@ -100,6 +100,18 @@ pub struct CompiledTemplate {
     pub diagnostics: Vec<Diagnostic>,
 }
 
+impl CompiledTemplate {
+    /// The JSON Schema (draft 2020-12) of the data the template expects,
+    /// inferred from its tags (`docs/04-template-syntax.md` §10).
+    pub fn schema(&self) -> serde_json::Value {
+        crate::schema::to_json_schema(&self.shape())
+    }
+
+    fn shape(&self) -> crate::schema::Shape {
+        crate::schema::infer(self.parts.iter().map(|p| p.nodes.as_slice()))
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct Engine {
     options: Options,
@@ -172,6 +184,18 @@ impl Engine {
             parts,
             diagnostics: warnings,
         })
+    }
+
+    /// Checks `data` against what the template expects, without rendering:
+    /// missing fields (W101) and values of the wrong type (W102), E011 in
+    /// strict mode, located by JSON Pointer. Unlike rendering, it also
+    /// checks tags a condition would skip with this data.
+    pub fn validate(
+        &self,
+        compiled: &CompiledTemplate,
+        data: &serde_json::Value,
+    ) -> Vec<Diagnostic> {
+        crate::schema::validate(&compiled.shape(), data, self.options.strict)
     }
 
     /// Fills `data` into a compiled template. Parts without tags are copied byte

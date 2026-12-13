@@ -153,10 +153,21 @@ Example: `E002 Tag {{#each items}} is not closed — document.xml, table 1, row 
 | W201 | Uses a feature outside the safe subset → PDF goes through LibreOffice |
 
 ## 10. JSON Schema inference
-From the tag tree, the linter generates a schema:
-- `{{a.b}}` → `a: object { b: string|number }`
-- `{{#each items}}{{name}}{{/each}}` → `items: array<object { name }>`
-- `{{#if x}}` → `x: any` (truthy)
-- `{{n | money}}` → `n: number`; `{{d | date}}` → `d: string (date)`
-- `{{x | checkbox}}` → `x: boolean`
-- `{{%logo}}` → `logo: ImageRef`
+`CompiledTemplate::schema()` (CLI `docgen schema`, `POST /v1/schema`, Node `tpl.schema()`) gives the JSON Schema (draft 2020-12) of the data, inferred from the tags of every part (headers and footers included). A value must suit every tag that uses it:
+
+| Use | Accepted |
+|---|---|
+| Printed: `{{x}}`, `{{x \| upper}}` | string, number, boolean or null |
+| `{{x \| money}}`, `number`, `words` | number, text holding a number (`pattern`), or null |
+| `{{x \| date}}` | ISO date text (`pattern` checks the `YYYY-MM-DD` start) or null |
+| `{{#if x}}`, comparisons, `??`, `{{x \| default}}`, `{{x \| checkbox}}`, formatter arguments | anything |
+| `{{#each x}}` | a list or null; the loop body describes its `items` |
+| `{{x.y}}` | an object (`properties`) |
+| `{{x[0].y}}` | a list whose items have `y` (optional: not every item has it) |
+| `{{%x}}` | `{"data": …}` or `{"ref": …}`, or null |
+
+- **Required** (`required`): a field a tag always rendered would report missing (W101): not under `#if`/`else`, not only in a test or with a fallback. A path out of a loop (`../x`, `@root.x`) is optional, as the loop may be empty; inside the loop, the item's own fields are required. An object with a required field, or a list indexed where a missing item is reported, cannot be null.
+- In a loop, unaliased paths read the item, as when rendering; `@index`, `@first`… and the index alias are not data.
+- Objects allow fields the template does not use.
+
+**Checking data**: `Engine::validate(&compiled, &data)` (CLI `lint --data`, `POST /v1/lint` with `data`, Node `tpl.lint(data)`) reports, without rendering, what rendering would report: W101 for a required field that is missing and W102 for a value of the wrong type (including text `money` or `date` cannot read, and an image without `data`/`ref`), E011 in strict mode. Each message starts with the JSON Pointer of the value (`/items/2/price: expected a number, found "n/a"`), and its location part is `data`. Unlike rendering, it also checks tags a condition would skip with this data.
