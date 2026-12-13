@@ -16,8 +16,8 @@ crate-type = ["cdylib"]
 [dependencies]
 base64.workspace = true
 bloomcast-core.workspace = true
-# abi3: one wheel per platform for every CPython from 3.9 on.
-pyo3 = { version = "0.30", features = ["abi3-py39", "extension-module"] }
+# abi3: one wheel per platform for every CPython from 3.10 on.
+pyo3 = { version = "0.30", features = ["abi3-py310", "extension-module"] }
 serde_json.workspace = true
 
 [build-dependencies]

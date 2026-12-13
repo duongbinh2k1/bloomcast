@@ -1,4 +1,4 @@
-// WASM binding tests: `node --test bindings/wasm/test` after building the
+// WASM binding tests: `node --test "bindings/wasm/test/*.test.mjs"` after building the
 // package (`sh docker/wasm.sh` in the docker/wasm.Dockerfile image).
 import { test } from "node:test";
 import assert from "node:assert/strict";

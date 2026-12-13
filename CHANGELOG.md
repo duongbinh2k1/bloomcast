@@ -48,6 +48,7 @@ First usable version: DOCX templates filled from JSON, output as DOCX or PDF.
 ### Bindings
 - Python (`bindings/python`, PyO3 + abi3 wheels): `Engine`, `compile`, `render`, `render_with_report`, `lint`, `schema`, `BloomcastError`; takes `bytes`, `Decimal` and `date` in data; renders without the GIL.
 - WASM (`bindings/wasm`, wasm-bindgen) for browsers and Node, byte-identical to the native engine, with an in-browser demo page (lint, schema, sample data, render).
+- Supported runtimes: Node 22+ and CPython 3.10+ (older versions are past their end of life; CI tests the oldest and the newest).
 
 ### Engine
 - Tags split across runs by Word are merged (W103 when the runs differ in formatting); template formatting is kept.

@@ -6,7 +6,7 @@ build-backend = "maturin"
 name = "bloomcast"
 description = "Fill JSON data into DOCX, XLSX and PPTX templates, keeping their formatting."
 keywords = ["docx", "xlsx", "pptx", "template", "office", "report"]
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 license = "Apache-2.0"
 dynamic = ["version"]
 classifiers = [

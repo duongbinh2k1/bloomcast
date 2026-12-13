@@ -104,7 +104,7 @@ engine.lint(buffer);                                            // báo cáo, kh
 - Dự kiến: formatter và image resolver viết bằng JS.
 
 ### Python
-Đã có (`bindings/python`, PyO3 + maturin, mỗi nền tảng một wheel abi3 cho CPython 3.9+; kiểu trong `bloomcast/_native.pyi`):
+Đã có (`bindings/python`, PyO3 + maturin, mỗi nền tảng một wheel abi3 cho CPython 3.10+; kiểu trong `bloomcast/_native.pyi`):
 ```python
 import bloomcast
 engine = bloomcast.Engine(locale="vi-VN", strict=False, strip_comments=True)
@@ -132,7 +132,7 @@ const { docx: out, warnings } = tpl.renderWithReport(data);
 tpl.lint(data); tpl.schema(); new Engine().lint(bytes);
 ```
 - Lỗi là `Error` tên `BloomcastError` có `code` và `diagnostics`; tùy chọn engine không biết thì báo E010; dữ liệu không phải object thường thì ném `TypeError`. Ảnh nhận chuỗi base64.
-- Build không cần rustup: `podman build -t bloomcast-wasm -f docker/wasm.Dockerfile docker && podman run --rm -v "$PWD":/src -v bloomcast-wasm-target:/target bloomcast-wasm sh docker/wasm.sh` → `bindings/wasm/pkg/{node,web}` (khoảng 1,4 MB WASM trước khi nén); test: `node --test bindings/wasm/test`.
+- Build không cần rustup: `podman build -t bloomcast-wasm -f docker/wasm.Dockerfile docker && podman run --rm -v "$PWD":/src -v bloomcast-wasm-target:/target bloomcast-wasm sh docker/wasm.sh` → `bindings/wasm/pkg/{node,web}` (khoảng 1,4 MB WASM trước khi nén); test: `node --test "bindings/wasm/test/*.test.mjs"`.
 - Trang demo `bindings/wasm/demo/index.html` (phục vụ thư mục `bindings/wasm` qua HTTP rồi mở `/demo/`): chọn template, xem báo cáo lint và JSON Schema, điền dữ liệu mẫu từ schema, kiểm tra dữ liệu, render và tải DOCX về — tất cả chạy trong trang, không tải gì lên. Muốn ra PDF vẫn cần converter (server).
 
 ### Java (qua WASM hoặc client REST)

@@ -104,7 +104,7 @@ engine.lint(buffer);                                             // report witho
 - Planned: host formatters and image resolvers from JS.
 
 ### Python
-Available (`bindings/python`, PyO3 + maturin, one abi3 wheel per platform for CPython 3.9+; types in `bloomcast/_native.pyi`):
+Available (`bindings/python`, PyO3 + maturin, one abi3 wheel per platform for CPython 3.10+; types in `bloomcast/_native.pyi`):
 ```python
 import bloomcast
 engine = bloomcast.Engine(locale="vi-VN", strict=False, strip_comments=True)
@@ -132,7 +132,7 @@ const { docx: out, warnings } = tpl.renderWithReport(data);
 tpl.lint(data); tpl.schema(); new Engine().lint(bytes);
 ```
 - Errors are `Error`s named `BloomcastError` with `code` and `diagnostics`; unknown engine options are E010; data that is not a plain object throws `TypeError`. Images take base64 strings.
-- Build without rustup: `podman build -t bloomcast-wasm -f docker/wasm.Dockerfile docker && podman run --rm -v "$PWD":/src -v bloomcast-wasm-target:/target bloomcast-wasm sh docker/wasm.sh` → `bindings/wasm/pkg/{node,web}` (about 1.4 MB of WASM before compression); tests: `node --test bindings/wasm/test`.
+- Build without rustup: `podman build -t bloomcast-wasm -f docker/wasm.Dockerfile docker && podman run --rm -v "$PWD":/src -v bloomcast-wasm-target:/target bloomcast-wasm sh docker/wasm.sh` → `bindings/wasm/pkg/{node,web}` (about 1.4 MB of WASM before compression); tests: `node --test "bindings/wasm/test/*.test.mjs"`.
 - Demo page `bindings/wasm/demo/index.html` (serve `bindings/wasm` over HTTP and open `/demo/`): pick a template, see its lint report and JSON Schema, fill placeholder data from the schema, check the data, render and download the DOCX — all in the page, nothing is uploaded. PDF output still needs a converter (server).
 
 ### Java (via WASM or a REST client)
