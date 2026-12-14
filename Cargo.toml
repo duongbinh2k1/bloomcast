@@ -4,7 +4,7 @@ members = ["crates/ooxml", "crates/core", "crates/convert", "crates/server", "cr
 exclude = ["crates/ooxml/fuzz", "crates/core/fuzz"]
 
 [workspace.package]
-version = "0.1.0-alpha.1"
+version = "0.1.0-alpha.2"
 edition = "2024"
 rust-version = "1.89"
 license = "Apache-2.0"
@@ -16,10 +16,10 @@ categories = ["template-engine", "text-processing"]
 publish = false
 
 [workspace.dependencies]
-bloomcast-ooxml = { path = "crates/ooxml", version = "0.1.0-alpha.1" }
-bloomcast-core = { path = "crates/core", version = "0.1.0-alpha.1" }
-bloomcast-convert = { path = "crates/convert", version = "0.1.0-alpha.1" }
-bloomcast-typst = { path = "crates/typst", version = "0.1.0-alpha.1" }
+bloomcast-ooxml = { path = "crates/ooxml", version = "0.1.0-alpha.2" }
+bloomcast-core = { path = "crates/core", version = "0.1.0-alpha.2" }
+bloomcast-convert = { path = "crates/convert", version = "0.1.0-alpha.2" }
+bloomcast-typst = { path = "crates/typst", version = "0.1.0-alpha.2" }
 clap = { version = "4", features = ["derive"] }
 # Benchmarks only (cargo bench); no plotting or HTML reports.
 criterion = { version = "0.8.2", default-features = false }

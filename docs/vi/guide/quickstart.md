@@ -1,6 +1,6 @@
 # Bắt đầu nhanh
 
-Bloomcast gồm các phần cài riêng được: CLI, server (chạy riêng hoặc bằng Docker) và engine dạng thư viện. Bản phát hành hiện tại là bản thử nghiệm `0.1.0-alpha.1`.
+Bloomcast gồm các phần cài riêng được: CLI, server (chạy riêng hoặc bằng Docker) và engine dạng thư viện. Bản phát hành hiện tại là bản thử nghiệm `0.1.0-alpha.2`.
 
 ## 0. Cài đặt
 
@@ -19,7 +19,7 @@ docker compose -f docker/compose.yaml up -d           # image đã phát hành t
 docker compose -f docker/compose.yaml up -d --build   # hoặc build từ mã nguồn
 ```
 
-**Engine dạng thư viện**: `pip install --pre bloomcast` (Python; cần `--pre` khi mới chỉ có bản thử nghiệm), hoặc trong Rust `bloomcast-core = { git = "https://github.com/duongbinh2k1/bloomcast", tag = "v0.1.0-alpha.1" }` cho đến khi các crate lên crates.io. `@bloomcast/node` chưa có trên npm: mỗi bản phát hành kèm sẵn file prebuild cho Node, hoặc build từ mã nguồn.
+**Engine dạng thư viện**: `pip install --pre bloomcast` (Python; cần `--pre` khi mới chỉ có bản thử nghiệm), hoặc trong Rust `bloomcast-core = { git = "https://github.com/duongbinh2k1/bloomcast", tag = "v0.1.0-alpha.2" }` cho đến khi các crate lên crates.io. `@bloomcast/node` chưa có trên npm: mỗi bản phát hành kèm sẵn file prebuild cho Node, hoặc build từ mã nguồn.
 
 **Từ mã nguồn** (Rust 1.89+ cho engine và CLI, 1.92 cho server và backend PDF Typst):
 

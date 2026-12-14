@@ -1,6 +1,6 @@
 # Quickstart
 
-Bloomcast comes in parts you can install separately: the CLI, the server (alone or with Docker) and the engine as a library. The current release is the pre-release `0.1.0-alpha.1`.
+Bloomcast comes in parts you can install separately: the CLI, the server (alone or with Docker) and the engine as a library. The current release is the pre-release `0.1.0-alpha.2`.
 
 ## 0. Install
 
@@ -19,7 +19,7 @@ docker compose -f docker/compose.yaml up -d           # published images from gh
 docker compose -f docker/compose.yaml up -d --build   # or build them from source
 ```
 
-**Engine as a library**: `pip install --pre bloomcast` (Python; `--pre` while only pre-releases exist), or in Rust `bloomcast-core = { git = "https://github.com/duongbinh2k1/bloomcast", tag = "v0.1.0-alpha.1" }` until the crates are on crates.io. `@bloomcast/node` is not on npm yet: each release carries the Node prebuilds, or build it from source.
+**Engine as a library**: `pip install --pre bloomcast` (Python; `--pre` while only pre-releases exist), or in Rust `bloomcast-core = { git = "https://github.com/duongbinh2k1/bloomcast", tag = "v0.1.0-alpha.2" }` until the crates are on crates.io. `@bloomcast/node` is not on npm yet: each release carries the Node prebuilds, or build it from source.
 
 **From source** (Rust 1.89+ for the engine and CLI, 1.92 for the server and the Typst PDF backend):
 

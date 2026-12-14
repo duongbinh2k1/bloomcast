@@ -6,12 +6,14 @@ All notable changes to this project. The format follows
 
 ## [Unreleased]
 
-## [0.1.0-alpha.1] — 2026-12-14
+## [0.1.0-alpha.2] — 2026-12-14
 
-First pre-release: DOCX, XLSX and PPTX templates filled from JSON, output as the same format or PDF. The API may still change before 0.1.0.
+First pre-release (the `v0.1.0-alpha.1` tag was never released: its build used macOS runners GitHub no longer offers).
+
+DOCX, XLSX and PPTX templates filled from JSON, output as the same format or PDF. The API may still change before 0.1.0.
 
 ### Project
-- Published as `0.1.0-alpha.1`: the Python package `bloomcast` (`0.1.0a1`) on PyPI, and the CLI and server archives, Node prebuilds and server image with the GitHub release. The crates (`bloomcast-ooxml`, `-core`, `-convert`, `-typst`, `-cli`, `-server`) are ready for crates.io and follow later; the Node package is not on npm yet.
+- Published as `0.1.0-alpha.2`: the Python package `bloomcast` (`0.1.0a2`) on PyPI, and the CLI and server archives, Node prebuilds and server image with the GitHub release. The crates (`bloomcast-ooxml`, `-core`, `-convert`, `-typst`, `-cli`, `-server`) are ready for crates.io and follow later; the Node package is not on npm yet.
 - Named **Bloomcast** (crates `bloomcast-*`, CLI `bloomcast`, npm `@bloomcast/node`, PyPI `bloomcast`, `BLOOMCAST_*` variables, `X-Bloomcast-*` headers), with a logo in `docs/assets/`.
 - Documentation reorganized: guides in `docs/en/` and `docs/vi/`, `docs/ROADMAP.md`, decision records in `docs/adr/`; `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md` and issue/PR templates.
 - Install paths: release archives `bloomcast_<tag>_<os>_<arch>` with the CLI and the server, signed `SHA256SUMS`, `install.sh`; Python wheels and Node prebuilds attached to each release; server and Gotenberg images on ghcr.io, which `docker/compose.yaml` pulls by default.

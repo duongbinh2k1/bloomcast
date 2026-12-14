@@ -33,7 +33,7 @@ Where Bloomcast stands and what comes next. Decisions already taken are in [`adr
 
 ## Next
 
-- [ ] **First release.** Name checked free and held on npm (org `bloomcast`); `0.1.0-alpha.1` publishes the wheels to PyPI, which holds that name (gate G4). Still to do: publish the six crates to crates.io (packaged and dry-run checked), `@bloomcast/node` to npm, tag v0.1.0.
+- [ ] **First release.** Name checked free and held on npm (org `bloomcast`); `0.1.0-alpha.2` publishes the wheels to PyPI, which holds that name (gate G4). Still to do: publish the six crates to crates.io (packaged and dry-run checked), `@bloomcast/node` to npm, tag v0.1.0.
 - [ ] **Word reference PDFs** for every fixture, so the fidelity report can score both backends against Word in CI.
 - [ ] **Docs site** built from `docs/` (VitePress), with the fidelity report published.
 - [ ] Vietnamese sample templates (contract, invoice, official letter) built from scratch.
