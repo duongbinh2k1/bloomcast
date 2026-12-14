@@ -1,6 +1,6 @@
 {
   "name": "@bloomcast/node",
-  "version": "0.1.0-alpha.2",
+  "version": "0.1.0-alpha.3",
   "private": true,
   "description": "Fill JSON data into DOCX, XLSX and PPTX templates, keeping their formatting (native, Rust).",
   "license": "Apache-2.0",
