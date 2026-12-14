@@ -26,6 +26,9 @@ Where Bloomcast stands and what comes next. Decisions already taken are in [`adr
 - [x] Batch jobs with signed webhooks (in memory).
 - [x] Sub-templates `{{> name}}`.
 
+**Project site**
+- [x] Docs site built from `docs/` (VitePress) and published on GitHub Pages, English and Vietnamese.
+
 **v1.0 features already in**
 - [x] XLSX templates: typed cells, row loops, formulas, merges, defined names and tables that follow rows.
 - [x] PPTX templates: text and notes, table rows, pictures, slides repeated or removed.
@@ -34,8 +37,7 @@ Where Bloomcast stands and what comes next. Decisions already taken are in [`adr
 ## Next
 
 - [ ] **First release.** Name checked free and held on npm (org `bloomcast`); `0.1.0-alpha.3` publishes the wheels to PyPI, which holds that name (gate G4). Still to do: publish the six crates to crates.io (packaged and dry-run checked), `@bloomcast/node` to npm, tag v0.1.0.
-- [ ] **Word reference PDFs** for every fixture, so the fidelity report can score both backends against Word in CI.
-- [ ] **Docs site** built from `docs/` (VitePress), with the fidelity report published.
+- [ ] **Word reference PDFs** for every fixture, so the fidelity report can score both backends against Word in CI and be published on the docs site.
 - [ ] Vietnamese sample templates (contract, invoice, official letter) built from scratch.
 - [ ] Host image resolvers and formatters from JavaScript and Python.
 - [ ] Linter: fonts missing from the font set, legacy TCVN3 fonts, many empty paragraphs before a page break.
@@ -45,7 +47,7 @@ Where Bloomcast stands and what comes next. Decisions already taken are in [`adr
   3. Typst PDF for XLSX (print area, page setup, title rows, styles, sizes, page breaks) and PPTX (absolute slide layout).
   4. Word reference PDFs for every fixture, fidelity scored in CI, gate G2 passed.
   5. Gotenberg out of the default stack and docs once fallbacks on real templates stay under 1%; the backend stays available as a plugin.
-- [ ] Render speed: the post-render repairs still read each part three times (IDs, tree, comments); one shared pass would roughly halve render time on large tables.
+- [ ] Render speed. Measured on the 1,000-row table (9.8 ms a render): walking the IR 25%, the post-render repairs 44% (ID pass 13%, tree scan 27%, edits 2%), the rest 33% (writing the zip, media). Comment stripping costs nothing when a part has no comment. Folding the ID pass into the tree scan would save about 13–20%; profile the zip write and the tree scan before anything else.
 - [ ] Microsoft Graph converter plugin; Java client (REST first, WASM later).
 
 ## Release gates
