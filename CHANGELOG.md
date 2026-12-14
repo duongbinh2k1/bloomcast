@@ -6,18 +6,14 @@ All notable changes to this project. The format follows
 
 ## [Unreleased]
 
-### Server
-- `docker/compose.yaml` starts the server alone, with PDFs from the Typst backend; `docker/compose.libreoffice.yaml` adds Gotenberg for XLSX/PPTX PDFs and documents outside the Typst subset (ADR 0007 step 1).
-- `GET /v1/stats`: PDFs made per backend, and fallbacks of `engine=auto` counted per feature the skipped backend could not lay out. `ConvertError::Unsupported` carries those features, and `Converted::skipped` lists the backends passed over.
+## [0.1.0-alpha.4] — 2026-12-14
 
-## [0.1.0-alpha.3] — 2026-12-14
-
-First pre-release. The `v0.1.0-alpha.1` and `v0.1.0-alpha.2` tags were never released: their builds failed on macOS runners GitHub no longer offers and on the arm64 musl Node build.
+First pre-release. The tags `v0.1.0-alpha.1` to `v0.1.0-alpha.3` were never released: their release builds failed (macOS runners GitHub no longer offers, the arm64 musl Node build, the checksum step).
 
 DOCX, XLSX and PPTX templates filled from JSON, output as the same format or PDF. The API may still change before 0.1.0.
 
 ### Project
-- Published as `0.1.0-alpha.3`: the Python package `bloomcast` (`0.1.0a3`) on PyPI, and the CLI and server archives, Node prebuilds and server image with the GitHub release. The crates (`bloomcast-ooxml`, `-core`, `-convert`, `-typst`, `-cli`, `-server`) are ready for crates.io and follow later; the Node package is not on npm yet.
+- Published as `0.1.0-alpha.4`: the Python package `bloomcast` (`0.1.0a4`) on PyPI, and the CLI and server archives, Node prebuilds and server image with the GitHub release. The crates (`bloomcast-ooxml`, `-core`, `-convert`, `-typst`, `-cli`, `-server`) are ready for crates.io and follow later; the Node package is not on npm yet.
 - Named **Bloomcast** (crates `bloomcast-*`, CLI `bloomcast`, npm `@bloomcast/node`, PyPI `bloomcast`, `BLOOMCAST_*` variables, `X-Bloomcast-*` headers), with a logo in `docs/assets/`.
 - Documentation reorganized: guides in `docs/en/` and `docs/vi/`, `docs/ROADMAP.md`, decision records in `docs/adr/`; `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md` and issue/PR templates.
 - Install paths: release archives `bloomcast_<tag>_<os>_<arch>` with the CLI and the server, signed `SHA256SUMS`, `install.sh`; Python wheels and Node prebuilds attached to each release; server and Gotenberg images on ghcr.io, which `docker/compose.yaml` pulls by default.
@@ -54,6 +50,8 @@ DOCX, XLSX and PPTX templates filled from JSON, output as the same format or PDF
 - Compiled templates cached in memory by SHA-256 (inline ones too).
 - `GET /openapi.json` (OpenAPI 3.1).
 - Batch jobs (ADR 0006): `POST /v1/jobs` renders one template with many data items in the background; `GET /v1/jobs/{id}` (status per item), `…/items/{n}`, `…/result` (ZIP), `DELETE`. Webhook on completion, only to hosts in `BLOOMCAST_WEBHOOK_HOSTS`, signed with `BLOOMCAST_WEBHOOK_SECRET` (HMAC-SHA256). Jobs live in memory (`BLOOMCAST_JOB_TTL_SECS`, `BLOOMCAST_JOB_MAX`, `BLOOMCAST_JOB_MAX_ITEMS`).
+- `docker/compose.yaml` starts the server alone, with PDFs from the Typst backend; `docker/compose.libreoffice.yaml` adds Gotenberg for XLSX/PPTX PDFs and documents outside the Typst subset (ADR 0007 step 1).
+- `GET /v1/stats`: PDFs made per backend, and fallbacks of `engine=auto` counted per feature the skipped backend could not lay out. `ConvertError::Unsupported` carries those features, and `Converted::skipped` lists the backends passed over.
 
 ### Bindings
 - Python (`bindings/python`, PyO3 + abi3 wheels): `Engine`, `compile`, `render`, `render_with_report`, `lint`, `schema`, `BloomcastError`; takes `bytes`, `Decimal` and `date` in data; renders without the GIL.

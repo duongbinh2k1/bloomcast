@@ -43,7 +43,7 @@ Pick the part you need. Each one works on its own.
 | The engine in your app | `pip install --pre bloomcast` | `--pre` while only pre-releases exist. Not on crates.io or npm yet: in Rust use a git dependency; the Node prebuilds are attached to each release |
 | Everything from source | `cargo build --release -p bloomcast-cli -p bloomcast-server` | Rust 1.89+ for the engine and CLI, 1.92 for the server and the Typst backend |
 
-The current release is the pre-release `0.1.0-alpha.3`. See [Quickstart](docs/en/guide/quickstart.md) for every path.
+The current release is the pre-release `0.1.0-alpha.4`. See [Quickstart](docs/en/guide/quickstart.md) for every path.
 
 ## Quickstart
 
@@ -136,7 +136,7 @@ Also see: [architecture decisions](docs/adr/index.md), [comparison](docs/en/comp
 
 ## Status
 
-Pre-release (`0.1.0-alpha.3`). DOCX, XLSX and PPTX templates, the server, the three bindings and the Typst fast path all work and are tested (golden fixtures, visual scores against Word PDFs, fuzzing). The Python package is on PyPI; the crates and the Node package are not on crates.io or npm yet. The API may still change before 0.1.0. What has shipped is in the [changelog](CHANGELOG.md); planned work is in the [roadmap](docs/ROADMAP.md).
+Pre-release (`0.1.0-alpha.4`). DOCX, XLSX and PPTX templates, the server, the three bindings and the Typst fast path all work and are tested (golden fixtures, visual scores against Word PDFs, fuzzing). The Python package is on PyPI; the crates and the Node package are not on crates.io or npm yet. The API may still change before 0.1.0. What has shipped is in the [changelog](CHANGELOG.md); planned work is in the [roadmap](docs/ROADMAP.md).
 
 ## Contributing
 
