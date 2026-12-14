@@ -93,18 +93,24 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      # The arm runner image has no pip of its own.
       - if: matrix.zig
         uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - if: matrix.zig
-        run: python -m pip install ziglang && cargo install --locked cargo-zigbuild
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-zigbuild
       # musl: a cdylib needs the C runtime linked dynamically.
+      # RUSTUP_TOOLCHAIN keeps rustup from installing rust-toolchain.toml's
+      # components, which conflicts with clippy on the arm runner image.
       - if: matrix.zig
-        run: cargo zigbuild --release -p bloomcast-node --target ${{ matrix.target }}
+        run: |
+          python -m pip install ziglang
+          cargo zigbuild --release -p bloomcast-node --target ${{ matrix.target }}
         env:
           RUSTFLAGS: -C target-feature=-crt-static
+          RUSTUP_TOOLCHAIN: "1.100"
       - if: ${{ !matrix.zig }}
         run: cargo build --release -p bloomcast-node --target ${{ matrix.target }}
       - run: node scripts-copy.mjs release ${{ matrix.target }}
