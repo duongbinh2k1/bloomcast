@@ -22,7 +22,7 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
-  VERSION: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'dev' }}
+  VERSION: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v0.0.0-dev.1' }}
 
 jobs:
   binaries:
@@ -67,7 +67,10 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: binaries-${{ matrix.os }}-${{ matrix.arch }}
-          path: dist/bloomcast_*.*
+          # Archives only: with a dotted tag the staging folder matches bloomcast_*.* too.
+          path: |
+            dist/bloomcast_*.tar.gz
+            dist/bloomcast_*.zip
           if-no-files-found: error
 
   node:
