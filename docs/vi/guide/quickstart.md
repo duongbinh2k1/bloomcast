@@ -12,12 +12,15 @@ curl -fsSL https://raw.githubusercontent.com/duongbinh2k1/bloomcast/main/install
 
 Script cài `bloomcast` và `bloomcast-server` vào `~/.local/bin` sau khi đối chiếu file nén với `SHA256SUMS` của bản phát hành. `BLOOMCAST_VERSION=v0.1.0` để chọn bản, `BLOOMCAST_INSTALL=/usr/local/bin` để chọn thư mục khác. Trên Windows, tải `bloomcast_<phiên bản>_windows_amd64.zip` ở trang release (chỉ có CLI).
 
-**Server bằng Docker** (server + Gotenberg để xuất PDF qua LibreOffice, có sẵn font):
+**Server bằng Docker** (có sẵn font; PDF do backend Typst chạy trong tiến trình tạo):
 
 ```bash
 docker compose -f docker/compose.yaml up -d           # image đã phát hành trên ghcr.io
 docker compose -f docker/compose.yaml up -d --build   # hoặc build từ mã nguồn
+docker compose -f docker/compose.yaml -f docker/compose.libreoffice.yaml up -d   # kèm LibreOffice
 ```
+
+Thêm `compose.libreoffice.yaml` (Gotenberg) khi cần PDF của template XLSX/PPTX và của văn bản nằm ngoài subset của Typst.
 
 **Engine dạng thư viện**: `pip install --pre bloomcast` (Python; cần `--pre` khi mới chỉ có bản thử nghiệm), hoặc trong Rust `bloomcast-core = { git = "https://github.com/duongbinh2k1/bloomcast", tag = "v0.1.0-alpha.3" }` cho đến khi các crate lên crates.io. `@bloomcast/node` chưa có trên npm: mỗi bản phát hành kèm sẵn file prebuild cho Node, hoặc build từ mã nguồn.
 
@@ -73,7 +76,7 @@ Trường thiếu thì in rỗng và báo cảnh báo; `--strict` biến chúng 
 
 ## 4. Lấy PDF
 
-PDF do server tạo: dùng backend Typst chạy trong tiến trình khi tài liệu nằm trong subset của nó, còn lại dùng LibreOffice (Gotenberg).
+PDF do server tạo: dùng backend Typst chạy trong tiến trình khi tài liệu nằm trong subset của nó, còn lại dùng LibreOffice (Gotenberg) nếu server được chạy kèm `docker/compose.libreoffice.yaml`.
 
 ```bash
 docker compose -f docker/compose.yaml up -d --build   # hoặc: podman compose
@@ -81,7 +84,7 @@ curl -s localhost:8080/v1/render \
   -F template=@invoice.docx -F data="$(cat data.json)" -F output=pdf -o out.pdf
 ```
 
-Header `X-Bloomcast-Engine` cho biết backend nào đã vẽ PDF. Xem safe subset ở [Xuất PDF](pdf.md).
+Header `X-Bloomcast-Engine` cho biết backend nào đã vẽ PDF; `GET /v1/stats` đếm số PDF theo backend và lý do Typst phải chuyển văn bản đi. Xem safe subset ở [Xuất PDF](pdf.md).
 
 ## 5. Từ code
 

@@ -231,6 +231,7 @@ async fn auto_falls_back_in_order_and_names_engines_explicitly() {
     let unsupported = ConvertError::Unsupported {
         backend: "fast",
         message: "uses images".to_string(),
+        features: vec!["images"],
     };
     let fast = Fake::new("fast", Err(unsupported.clone()));
     let slow = Fake::new("slow", Ok(b"%PDF-slow"));
@@ -254,6 +255,13 @@ async fn auto_falls_back_in_order_and_names_engines_explicitly() {
     assert_eq!(converted.backend, "slow");
     assert_eq!(converted.pdf, b"%PDF-slow");
     assert!(converted.fallback.unwrap().contains("uses images"));
+    assert_eq!(
+        converted.skipped,
+        [bloomcast_convert::Skipped {
+            backend: "fast",
+            features: vec!["images"],
+        }]
+    );
 
     // Named: no fallback, the backend's own error.
     let err = router
@@ -285,6 +293,7 @@ async fn auto_order_left_empty_keeps_registration_order() {
         .unwrap();
     assert_eq!(converted.backend, "first");
     assert_eq!(converted.fallback, None);
+    assert!(converted.skipped.is_empty());
 }
 
 /// A backend that cannot lay out one feature.

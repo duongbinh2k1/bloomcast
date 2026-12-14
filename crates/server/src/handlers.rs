@@ -26,6 +26,10 @@ pub(crate) async fn healthz(State(state): State<Arc<AppState>>) -> Json<Value> {
     Json(json!({"status": "ok", "pdf": state.converters.names()}))
 }
 
+pub(crate) async fn stats(State(state): State<Arc<AppState>>) -> Json<Value> {
+    Json(state.stats.to_json())
+}
+
 pub(crate) async fn render(
     State(state): State<Arc<AppState>>,
     request: Request,
@@ -210,7 +214,17 @@ pub(crate) async fn produce(
     let converted = state
         .converters
         .convert(engine_choice, rendered.document, request)
-        .await?;
+        .await
+        .inspect_err(|_| state.stats.failed())?;
+    state.stats.converted(converted.backend, &converted.skipped);
+    for skip in &converted.skipped {
+        tracing::info!(
+            from = skip.backend,
+            to = converted.backend,
+            features = %skip.features.join(","),
+            "PDF engine fell back"
+        );
+    }
     Ok(Produced {
         body: converted.pdf,
         content_type: "application/pdf",
@@ -259,7 +273,6 @@ async fn render_job(state: &Arc<AppState>, request: Request) -> Result<Response,
         );
     }
     if let Some(reason) = fallback {
-        tracing::info!(engine = engine_name, %reason, "PDF engine fell back");
         let short: String = reason.chars().take(MAX_FALLBACK_HEADER).collect();
         headers.insert("x-bloomcast-fallback", header_value(&short));
     }

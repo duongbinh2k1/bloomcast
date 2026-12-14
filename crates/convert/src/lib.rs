@@ -61,7 +61,19 @@ pub enum ConvertError {
     Unsupported {
         backend: &'static str,
         message: String,
+        /// Short names of what it cannot lay out (the W201 features, or
+        /// the input format); counted per feature by the server.
+        features: Vec<&'static str>,
     },
+}
+
+/// A backend `engine=auto` passed over before the one that converted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Skipped {
+    pub backend: &'static str,
+    /// What it could not lay out; empty when it failed for another reason
+    /// (time limit, backend error).
+    pub features: Vec<&'static str>,
 }
 
 /// A PDF and the backend that made it.
@@ -71,6 +83,8 @@ pub struct Converted {
     pub backend: &'static str,
     /// With `engine=auto`: why earlier backends were passed over.
     pub fallback: Option<String>,
+    /// With `engine=auto`: the backends passed over, in order.
+    pub skipped: Vec<Skipped>,
 }
 
 pub type ConvertFuture<'a> =
@@ -203,6 +217,7 @@ impl Router {
                 pdf,
                 backend: backend.name(),
                 fallback: None,
+                skipped: Vec::new(),
             });
         }
         let candidates = self.auto_backends();
@@ -214,20 +229,42 @@ impl Router {
         let mut skipped = Vec::new();
         for backend in earlier {
             match backend.convert(input.clone(), request).await {
-                Ok(pdf) => return Ok(converted(pdf, backend.name(), &skipped)),
-                Err(error) => skipped.push(error.to_string()),
+                Ok(pdf) => return Ok(converted(pdf, backend.name(), skipped)),
+                Err(error) => skipped.push((backend.name(), error)),
             }
         }
         let pdf = last.convert(input, request).await?;
-        Ok(converted(pdf, last.name(), &skipped))
+        Ok(converted(pdf, last.name(), skipped))
     }
 }
 
-fn converted(pdf: Vec<u8>, backend: &'static str, skipped: &[String]) -> Converted {
+fn converted(
+    pdf: Vec<u8>,
+    backend: &'static str,
+    errors: Vec<(&'static str, ConvertError)>,
+) -> Converted {
+    let fallback = (!errors.is_empty()).then(|| {
+        errors
+            .iter()
+            .map(|(_, error)| error.to_string())
+            .collect::<Vec<_>>()
+            .join("; ")
+    });
+    let skipped = errors
+        .into_iter()
+        .map(|(backend, error)| Skipped {
+            backend,
+            features: match error {
+                ConvertError::Unsupported { features, .. } => features,
+                _ => Vec::new(),
+            },
+        })
+        .collect();
     Converted {
         pdf,
         backend,
-        fallback: (!skipped.is_empty()).then(|| skipped.join("; ")),
+        fallback,
+        skipped,
     }
 }
 

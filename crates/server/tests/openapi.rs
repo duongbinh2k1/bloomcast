@@ -15,6 +15,7 @@ const ROUTES: &[&str] = &[
     "post /v1/render",
     "post /v1/lint",
     "post /v1/schema",
+    "get /v1/stats",
     "get /v1/templates",
     "post /v1/templates",
     "get /v1/templates/{id}",

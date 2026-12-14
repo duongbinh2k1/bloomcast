@@ -12,12 +12,15 @@ curl -fsSL https://raw.githubusercontent.com/duongbinh2k1/bloomcast/main/install
 
 It installs `bloomcast` and `bloomcast-server` into `~/.local/bin` after checking the archive against the release's `SHA256SUMS`. `BLOOMCAST_VERSION=v0.1.0` picks a release, `BLOOMCAST_INSTALL=/usr/local/bin` another folder. On Windows, download `bloomcast_<version>_windows_amd64.zip` from the release page (CLI only).
 
-**Server with Docker** (server + Gotenberg for LibreOffice output, fonts included):
+**Server with Docker** (fonts included; PDFs from the in-process Typst backend):
 
 ```bash
-docker compose -f docker/compose.yaml up -d           # published images from ghcr.io
-docker compose -f docker/compose.yaml up -d --build   # or build them from source
+docker compose -f docker/compose.yaml up -d           # published image from ghcr.io
+docker compose -f docker/compose.yaml up -d --build   # or build it from source
+docker compose -f docker/compose.yaml -f docker/compose.libreoffice.yaml up -d   # with LibreOffice too
 ```
+
+Add `compose.libreoffice.yaml` (Gotenberg) for PDFs of XLSX/PPTX templates and of documents outside the Typst subset.
 
 **Engine as a library**: `pip install --pre bloomcast` (Python; `--pre` while only pre-releases exist), or in Rust `bloomcast-core = { git = "https://github.com/duongbinh2k1/bloomcast", tag = "v0.1.0-alpha.3" }` until the crates are on crates.io. `@bloomcast/node` is not on npm yet: each release carries the Node prebuilds, or build it from source.
 
@@ -73,7 +76,7 @@ Missing fields print nothing and are reported as warnings; `--strict` turns them
 
 ## 4. Get a PDF
 
-PDF output comes from the server, which converts with the in-process Typst backend when the document fits its subset and with LibreOffice (Gotenberg) otherwise.
+PDF output comes from the server, which converts with the in-process Typst backend when the document fits its subset and with LibreOffice (Gotenberg) otherwise, when it is started with `docker/compose.libreoffice.yaml`.
 
 ```bash
 docker compose -f docker/compose.yaml up -d --build   # or: podman compose
@@ -81,7 +84,7 @@ curl -s localhost:8080/v1/render \
   -F template=@invoice.docx -F data="$(cat data.json)" -F output=pdf -o out.pdf
 ```
 
-The reply names the backend that drew the PDF in `X-Bloomcast-Engine`. See [PDF output](pdf.md) for the safe subset.
+The reply names the backend that drew the PDF in `X-Bloomcast-Engine`; `GET /v1/stats` counts PDFs per backend and why Typst passed documents on. See [PDF output](pdf.md) for the safe subset.
 
 ## 5. From code
 

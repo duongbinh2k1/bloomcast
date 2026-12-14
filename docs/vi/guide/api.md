@@ -3,7 +3,7 @@
 ## REST API (bloomcast-server)
 
 ### Đã có (v0.1)
-`bloomcast-server` (crate `crates/server`) phục vụ `GET /healthz`, `GET /openapi.json`, `POST /v1/render`, `POST /v1/lint`, `POST /v1/schema`, các route lưu template và batch job bên dưới. Chưa có endpoint `/metrics`.
+`bloomcast-server` (crate `crates/server`) phục vụ `GET /healthz`, `GET /openapi.json`, `POST /v1/render`, `POST /v1/lint`, `POST /v1/schema`, `GET /v1/stats`, các route lưu template và batch job bên dưới. Chưa có endpoint `/metrics`.
 - **Request**: JSON có `template.inline` (file .docx dạng base64), `data`, `output` (`docx` mặc định, `pdf`, `pdfa` = PDF/A-2b) và `options` (`strict`, `locale`, `strip_comments`, `engine`: `auto`, `typst` hoặc `libreoffice`); hoặc `multipart/form-data` với file `template` và các trường text `data`, `output`, `options`. Trường lạ → 400. Template lưu sẵn là `template.id` (+ `template.version` tùy chọn, mặc định bản mới nhất) trong JSON, hoặc các trường `template_id`/`template_version` trong multipart; gửi hoặc nó, hoặc template kèm theo.
 - **Thành công**: trả file, kèm `Content-Type`, `Content-Disposition`, `X-Bloomcast-Engine` (`bloomcast` với DOCX, tên converter với PDF), `X-Bloomcast-Warnings` (số cảnh báo) và `X-Bloomcast-Warning-Codes` (vd. `W101,W102`), và `X-Bloomcast-Template: id@version` với template lưu sẵn.
 - **Lỗi**: JSON `{"code", "message", "errors"?, "warnings"?}`; chẩn đoán của template có `location`.
@@ -23,9 +23,10 @@
   | 504 | `TIMEOUT` | quá thời gian cho phép (render + chuyển đổi) |
 - `POST /v1/lint` nhận template theo cùng các cách trên, trả `200 {"ok", "errors", "warnings"}`; khi có `data`, dữ liệu cũng được kiểm theo template (`templates.md` §10; `options.strict` biến vấn đề thành lỗi). Cảnh báo có thêm W201 cho từng tính năng mà backend PDF đã cấu hình không dàn được.
 - `POST /v1/schema` nhận template theo cùng các cách trên, trả `200` kèm JSON Schema của dữ liệu; lỗi template là `422` như khi render.
-- `GET /healthz` → `{"status": "ok", "pdf": ["libreoffice"]}` (không cần API key).
-- **Cấu hình** (biến môi trường): `BLOOMCAST_ADDR` (`0.0.0.0:8080`), `BLOOMCAST_GOTENBERG_URL` (không đặt: tắt PDF), `BLOOMCAST_MAX_BODY_MB` (50), `BLOOMCAST_TIMEOUT_SECS` (60), `BLOOMCAST_API_KEY` (không đặt: mở; có ghi cảnh báo vào log), `BLOOMCAST_TEMPLATE_DIR` (không đặt: không lưu template; image server đặt sẵn `/var/lib/bloomcast/templates`, là volume trong `docker/compose.yaml`). Việc render chạy trên blocking pool, mỗi lúc tối đa một lượt mỗi CPU. Ảnh phải gửi kèm (`{"data": …}`): server chưa có image resolver.
-- `docker compose -f docker/compose.yaml up --build` (hoặc `podman compose`) chạy server và Gotenberg (có font Carlito, Caladea, Liberation, Noto); Gotenberg không mở ra ngoài mạng compose.
+- `GET /healthz` → `{"status": "ok", "pdf": ["typst", "libreoffice"]}` (không cần API key).
+- `GET /v1/stats` → `{"uptime_secs": 3600, "pdf": {"typst": 40, "libreoffice": 3}, "pdf_failed": 0, "fallbacks": {"typst": {"total": 3, "features": {"frames": 2, "xlsx": 1}, "errors": 0}}}`: số PDF mỗi backend đã tạo từ khi server chạy, và mỗi lần `engine=auto` bỏ qua một backend, đếm theo tính năng nó không dựng được (tên W201, hoặc `xlsx`/`pptx` khi nó không nhận loại file đó); `errors` đếm các lần bỏ qua vì lý do khác (quá giờ, lỗi). Các con số này cho biết nên vá lỗ hổng nào của Typst trước ([ADR 0007](../../adr/0007-drop-libreoffice.md)). Giữ trong bộ nhớ, mất khi khởi động lại; cần API key như các route `/v1` khác.
+- **Cấu hình** (biến môi trường): `BLOOMCAST_ADDR` (`0.0.0.0:8080`), `BLOOMCAST_GOTENBERG_URL` (không đặt: không có LibreOffice), `BLOOMCAST_FONT_DIR` (không đặt: không có Typst; image server đặt sẵn; cả hai không đặt: tắt PDF), `BLOOMCAST_AUTO_ORDER` (`typst,libreoffice`), `BLOOMCAST_MAX_BODY_MB` (50), `BLOOMCAST_TIMEOUT_SECS` (60), `BLOOMCAST_API_KEY` (không đặt: mở; có ghi cảnh báo vào log), `BLOOMCAST_TEMPLATE_DIR` (không đặt: không lưu template; image server đặt sẵn `/var/lib/bloomcast/templates`, là volume trong `docker/compose.yaml`). Việc render chạy trên blocking pool, mỗi lúc tối đa một lượt mỗi CPU. Ảnh phải gửi kèm (`{"data": …}`): server chưa có image resolver.
+- `docker compose -f docker/compose.yaml up --build` (hoặc `podman compose`) chỉ chạy server, có font Carlito, Caladea, Liberation, Noto cho Typst. `docker compose -f docker/compose.yaml -f docker/compose.libreoffice.yaml up -d` thêm Gotenberg (LibreOffice, cùng bộ font) để xuất PDF cho XLSX/PPTX và văn bản ngoài subset của Typst; Gotenberg không mở ra ngoài mạng compose.
 
 ### Template
 | Method | Path | Mô tả |
@@ -79,7 +80,7 @@ POST /v1/jobs
 - Job nằm trong bộ nhớ: mất khi khởi động lại, giữ `BLOOMCAST_JOB_TTL_SECS` (1 giờ) sau khi xong, tối đa `BLOOMCAST_JOB_MAX` (100, quá thì 429) job và `BLOOMCAST_JOB_MAX_ITEMS` (1000) mục mỗi job. Chưa có gộp các mục thành một PDF.
 
 ### Khác
-- `GET /healthz`. Metrics Prometheus (`GET /metrics`) mới là dự kiến, chưa làm.
+- `GET /healthz`; `GET /v1/stats` (bộ đếm backend PDF và số lần chuyển, dạng JSON). Metrics Prometheus (`GET /metrics`) mới là dự kiến, chưa làm.
 - Auth: API key (header `Authorization: Bearer`), tắt được khi chạy nội bộ.
 - OpenAPI 3.1 tại `GET /openapi.json` (xem §Template).
 

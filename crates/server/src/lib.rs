@@ -4,7 +4,8 @@
 //! Routes: `GET /healthz`, `GET /openapi.json`, `POST /v1/render`,
 //! `/v1/lint`, `/v1/schema`, `/v1/templates` (stored, versioned
 //! templates, when `Config::template_dir` is set) and `/v1/jobs` (batches
-//! rendered in the background, ADR 0006). Requests are JSON
+//! rendered in the background, ADR 0006) and `GET /v1/stats` (PDF backend
+//! and fallback counters). Requests are JSON
 //! (`template.inline` is base64, or `template.id`) or multipart.
 
 mod cache;
@@ -12,6 +13,7 @@ mod error;
 mod handlers;
 mod jobs;
 mod request;
+mod stats;
 mod store;
 mod templates;
 
@@ -79,6 +81,8 @@ struct AppState {
     store: Option<Store>,
     cache: Mutex<Cache>,
     jobs: jobs::Jobs,
+    /// PDF backend and fallback counters (`/v1/stats`).
+    stats: stats::Stats,
     /// Calls webhooks.
     http: reqwest::Client,
 }
@@ -104,6 +108,7 @@ pub fn app(converters: Converters, config: Config) -> std::io::Result<axum::Rout
         .map_err(std::io::Error::other)?;
     let state = Arc::new(AppState {
         jobs: jobs::Jobs::new(config.job_ttl, config.max_jobs),
+        stats: stats::Stats::default(),
         http,
         config,
         converters,
@@ -115,6 +120,7 @@ pub fn app(converters: Converters, config: Config) -> std::io::Result<axum::Rout
         .route("/v1/render", post(handlers::render))
         .route("/v1/lint", post(handlers::lint))
         .route("/v1/schema", post(handlers::schema))
+        .route("/v1/stats", get(handlers::stats))
         .route(
             "/v1/templates",
             get(templates::list).post(templates::create),

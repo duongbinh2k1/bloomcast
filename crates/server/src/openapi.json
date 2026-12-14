@@ -444,6 +444,68 @@
         }
       }
     },
+    "/v1/stats": {
+      "get": {
+        "summary": "PDF backend and fallback counters since the server started",
+        "description": "PDFs made per backend, and how often `engine=auto` passed a backend over, counted per feature it could not lay out (the W201 names; `xlsx`/`pptx` for input formats it does not take). `errors` counts backends passed over for another reason (time limit, backend failure). Kept in memory; reset on restart.",
+        "responses": {
+          "200": {
+            "description": "Counters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "uptime_secs": {
+                      "type": "integer"
+                    },
+                    "pdf": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "integer"
+                      }
+                    },
+                    "pdf_failed": {
+                      "type": "integer"
+                    },
+                    "fallbacks": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "object",
+                        "properties": {
+                          "total": {
+                            "type": "integer"
+                          },
+                          "features": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "integer"
+                            }
+                          },
+                          "errors": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "API key set and missing or wrong (`UNAUTHORIZED`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/templates": {
       "get": {
         "summary": "Stored templates with their latest version",

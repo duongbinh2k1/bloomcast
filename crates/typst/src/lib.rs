@@ -309,6 +309,7 @@ impl Converter for TypstConverter {
                 return Err(ConvertError::Unsupported {
                     backend: NAME,
                     message: format!("{} files are not supported", request.input.extension()),
+                    features: vec![request.input.extension()],
                 });
             }
             let _permit = running
@@ -332,6 +333,7 @@ impl Converter for TypstConverter {
                 Error::Unsupported(features) => ConvertError::Unsupported {
                     backend: NAME,
                     message: format!("uses {}", features.join(", ")),
+                    features,
                 },
                 other => backend_error(other.to_string()),
             })

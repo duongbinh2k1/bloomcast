@@ -1,0 +1,24 @@
+# Adds Gotenberg (LibreOffice) to compose.yaml, for PDFs of XLSX/PPTX and of
+# documents outside the Typst subset: "engine": "auto" (the default) tries
+# Typst first and falls back to LibreOffice; GET /v1/stats counts fallbacks
+# per feature.
+#
+#   docker compose -f docker/compose.yaml -f docker/compose.libreoffice.yaml up -d [--build]
+services:
+  bloomcast:
+    environment:
+      BLOOMCAST_GOTENBERG_URL: http://gotenberg:3000
+    depends_on:
+      - gotenberg
+
+  gotenberg:
+    image: ghcr.io/duongbinh2k1/bloomcast/gotenberg:${BLOOMCAST_VERSION:-latest}
+    build:
+      context: .
+      dockerfile: gotenberg.Dockerfile
+    # Not published: only bloomcast talks to it.
+    command:
+      - gotenberg
+      - --api-timeout=60s
+      - --libreoffice-restart-after=50
+    restart: unless-stopped

@@ -1,10 +1,12 @@
-# bloomcast-server + Gotenberg (LibreOffice) for PDF output. The server image
-# carries fonts for the in-process Typst backend, so "engine": "auto" (the
-# default) tries Typst first and falls back to LibreOffice.
+# bloomcast-server alone. PDFs come from the in-process Typst backend, using
+# the fonts in the server image. Documents outside its subset, and XLSX/PPTX
+# PDFs, need LibreOffice: add compose.libreoffice.yaml to start Gotenberg too.
 #
-#   docker compose -f docker/compose.yaml up -d           # published images
+#   docker compose -f docker/compose.yaml up -d           # published image
 #   docker compose -f docker/compose.yaml up -d --build   # build from source
-#   curl localhost:8080/healthz
+#   docker compose -f docker/compose.yaml -f docker/compose.libreoffice.yaml up -d
+#   curl localhost:8080/healthz        # PDF backends configured
+#   curl localhost:8080/v1/stats       # PDFs per backend, fallbacks per feature
 #
 # Published images come from ghcr.io on each release; BLOOMCAST_VERSION
 # pins one (default: latest). Before the first release, use --build.
@@ -17,7 +19,6 @@ services:
     ports:
       - "8080:8080"
     environment:
-      BLOOMCAST_GOTENBERG_URL: http://gotenberg:3000
       BLOOMCAST_TIMEOUT_SECS: "60"
       BLOOMCAST_MAX_BODY_MB: "50"
       # BLOOMCAST_API_KEY: change-me
@@ -25,20 +26,6 @@ services:
     volumes:
       # Stored templates (/v1/templates); BLOOMCAST_TEMPLATE_DIR in the image.
       - templates:/var/lib/bloomcast/templates
-    depends_on:
-      - gotenberg
-    restart: unless-stopped
-
-  gotenberg:
-    image: ghcr.io/duongbinh2k1/bloomcast/gotenberg:${BLOOMCAST_VERSION:-latest}
-    build:
-      context: .
-      dockerfile: gotenberg.Dockerfile
-    # Not published: only bloomcast talks to it.
-    command:
-      - gotenberg
-      - --api-timeout=60s
-      - --libreoffice-restart-after=50
     restart: unless-stopped
 
 volumes:

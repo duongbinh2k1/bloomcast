@@ -6,6 +6,10 @@ All notable changes to this project. The format follows
 
 ## [Unreleased]
 
+### Server
+- `docker/compose.yaml` starts the server alone, with PDFs from the Typst backend; `docker/compose.libreoffice.yaml` adds Gotenberg for XLSX/PPTX PDFs and documents outside the Typst subset (ADR 0007 step 1).
+- `GET /v1/stats`: PDFs made per backend, and fallbacks of `engine=auto` counted per feature the skipped backend could not lay out. `ConvertError::Unsupported` carries those features, and `Converted::skipped` lists the backends passed over.
+
 ## [0.1.0-alpha.3] — 2026-12-14
 
 First pre-release. The `v0.1.0-alpha.1` and `v0.1.0-alpha.2` tags were never released: their builds failed on macOS runners GitHub no longer offers and on the arm64 musl Node build.

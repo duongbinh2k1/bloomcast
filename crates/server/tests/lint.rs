@@ -145,12 +145,32 @@ async fn auto_engine_prefers_typst_and_falls_back_to_libreoffice() {
         "output": "pdf",
         "options": {"engine": "auto"},
     });
-    let reply = call(router, post_json("/v1/render", &request)).await;
+    let reply = call(router.clone(), post_json("/v1/render", &request)).await;
     assert_eq!(reply.status, StatusCode::OK);
     assert_eq!(reply.header("x-bloomcast-engine"), "libreoffice");
     assert!(reply.header("x-bloomcast-fallback").contains("equations"));
     assert_eq!(reply.body, b"%PDF-fake");
     assert_eq!(seen.lock().unwrap().len(), 1);
+
+    // Both counted, the fallback under the feature that caused it.
+    let stats = call(
+        router,
+        axum::http::Request::get("/v1/stats")
+            .body(axum::body::Body::empty())
+            .unwrap(),
+    )
+    .await
+    .json();
+    assert_eq!(
+        stats["pdf"],
+        json!({"libreoffice": 1, "typst": 1}),
+        "{stats}"
+    );
+    assert_eq!(stats["pdf_failed"], 0);
+    assert_eq!(
+        stats["fallbacks"],
+        json!({"typst": {"total": 1, "features": {"equations": 1}, "errors": 0}})
+    );
 }
 
 #[tokio::test]

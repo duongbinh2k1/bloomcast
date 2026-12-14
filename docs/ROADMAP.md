@@ -42,7 +42,7 @@ Where Bloomcast stands and what comes next. Decisions already taken are in [`adr
 - [ ] Host image resolvers and formatters from JavaScript and Python.
 - [ ] Linter: fonts missing from the font set, legacy TCVN3 fonts, many empty paragraphs before a page break.
 - [ ] **Drop LibreOffice** ([ADR 0007](adr/0007-drop-libreoffice.md), proposed). LibreOffice is 10–70× slower than Typst and the largest image to run ([measurements](en/testing.md#benchmarks)). In order:
-  1. Compose starts the server alone; Gotenberg only under a `libreoffice` profile. The server counts fallbacks per W201 feature.
+  1. ~~Compose starts the server alone; Gotenberg only with `docker/compose.libreoffice.yaml` (a second file rather than a profile, since a profile cannot also set the server's Gotenberg URL). The server counts fallbacks per W201 feature (`GET /v1/stats`).~~ Done.
   2. Typst subset, by fallback count: text wrap in table cells and headers, frames placed from the page, unequal columns that flow, floating VML shapes.
   3. Typst PDF for XLSX (print area, page setup, title rows, styles, sizes, page breaks) and PPTX (absolute slide layout).
   4. Word reference PDFs for every fixture, fidelity scored in CI, gate G2 passed.

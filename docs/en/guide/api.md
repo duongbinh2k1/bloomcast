@@ -3,7 +3,7 @@
 ## REST API (bloomcast-server)
 
 ### Available now (v0.1)
-`bloomcast-server` (crate `crates/server`) serves `GET /healthz`, `GET /openapi.json`, `POST /v1/render`, `POST /v1/lint`, `POST /v1/schema`, the stored-template routes and the batch jobs below. There is no `/metrics` endpoint yet.
+`bloomcast-server` (crate `crates/server`) serves `GET /healthz`, `GET /openapi.json`, `POST /v1/render`, `POST /v1/lint`, `POST /v1/schema`, `GET /v1/stats`, the stored-template routes and the batch jobs below. There is no `/metrics` endpoint yet.
 - **Request**: JSON with `template.inline` (base64 .docx), `data`, `output` (`docx` default, `pdf`, `pdfa` = PDF/A-2b) and `options` (`strict`, `locale`, `strip_comments`, `engine`: `auto`, `typst` or `libreoffice`); or `multipart/form-data` with a `template` file and `data`, `output`, `options` text fields. Unknown fields → 400. A stored template is `template.id` (+ optional `template.version`, default the latest) in JSON, or `template_id`/`template_version` fields in multipart; send either it or an inline template.
 - **Success**: the file, with `Content-Type`, `Content-Disposition`, `X-Bloomcast-Engine` (`bloomcast` for DOCX, the converter's name for PDF), `X-Bloomcast-Warnings` (count) and `X-Bloomcast-Warning-Codes` (e.g. `W101,W102`), and `X-Bloomcast-Template: id@version` for a stored template.
 - **Errors**: JSON `{"code", "message", "errors"?, "warnings"?}`; template diagnostics carry their `location`.
@@ -23,9 +23,10 @@
   | 504 | `TIMEOUT` | over the time limit (render + conversion) |
 - `POST /v1/lint` takes the same template forms and answers `200 {"ok", "errors", "warnings"}`; with `data`, the data is checked against the template too (`templates.md` §10; `options.strict` makes its problems errors). Its warnings include W201 for each feature a configured PDF backend cannot lay out.
 - `POST /v1/schema` takes the same template forms and answers `200` with the JSON Schema of the data; template errors are `422` as for render.
-- `GET /healthz` → `{"status": "ok", "pdf": ["libreoffice"]}` (open even with an API key).
-- **Configuration** (environment): `BLOOMCAST_ADDR` (`0.0.0.0:8080`), `BLOOMCAST_GOTENBERG_URL` (unset: PDF disabled), `BLOOMCAST_MAX_BODY_MB` (50), `BLOOMCAST_TIMEOUT_SECS` (60), `BLOOMCAST_API_KEY` (unset: open; a warning is logged), `BLOOMCAST_TEMPLATE_DIR` (unset: no stored templates; the server image sets `/var/lib/bloomcast/templates`, a volume in `docker/compose.yaml`). Renders run on the blocking pool, at most one per CPU at a time. Images must be inline (`{"data": …}`): the server has no image resolver yet.
-- `docker compose -f docker/compose.yaml up --build` (or `podman compose`) starts the server and Gotenberg (with Carlito, Caladea, Liberation and Noto fonts); Gotenberg is not published outside the compose network.
+- `GET /healthz` → `{"status": "ok", "pdf": ["typst", "libreoffice"]}` (open even with an API key).
+- `GET /v1/stats` → `{"uptime_secs": 3600, "pdf": {"typst": 40, "libreoffice": 3}, "pdf_failed": 0, "fallbacks": {"typst": {"total": 3, "features": {"frames": 2, "xlsx": 1}, "errors": 0}}}`: PDFs made per backend since the server started, and each time `engine=auto` passed a backend over, counted per feature it could not lay out (the W201 names, or `xlsx`/`pptx` for an input it does not take); `errors` counts backends passed over for another reason (time limit, failure). The counts say which Typst gaps to close first ([ADR 0007](../../adr/0007-drop-libreoffice.md)). In memory, reset on restart; behind the API key like the other `/v1` routes.
+- **Configuration** (environment): `BLOOMCAST_ADDR` (`0.0.0.0:8080`), `BLOOMCAST_GOTENBERG_URL` (unset: no LibreOffice), `BLOOMCAST_FONT_DIR` (unset: no Typst; the server image sets it; both unset: PDF disabled), `BLOOMCAST_AUTO_ORDER` (`typst,libreoffice`), `BLOOMCAST_MAX_BODY_MB` (50), `BLOOMCAST_TIMEOUT_SECS` (60), `BLOOMCAST_API_KEY` (unset: open; a warning is logged), `BLOOMCAST_TEMPLATE_DIR` (unset: no stored templates; the server image sets `/var/lib/bloomcast/templates`, a volume in `docker/compose.yaml`). Renders run on the blocking pool, at most one per CPU at a time. Images must be inline (`{"data": …}`): the server has no image resolver yet.
+- `docker compose -f docker/compose.yaml up --build` (or `podman compose`) starts the server alone, with Carlito, Caladea, Liberation and Noto fonts for Typst. `docker compose -f docker/compose.yaml -f docker/compose.libreoffice.yaml up -d` adds Gotenberg (LibreOffice, same fonts) for XLSX/PPTX PDFs and documents outside the Typst subset; Gotenberg is not published outside the compose network.
 
 ### Templates
 | Method | Path | Description |
@@ -79,7 +80,7 @@ POST /v1/jobs
 - Jobs live in memory: lost on restart, kept `BLOOMCAST_JOB_TTL_SECS` (1 h) after they end, at most `BLOOMCAST_JOB_MAX` (100, 429 beyond) jobs and `BLOOMCAST_JOB_MAX_ITEMS` (1000) items each. Merging the items into one PDF is not offered.
 
 ### Other
-- `GET /healthz`. Prometheus metrics (`GET /metrics`) are planned, not built.
+- `GET /healthz`; `GET /v1/stats` (PDF backend and fallback counters, JSON). Prometheus metrics (`GET /metrics`) are planned, not built.
 - Auth: API key (`Authorization: Bearer` header), can be disabled for internal use.
 - OpenAPI 3.1 at `GET /openapi.json` (see §Templates).
 

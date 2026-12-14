@@ -30,7 +30,7 @@ Other useful commands:
 | `cargo run --release -p bloomcast-fidelity -- compare ref.pdf cand.pdf` | Score a PDF against a reference |
 | `cd bindings/node && npm run build:debug && npm test` | Node binding |
 | `cd bindings/python && maturin develop && python -m unittest discover -s tests` | Python binding |
-| `podman compose -f docker/compose.yaml up -d --build` | Server and Gotenberg on :8080 |
+| `podman compose -f docker/compose.yaml [-f docker/compose.libreoffice.yaml] up -d --build` | Server on :8080, with Gotenberg when the second file is given |
 | `cd site && pnpm install && pnpm dev` | Docs site preview; `pnpm build` fails on a dead link |
 
 ## Making a change
