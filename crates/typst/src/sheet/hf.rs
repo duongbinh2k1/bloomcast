@@ -1,0 +1,241 @@
+//! Page headers and footers: Excel's `&L`/`&C`/`&R` sections with page
+//! numbers, the sheet name and font codes, written as Typst content.
+
+use super::style::Font;
+
+/// One run of a section.
+#[derive(Debug, Clone, PartialEq)]
+enum Piece {
+    Text(String),
+    Page,
+    Pages,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct Run {
+    piece: Piece,
+    font: Option<String>,
+    size: f64,
+    bold: bool,
+    italic: bool,
+    underline: bool,
+    strike: bool,
+}
+
+/// A parsed header or footer: three sections, and whether it uses a field
+/// this backend cannot print (date, time, file, picture).
+#[derive(Debug, Clone, Default)]
+pub struct HeaderFooter {
+    sections: [Vec<Run>; 3],
+    pub unsupported: bool,
+}
+
+impl HeaderFooter {
+    pub fn parse(text: &str, base: &Font) -> Self {
+        let mut out = Self::default();
+        let mut section = 1; // centre when no code is given
+        let mut run = Run {
+            piece: Piece::Text(String::new()),
+            font: base.name.clone(),
+            size: base.size,
+            bold: false,
+            italic: false,
+            underline: false,
+            strike: false,
+        };
+        let chars: Vec<char> = text.chars().collect();
+        let mut i = 0;
+        let flush = |out: &mut Self, run: &mut Run, section: usize| {
+            if let Piece::Text(t) = &run.piece
+                && !t.is_empty()
+            {
+                out.sections[section].push(run.clone());
+            }
+            run.piece = Piece::Text(String::new());
+        };
+        let push_char = |run: &mut Run, c: char| {
+            if let Piece::Text(t) = &mut run.piece {
+                t.push(c);
+            }
+        };
+        while i < chars.len() {
+            let c = chars[i];
+            if c != '&' {
+                push_char(&mut run, c);
+                i += 1;
+                continue;
+            }
+            let Some(&code) = chars.get(i + 1) else {
+                break;
+            };
+            i += 2;
+            match code {
+                '&' => push_char(&mut run, '&'),
+                'L' | 'C' | 'R' => {
+                    flush(&mut out, &mut run, section);
+                    section = match code {
+                        'L' => 0,
+                        'C' => 1,
+                        _ => 2,
+                    };
+                }
+                'P' | 'N' => {
+                    flush(&mut out, &mut run, section);
+                    let mut field = run.clone();
+                    field.piece = if code == 'P' {
+                        Piece::Page
+                    } else {
+                        Piece::Pages
+                    };
+                    out.sections[section].push(field);
+                }
+                'A' => {
+                    // The sheet name: filled in by the caller.
+                    flush(&mut out, &mut run, section);
+                    let mut field = run.clone();
+                    field.piece = Piece::Text("\u{0}A".to_string());
+                    out.sections[section].push(field);
+                }
+                'D' | 'T' | 'F' | 'Z' | 'G' => out.unsupported = true,
+                'B' => {
+                    flush(&mut out, &mut run, section);
+                    run.bold = !run.bold;
+                }
+                'I' => {
+                    flush(&mut out, &mut run, section);
+                    run.italic = !run.italic;
+                }
+                'U' | 'E' => {
+                    flush(&mut out, &mut run, section);
+                    run.underline = !run.underline;
+                }
+                'S' => {
+                    flush(&mut out, &mut run, section);
+                    run.strike = !run.strike;
+                }
+                'X' | 'Y' => {}
+                'K' => {
+                    // Colour: six hex digits or a theme reference; dropped.
+                    i += 6.min(chars.len() - i);
+                }
+                '"' => {
+                    flush(&mut out, &mut run, section);
+                    let end = chars[i..]
+                        .iter()
+                        .position(|&c| c == '"')
+                        .map_or(chars.len(), |p| i + p);
+                    let spec: String = chars[i..end].iter().collect();
+                    let (name, style) = spec.split_once(',').unwrap_or((&spec, ""));
+                    if name != "-" && !name.is_empty() {
+                        run.font = Some(name.to_string());
+                    }
+                    let style = style.to_lowercase();
+                    run.bold = style.contains("bold");
+                    run.italic = style.contains("italic") || style.contains("oblique");
+                    i = end + 1;
+                }
+                d if d.is_ascii_digit() => {
+                    flush(&mut out, &mut run, section);
+                    let start = i - 1;
+                    while i < chars.len() && chars[i].is_ascii_digit() {
+                        i += 1;
+                    }
+                    let digits: String = chars[start..i].iter().collect();
+                    if let Ok(size) = digits.parse::<f64>()
+                        && size > 0.0
+                    {
+                        run.size = size;
+                    }
+                }
+                _ => {}
+            }
+        }
+        flush(&mut out, &mut run, section);
+        out
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.sections.iter().all(Vec::is_empty)
+    }
+
+    /// Height of the tallest line, in points (unscaled).
+    pub fn line_height(&self, base: f64) -> f64 {
+        self.sections
+            .iter()
+            .flatten()
+            .map(|r| r.size)
+            .fold(base, f64::max)
+            * 1.2
+    }
+
+    /// Typst content: a three-column grid aligned at `vertical`.
+    pub fn markup(
+        &self,
+        scale: f64,
+        sheet: &str,
+        font: &dyn Fn(Option<&str>) -> String,
+        vertical: &str,
+    ) -> String {
+        let mut out = String::from("grid(columns: (1fr, auto, 1fr), column-gutter: 6pt, ");
+        for (i, align) in ["left", "center", "right"].iter().enumerate() {
+            out.push_str(&format!("align({align} + {vertical})["));
+            for run in &self.sections[i] {
+                let body = match &run.piece {
+                    Piece::Text(t) if t == "\u{0}A" => super::layout::literal(sheet),
+                    Piece::Text(t) => super::layout::literal(t),
+                    Piece::Page => "#context counter(page).display()".to_string(),
+                    Piece::Pages => "#context counter(page).final().first()".to_string(),
+                };
+                let mut content = format!(
+                    "#text(font: {}, size: {}, weight: \"{}\", style: \"{}\")[{body}]",
+                    font(run.font.as_deref()),
+                    super::layout::pt(run.size * scale),
+                    if run.bold { "bold" } else { "regular" },
+                    if run.italic { "italic" } else { "normal" },
+                );
+                if run.underline {
+                    content = format!("#underline[{content}]");
+                }
+                if run.strike {
+                    content = format!("#strike[{content}]");
+                }
+                out.push_str(&content);
+            }
+            out.push_str("], ");
+        }
+        out.push(')');
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn base() -> Font {
+        Font {
+            name: Some("Arial".into()),
+            size: 10.0,
+            ..Font::default()
+        }
+    }
+
+    #[test]
+    fn sections_fields_and_font_codes() {
+        let hf = HeaderFooter::parse("&L&\"Arial,Bold\"&12Report &A&RPage &P of &N", &base());
+        assert!(!hf.unsupported);
+        assert_eq!(hf.sections[0].len(), 2);
+        assert!(hf.sections[0][0].bold);
+        assert_eq!(hf.sections[0][0].size, 12.0);
+        assert_eq!(hf.sections[2].len(), 4);
+        assert_eq!(hf.sections[2][1].piece, Piece::Page);
+        assert_eq!(hf.sections[2][3].piece, Piece::Pages);
+        let plain = HeaderFooter::parse("Confidential && internal", &base());
+        assert_eq!(
+            plain.sections[1][0].piece,
+            Piece::Text("Confidential & internal".into())
+        );
+        assert!(HeaderFooter::parse("&D &T", &base()).unsupported);
+        assert!(HeaderFooter::parse("", &base()).is_empty());
+    }
+}

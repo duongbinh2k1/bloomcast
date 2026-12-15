@@ -44,7 +44,7 @@ Where Bloomcast stands and what comes next. Decisions already taken are in [`adr
 - [ ] **Drop LibreOffice** ([ADR 0007](adr/0007-drop-libreoffice.md), proposed). LibreOffice is 10–70× slower than Typst and the largest image to run ([measurements](en/testing.md#benchmarks)). In order:
   1. ~~Compose starts the server alone; Gotenberg only with `docker/compose.libreoffice.yaml` (a second file rather than a profile, since a profile cannot also set the server's Gotenberg URL). The server counts fallbacks per W201 feature (`GET /v1/stats`).~~ Done.
   2. Typst subset, by fallback count: text wrap in table cells and headers, frames placed from the page, unequal columns that flow, floating VML shapes.
-  3. Typst PDF for XLSX (print area, page setup, title rows, styles, sizes, page breaks) and PPTX (absolute slide layout).
+  3. Typst PDF for XLSX (print area, page setup, title rows, styles, sizes, page breaks): done, with formulas computed in the backend ([status](en/guide/pdf.md)); next, by fallback count: charts and pictures, rotated text, data bars and colour scales. PPTX (absolute slide layout) still to do.
   4. Word reference PDFs for every fixture, fidelity scored in CI, gate G2 passed.
   5. Gotenberg out of the default stack and docs once fallbacks on real templates stay under 1%; the backend stays available as a plugin.
 - [ ] Render speed. Measured on the 1,000-row table (9.8 ms a render): walking the IR 25%, the post-render repairs 44% (ID pass 13%, tree scan 27%, edits 2%), the rest 33% (writing the zip, media). Comment stripping costs nothing when a part has no comment. Folding the ID pass into the tree scan would save about 13–20%; profile the zip write and the tree scan before anything else.

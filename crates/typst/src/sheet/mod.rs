@@ -1,0 +1,318 @@
+//! Spreadsheets to PDF (ADR 0007 step 3): a rendered XLSX → workbook model
+//! (cells with computed formulas, resolved formats, page setup) → Typst
+//! markup laid out as Excel prints it → PDF, in process.
+//!
+//! What this path cannot print as Excel would (charts and pictures, table
+//! styles, most conditional formats, fractions, unknown functions…) is
+//! reported in `Workbook::unsupported`, so `engine=auto` hands the file to
+//! LibreOffice.
+
+mod conditional;
+mod formula;
+mod hf;
+mod layout;
+mod numfmt;
+mod read;
+mod style;
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+use formula::{Book, Evaluator, Expr, Value};
+use style::{Styles, Theme};
+
+use crate::Error;
+use crate::fonts::FontSet;
+
+pub use layout::Generated;
+
+/// A rectangle of cells, inclusive, zero-based.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Area {
+    pub top: u32,
+    pub left: u32,
+    pub bottom: u32,
+    pub right: u32,
+}
+
+impl Area {
+    pub fn contains(&self, row: u32, col: u32) -> bool {
+        (self.top..=self.bottom).contains(&row) && (self.left..=self.right).contains(&col)
+    }
+
+    /// `A1:C3` or `A1` (with or without `$`).
+    pub fn parse(text: &str) -> Option<Self> {
+        let (a, b) = text.split_once(':').unwrap_or((text, text));
+        let (r0, c0) = formula::cell_ref(a)?;
+        let (r1, c1) = formula::cell_ref(b)?;
+        Some(Self {
+            top: r0.min(r1),
+            left: c0.min(c1),
+            bottom: r0.max(r1),
+            right: c0.max(c1),
+        })
+    }
+}
+
+/// A rich-text run of a shared string: its text and its `rPr`.
+#[derive(Debug, Clone)]
+pub struct Run {
+    pub text: String,
+    pub props: Option<crate::xml::Element>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Cell {
+    /// Index into `Styles::formats`.
+    pub style: usize,
+    /// The stored value, or after `evaluate` the formula's result.
+    pub value: Value,
+    pub formula: Option<Expr>,
+    /// Rich text (several runs with their own fonts).
+    pub runs: Option<Vec<Run>>,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct RowProps {
+    /// Points.
+    pub height: Option<f64>,
+    pub custom: bool,
+    pub hidden: bool,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct ColProps {
+    /// Points.
+    pub width: f64,
+    pub hidden: bool,
+}
+
+#[derive(Debug, Clone)]
+pub enum RuleKind {
+    /// `cellIs`: the cell's value against one or two formulas.
+    CellIs {
+        operator: String,
+        formulas: Vec<String>,
+    },
+    /// `expression`: a formula written for the top-left cell of the range.
+    Expression(String),
+}
+
+#[derive(Debug, Clone)]
+pub struct Rule {
+    pub kind: RuleKind,
+    pub dxf: Option<usize>,
+    pub priority: i64,
+    pub stop: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct Conditional {
+    pub areas: Vec<Area>,
+    pub rules: Vec<Rule>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Page {
+    /// Points.
+    pub width: f64,
+    pub height: f64,
+    pub left: f64,
+    pub right: f64,
+    pub top: f64,
+    pub bottom: f64,
+    pub header: f64,
+    pub footer: f64,
+    /// Percent.
+    pub scale: f64,
+    /// `fitToWidth`/`fitToHeight` pages when fit-to-page is on (0 = any).
+    pub fit: Option<(u32, u32)>,
+    pub first_page_number: Option<i64>,
+    pub over_then_down: bool,
+    pub center_horizontally: bool,
+    pub center_vertically: bool,
+    pub grid_lines: bool,
+}
+
+impl Default for Page {
+    fn default() -> Self {
+        // Letter, Excel's "Normal" margins.
+        Self {
+            width: 612.0,
+            height: 792.0,
+            left: 0.7 * 72.0,
+            right: 0.7 * 72.0,
+            top: 0.75 * 72.0,
+            bottom: 0.75 * 72.0,
+            header: 0.3 * 72.0,
+            footer: 0.3 * 72.0,
+            scale: 100.0,
+            fit: None,
+            first_page_number: None,
+            over_then_down: false,
+            center_horizontally: false,
+            center_vertically: false,
+            grid_lines: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Sheet {
+    pub name: String,
+    pub visible: bool,
+    pub cols: BTreeMap<u32, ColProps>,
+    /// Width of a column without its own, points.
+    pub default_col: f64,
+    pub rows: BTreeMap<u32, RowProps>,
+    /// Height of a row without its own, points.
+    pub default_row: f64,
+    pub cells: BTreeMap<(u32, u32), Cell>,
+    pub merges: Vec<Area>,
+    pub conditionals: Vec<Conditional>,
+    pub page: Page,
+    pub print_areas: Vec<Area>,
+    /// Rows printed at the top of every page.
+    pub title_rows: Option<(u32, u32)>,
+    /// Page breaks before these rows and columns.
+    pub row_breaks: BTreeSet<u32>,
+    pub col_breaks: BTreeSet<u32>,
+    pub header: Option<String>,
+    pub footer: Option<String>,
+}
+
+impl Sheet {
+    pub fn col(&self, col: u32) -> ColProps {
+        self.cols.get(&col).copied().unwrap_or(ColProps {
+            width: self.default_col,
+            hidden: false,
+        })
+    }
+
+    pub fn row(&self, row: u32) -> RowProps {
+        self.rows.get(&row).copied().unwrap_or_default()
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Workbook {
+    pub sheets: Vec<Sheet>,
+    pub styles: Styles,
+    pub theme: Theme,
+    pub date1904: bool,
+    /// Defined names: (name lowercased, local sheet) → formula text.
+    pub names: HashMap<(String, Option<usize>), String>,
+    pub unsupported: BTreeSet<&'static str>,
+    pub approximations: BTreeSet<&'static str>,
+}
+
+impl Book for Workbook {
+    fn sheet(&self, name: &str) -> Option<usize> {
+        self.sheets
+            .iter()
+            .position(|s| s.name.eq_ignore_ascii_case(name))
+    }
+
+    fn value(&self, sheet: usize, row: u32, col: u32) -> Value {
+        self.sheets
+            .get(sheet)
+            .and_then(|s| s.cells.get(&(row, col)))
+            .map_or(Value::Empty, |c| c.value.clone())
+    }
+
+    fn formula(&self, sheet: usize, row: u32, col: u32) -> Option<&Expr> {
+        self.sheets
+            .get(sheet)?
+            .cells
+            .get(&(row, col))?
+            .formula
+            .as_ref()
+    }
+
+    fn name(&self, name: &str, sheet: usize) -> Option<&str> {
+        let key = name.to_lowercase();
+        self.names
+            .get(&(key.clone(), Some(sheet)))
+            .or_else(|| self.names.get(&(key, None)))
+            .map(String::as_str)
+    }
+
+    fn extent(&self, sheet: usize) -> (u32, u32) {
+        let Some(s) = self.sheets.get(sheet) else {
+            return (0, 0);
+        };
+        let row = s.cells.keys().map(|k| k.0).max().unwrap_or(0);
+        let col = s.cells.keys().map(|k| k.1).max().unwrap_or(0);
+        (row, col)
+    }
+
+    fn date1904(&self) -> bool {
+        self.date1904
+    }
+}
+
+impl Workbook {
+    /// Computes every formula; one the evaluator does not know makes the
+    /// workbook unsupported.
+    fn evaluate(&mut self) {
+        let mut results = Vec::new();
+        let mut failed = false;
+        {
+            let mut evaluator = Evaluator::new(&*self);
+            'sheets: for (index, sheet) in self.sheets.iter().enumerate() {
+                for (&(row, col), cell) in &sheet.cells {
+                    if cell.formula.is_none() {
+                        continue;
+                    }
+                    match evaluator.cell(index, row, col) {
+                        Ok(value) => results.push((index, row, col, value)),
+                        Err(_) => {
+                            failed = true;
+                            break 'sheets;
+                        }
+                    }
+                }
+            }
+        }
+        if failed {
+            self.unsupported.insert("formulas");
+            return;
+        }
+        for (index, row, col, value) in results {
+            if let Some(cell) = self.sheets[index].cells.get_mut(&(row, col)) {
+                cell.value = value;
+            }
+        }
+    }
+}
+
+/// Reads an XLSX into the model, formulas computed.
+pub fn read(xlsx: &[u8], fonts: &FontSet) -> Result<Workbook, Error> {
+    let mut workbook = read::workbook(xlsx, fonts)?;
+    workbook.evaluate();
+    Ok(workbook)
+}
+
+/// The Typst source for a workbook.
+pub fn generate(workbook: &Workbook, fonts: &FontSet) -> Generated {
+    layout::generate(workbook, fonts)
+}
+
+/// What a spreadsheet feature name means, for template authors.
+pub fn describe(feature: &str) -> Option<&'static str> {
+    Some(match feature {
+        "drawings" => "a chart, picture or shape on a worksheet",
+        "formulas" => "a formula with a function or reference the Typst backend cannot compute",
+        "number-formats" => {
+            "a number format the Typst backend cannot show (fractions, other calendars)"
+        }
+        "conditional-formats" => {
+            "a conditional format other than a cell value or formula rule (colour scales, data bars, icons…)"
+        }
+        "table-styles" => "a formatted table (Insert → Table) with its style",
+        "header-fields" => "a header or footer showing the date, time, file path or a picture",
+        "header-variants" => "a different first-page or even-page header or footer",
+        "rotated-text" => "rotated or vertical text in a cell",
+        "headings" => "row and column headings printed",
+        _ => return None,
+    })
+}

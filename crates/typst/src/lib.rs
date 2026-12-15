@@ -9,6 +9,7 @@ mod fonts;
 pub mod model;
 mod numbering;
 mod parse;
+pub mod sheet;
 mod styles;
 mod typst_gen;
 mod world;
@@ -19,7 +20,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use bloomcast_convert::{
-    ConvertError, ConvertFuture, ConvertRequest, Converter, Gap, OutputFormat,
+    ConvertError, ConvertFuture, ConvertRequest, Converter, Gap, InputFormat, OutputFormat,
 };
 use typst_layout::PagedDocument;
 
@@ -124,7 +125,8 @@ pub fn describe(feature: &str) -> &'static str {
             "columns of unequal widths whose text flows from one column to the next"
         }
         "uneven-rows" => "a table row that starts after the first grid column",
-        _ => "a feature outside the subset",
+        "pptx" => "a presentation (the Typst backend prints documents and spreadsheets)",
+        other => sheet::describe(other).unwrap_or("a feature outside the subset"),
     }
 }
 
@@ -160,17 +162,7 @@ pub fn convert(docx: &[u8], fonts: &Arc<FontSet>, options: Options) -> Result<Re
     unsupported.extend(generated.unsupported.iter().copied());
 
     let started = Instant::now();
-    let world = world::DocWorld::new(generated.source.clone(), Arc::clone(fonts), &document.files);
-    let compiled = typst::compile::<PagedDocument>(&world);
-    let paged = compiled.output.map_err(|errors| {
-        Error::Typeset(
-            errors
-                .iter()
-                .map(|e| e.message.to_string())
-                .collect::<Vec<_>>()
-                .join("; "),
-        )
-    })?;
+    let paged = typeset(&generated.source, fonts, &document.files)?;
     timings.layout = started.elapsed();
     let mut approximations = generated.approximations;
     if has_label(&paged, typst_gen::UNBALANCED_LABEL) {
@@ -184,6 +176,86 @@ pub fn convert(docx: &[u8], fonts: &Arc<FontSet>, options: Options) -> Result<Re
     }
 
     let started = Instant::now();
+    let pdf = export(&paged, options)?;
+    timings.export = started.elapsed();
+    Ok(Rendered {
+        pdf,
+        pages: paged.pages().len(),
+        timings,
+        unsupported,
+        approximations,
+        substitutions: generated.substitutions,
+        source: generated.source,
+    })
+}
+
+/// Reads a rendered XLSX, computes its formulas and prints it the way
+/// Excel lays out its pages (see `sheet`).
+pub fn convert_xlsx(
+    xlsx: &[u8],
+    fonts: &Arc<FontSet>,
+    options: Options,
+) -> Result<Rendered, Error> {
+    if fonts.is_empty() {
+        return Err(Error::NoFonts);
+    }
+    let mut timings = Timings::default();
+    let started = Instant::now();
+    let workbook = sheet::read(xlsx, fonts)?;
+    timings.parse = started.elapsed();
+    let started = Instant::now();
+    let generated = sheet::generate(&workbook, fonts);
+    timings.generate = started.elapsed();
+    if options.mode == Mode::Strict && !generated.unsupported.is_empty() {
+        return Err(Error::Unsupported(
+            generated.unsupported.iter().copied().collect(),
+        ));
+    }
+    let started = Instant::now();
+    let paged = typeset(&generated.source, fonts, &std::collections::BTreeMap::new())?;
+    timings.layout = started.elapsed();
+    let started = Instant::now();
+    let pdf = export(&paged, options)?;
+    timings.export = started.elapsed();
+    Ok(Rendered {
+        pdf,
+        pages: paged.pages().len(),
+        timings,
+        unsupported: generated.unsupported,
+        approximations: generated.approximations,
+        substitutions: generated.substitutions,
+        source: generated.source,
+    })
+}
+
+/// Features of an XLSX outside what the Typst backend prints.
+pub fn xlsx_gaps(xlsx: &[u8], fonts: &FontSet) -> Result<BTreeSet<&'static str>, Error> {
+    let workbook = sheet::read(xlsx, fonts)?;
+    Ok(sheet::generate(&workbook, fonts).unsupported)
+}
+
+/// Lays out Typst source.
+fn typeset(
+    source: &str,
+    fonts: &Arc<FontSet>,
+    files: &std::collections::BTreeMap<String, Vec<u8>>,
+) -> Result<PagedDocument, Error> {
+    let world = world::DocWorld::new(source.to_string(), Arc::clone(fonts), files);
+    typst::compile::<PagedDocument>(&world)
+        .output
+        .map_err(|errors| {
+            Error::Typeset(
+                errors
+                    .iter()
+                    .map(|e| e.message.to_string())
+                    .collect::<Vec<_>>()
+                    .join("; "),
+            )
+        })
+}
+
+/// Writes the PDF (PDF/A-2b when asked, which needs a creation time).
+fn export(paged: &PagedDocument, options: Options) -> Result<Vec<u8>, Error> {
     let mut pdf_options = typst_pdf::PdfOptions::default();
     if let Some(seconds) = options.created {
         pdf_options.timestamp = utc(seconds).map(typst_pdf::Timestamp::new_utc);
@@ -195,7 +267,7 @@ pub fn convert(docx: &[u8], fonts: &Arc<FontSet>, options: Options) -> Result<Re
         pdf_options.standards = typst_pdf::PdfStandards::new(&[typst_pdf::PdfStandard::A_2b])
             .map_err(|e| Error::Export(e.message().to_string()))?;
     }
-    let pdf = typst_pdf::pdf(&paged, &pdf_options).map_err(|errors| {
+    let pdf = typst_pdf::pdf(paged, &pdf_options).map_err(|errors| {
         Error::Export(
             errors
                 .iter()
@@ -204,18 +276,8 @@ pub fn convert(docx: &[u8], fonts: &Arc<FontSet>, options: Options) -> Result<Re
                 .join("; "),
         )
     })?;
-    timings.export = started.elapsed();
     comemo::evict(EVICT_AGE);
-
-    Ok(Rendered {
-        pdf,
-        pages: paged.pages().len(),
-        timings,
-        unsupported,
-        approximations,
-        substitutions: generated.substitutions,
-        source: generated.source,
-    })
+    Ok(pdf)
 }
 
 /// Whether layout left a marker with this label: what only layout can
@@ -286,11 +348,15 @@ impl Converter for TypstConverter {
         NAME
     }
 
-    fn gaps(&self, docx: &[u8]) -> Vec<Gap> {
+    fn gaps(&self, package: &[u8]) -> Vec<Gap> {
         // A package Typst cannot read at all fails the conversion the same
         // way; the lint already reports why.
-        subset_gaps(docx, &self.fonts)
-            .unwrap_or_default()
+        let gaps = match kind(package) {
+            Some(InputFormat::Xlsx) => xlsx_gaps(package, &self.fonts),
+            Some(InputFormat::Pptx) => Ok(BTreeSet::from(["pptx"])),
+            _ => subset_gaps(package, &self.fonts),
+        };
+        gaps.unwrap_or_default()
             .into_iter()
             .map(|feature| Gap {
                 backend: NAME,
@@ -305,7 +371,7 @@ impl Converter for TypstConverter {
         let fonts = Arc::clone(&self.fonts);
         let running = Arc::clone(&self.running);
         Box::pin(async move {
-            if request.input != bloomcast_convert::InputFormat::Docx {
+            if request.input == InputFormat::Pptx {
                 return Err(ConvertError::Unsupported {
                     backend: NAME,
                     message: format!("{} files are not supported", request.input.extension()),
@@ -325,9 +391,16 @@ impl Converter for TypstConverter {
                 pdf_a: request.output == OutputFormat::PdfA2b,
                 created,
             };
-            let result = tokio::task::spawn_blocking(move || convert(&input, &fonts, options))
-                .await
-                .map_err(|e| backend_error(e.to_string()))?;
+            let spreadsheet = request.input == InputFormat::Xlsx;
+            let result = tokio::task::spawn_blocking(move || {
+                if spreadsheet {
+                    convert_xlsx(&input, &fonts, options)
+                } else {
+                    convert(&input, &fonts, options)
+                }
+            })
+            .await
+            .map_err(|e| backend_error(e.to_string()))?;
             result.map(|rendered| rendered.pdf).map_err(|e| match e {
                 // Outside the subset: another backend can take it.
                 Error::Unsupported(features) => ConvertError::Unsupported {
@@ -339,6 +412,19 @@ impl Converter for TypstConverter {
             })
         })
     }
+}
+
+/// Which Office format a package is, from its main part.
+fn kind(package: &[u8]) -> Option<InputFormat> {
+    let read = bloomcast_ooxml::Package::read(package, &bloomcast_ooxml::Limits::default()).ok()?;
+    let main = read.main_document().ok()?;
+    Some(if main.ends_with("workbook.xml") {
+        InputFormat::Xlsx
+    } else if main.ends_with("presentation.xml") {
+        InputFormat::Pptx
+    } else {
+        InputFormat::Docx
+    })
 }
 
 fn backend_error(message: String) -> ConvertError {

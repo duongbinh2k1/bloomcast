@@ -1,0 +1,952 @@
+//! Workbook → Typst markup, laid out the way Excel prints a sheet: the
+//! print area (or the used range) at the sheet's scale or fit-to-page,
+//! columns split across pages left to right, rows flowing down with title
+//! rows repeated, manual page breaks, cells as table cells with their
+//! fills, borders, alignment, fonts and number formats; text that does not
+//! wrap runs over empty neighbours and is clipped by full ones.
+
+use std::collections::{BTreeSet, HashMap};
+use std::fmt::Write;
+
+use super::formula::{Evaluator, Value};
+use super::hf::HeaderFooter;
+use super::numfmt;
+use super::style::{
+    self, Dash, Dxf, Edge, Font, Format, Horizontal, Rgb, Script, Underline, Vertical,
+};
+use super::{Area, Sheet, Workbook, conditional};
+use crate::fonts::FontSet;
+
+pub struct Generated {
+    pub source: String,
+    /// Fonts replaced by another family (`from → to`).
+    pub substitutions: BTreeSet<String>,
+    pub approximations: BTreeSet<&'static str>,
+    pub unsupported: BTreeSet<&'static str>,
+}
+
+/// Space between a cell's border and its text, points.
+const PAD_X: f64 = 1.5;
+const PAD_Y: f64 = 0.75;
+/// One indent level.
+const INDENT: f64 = 7.5;
+
+/// A length in points.
+pub fn pt(value: f64) -> String {
+    let rounded = (value * 100.0).round() / 100.0;
+    if rounded == rounded.trunc() {
+        format!("{}pt", rounded as i64)
+    } else {
+        format!("{rounded}pt")
+    }
+}
+
+/// Text as Typst markup (a string literal, line breaks kept).
+pub fn literal(text: &str) -> String {
+    let mut out = String::new();
+    for (i, line) in text.split('\n').enumerate() {
+        if i > 0 {
+            out.push_str("#linebreak()");
+        }
+        if line.is_empty() {
+            continue;
+        }
+        out.push_str("#\"");
+        for c in line.chars() {
+            match c {
+                '\\' => out.push_str("\\\\"),
+                '"' => out.push_str("\\\""),
+                '\r' => {}
+                c if c.is_control() => {}
+                c => out.push(c),
+            }
+        }
+        out.push('"');
+    }
+    out
+}
+
+fn colour(rgb: Rgb) -> String {
+    format!("rgb(\"{}\")", rgb.hex())
+}
+
+pub fn generate(book: &Workbook, fonts: &FontSet) -> Generated {
+    let mut g = Gen {
+        book,
+        fonts,
+        out: String::new(),
+        substitutions: BTreeSet::new(),
+        approximations: book.approximations.clone(),
+        unsupported: book.unsupported.clone(),
+        evaluator: Evaluator::new(book),
+        pages: 0,
+    };
+    g.out.push_str(
+        "#set text(top-edge: \"ascender\", bottom-edge: \"descender\", hyphenate: false, lang: \"en\")\n\
+         #set par(leading: 0pt, spacing: 0pt, justify: false)\n\
+         #set block(spacing: 0pt)\n",
+    );
+    for index in 0..book.sheets.len() {
+        g.sheet(index);
+    }
+    if g.pages == 0 {
+        // Nothing to print: one blank page, as a PDF needs a page.
+        g.out.push_str("#box()\n");
+    }
+    Generated {
+        source: g.out,
+        substitutions: g.substitutions,
+        approximations: g.approximations,
+        unsupported: g.unsupported,
+    }
+}
+
+struct Gen<'a> {
+    book: &'a Workbook,
+    fonts: &'a FontSet,
+    out: String,
+    substitutions: BTreeSet<String>,
+    approximations: BTreeSet<&'static str>,
+    unsupported: BTreeSet<&'static str>,
+    evaluator: Evaluator<'a, Workbook>,
+    /// Blocks of pages written so far.
+    pages: usize,
+}
+
+/// What a table prints: its columns, title rows and body rows.
+struct Block<'s> {
+    index: usize,
+    sheet: &'s Sheet,
+    cols: Vec<u32>,
+    header: Vec<u32>,
+    rows: Vec<u32>,
+    scale: f64,
+}
+
+/// A cell's text, ready to write.
+struct Text {
+    runs: Vec<(String, Font)>,
+    colour: Option<Rgb>,
+    /// Right-aligned when the format says General.
+    numeric: bool,
+    centred: bool,
+    number: bool,
+}
+
+impl Gen<'_> {
+    fn family(&mut self, name: Option<&str>) -> String {
+        let (family, substituted) = self.fonts.resolve(name);
+        if substituted && let Some(name) = name {
+            self.substitutions.insert(format!("{name} → {family}"));
+        }
+        family
+    }
+
+    fn sheet(&mut self, index: usize) {
+        let sheet = &self.book.sheets[index];
+        if !sheet.visible {
+            return;
+        }
+        let areas = if sheet.print_areas.is_empty() {
+            used_area(self.book, sheet).into_iter().collect()
+        } else {
+            sheet.print_areas.clone()
+        };
+        let page = sheet.page;
+        let avail_w = (page.width - page.left - page.right).max(36.0);
+        let avail_h = (page.height - page.top - page.bottom).max(36.0);
+        let mut blocks = Vec::new();
+        for area in &areas {
+            let cols: Vec<u32> = (area.left..=area.right)
+                .filter(|c| !sheet.col(*c).hidden)
+                .collect();
+            let rows: Vec<u32> = (area.top..=area.bottom)
+                .filter(|r| !sheet.row(*r).hidden)
+                .collect();
+            if !cols.is_empty() && !rows.is_empty() {
+                blocks.push((cols, rows));
+            }
+        }
+        if blocks.is_empty() {
+            return;
+        }
+        let scale = self.scale(sheet, &blocks, avail_w, avail_h);
+        self.page_setup(sheet, scale);
+        if page.center_vertically {
+            self.approximations.insert("vertical-centring");
+        }
+        for (cols, rows) in blocks {
+            let groups = column_groups(sheet, &cols, scale, avail_w);
+            if page.over_then_down && groups.len() > 1 {
+                self.approximations.insert("page-order");
+            }
+            let chunks = row_chunks(sheet, &rows);
+            for group in &groups {
+                for chunk in &chunks {
+                    self.block(index, sheet, group, chunk, scale);
+                }
+            }
+        }
+    }
+
+    /// Print scale: the sheet's percentage, or what fits the pages asked
+    /// for (whole percent, at most 100, at least 10).
+    fn scale(&self, sheet: &Sheet, blocks: &[(Vec<u32>, Vec<u32>)], w: f64, h: f64) -> f64 {
+        let page = sheet.page;
+        let Some((fit_w, fit_h)) = page.fit else {
+            return page.scale / 100.0;
+        };
+        let width = blocks
+            .iter()
+            .map(|(cols, _)| cols.iter().map(|c| sheet.col(*c).width).sum::<f64>())
+            .fold(0.0, f64::max);
+        let height: f64 = blocks
+            .iter()
+            .map(|(_, rows)| rows.iter().map(|r| row_height(sheet, *r)).sum::<f64>())
+            .sum();
+        let mut s: f64 = 1.0;
+        if fit_w > 0 && width > 0.0 {
+            s = s.min(f64::from(fit_w) * w / width);
+        }
+        if fit_h > 0 && height > 0.0 {
+            s = s.min(f64::from(fit_h) * h / height);
+        }
+        ((s * 100.0).floor() / 100.0).clamp(0.1, 1.0)
+    }
+
+    fn page_setup(&mut self, sheet: &Sheet, scale: f64) {
+        let page = sheet.page;
+        let base = self.book.styles.default_font().clone();
+        let mut header = String::from("none");
+        let mut footer = String::from("none");
+        let mut ascent = 0.0;
+        let mut descent = 0.0;
+        for (text, top) in [(&sheet.header, true), (&sheet.footer, false)] {
+            let Some(text) = text else { continue };
+            let hf = HeaderFooter::parse(text, &base);
+            if hf.unsupported {
+                self.unsupported.insert("header-fields");
+            }
+            if hf.is_empty() {
+                continue;
+            }
+            let line = hf.line_height(base.size);
+            let families: HashMap<Option<String>, String> = HashMap::new();
+            let mut cache = families;
+            let mut resolve = |name: Option<&str>| -> String {
+                if let Some(f) = cache.get(&name.map(str::to_string)) {
+                    return f.clone();
+                }
+                let family = self.family(name);
+                let quoted = format!("\"{}\"", family.replace('"', ""));
+                cache.insert(name.map(str::to_string), quoted.clone());
+                quoted
+            };
+            // Resolve every font first: the markup writer takes a plain closure.
+            let mut names: Vec<Option<String>> = vec![base.name.clone()];
+            names.extend(font_names(text));
+            for name in &names {
+                resolve(name.as_deref());
+            }
+            let lookup = |name: Option<&str>| {
+                cache
+                    .get(&name.map(str::to_string))
+                    .or_else(|| cache.get(&base.name))
+                    .cloned()
+                    .unwrap_or_else(|| "\"Liberation Sans\"".to_string())
+            };
+            if top {
+                header = hf.markup(1.0, &sheet.name, &lookup, "bottom");
+                ascent = (page.top - page.header - line).max(0.0);
+            } else {
+                footer = hf.markup(1.0, &sheet.name, &lookup, "top");
+                descent = (page.bottom - page.footer - line).max(0.0);
+            }
+        }
+        let _ = scale;
+        let _ = writeln!(
+            self.out,
+            "#set page(width: {}, height: {}, margin: (left: {}, right: {}, top: {}, bottom: {}), header: {header}, footer: {footer}, header-ascent: {}, footer-descent: {})",
+            pt(page.width),
+            pt(page.height),
+            pt(page.left),
+            pt(page.right),
+            pt(page.top),
+            pt(page.bottom),
+            pt(ascent),
+            pt(descent),
+        );
+        if let Some(first) = page.first_page_number {
+            let _ = writeln!(self.out, "#counter(page).update({first})");
+        }
+    }
+
+    fn block(&mut self, index: usize, sheet: &Sheet, cols: &[u32], rows: &[u32], scale: f64) {
+        if self.pages > 0 {
+            self.out.push_str("#pagebreak(weak: true)\n");
+        }
+        self.pages += 1;
+        // Title rows: printed at the top of every page of the block.
+        let (before, header, body) = match sheet.title_rows {
+            Some((t0, t1)) => {
+                let titles: Vec<u32> = (t0..=t1).filter(|r| !sheet.row(*r).hidden).collect();
+                let first = rows.first().copied().unwrap_or(0);
+                if titles.is_empty() || first > t1 {
+                    (Vec::new(), titles, rows.to_vec())
+                } else if rows.iter().any(|r| (t0..=t1).contains(r)) {
+                    let before: Vec<u32> = rows.iter().copied().filter(|r| *r < t0).collect();
+                    let body: Vec<u32> = rows.iter().copied().filter(|r| *r > t1).collect();
+                    let header: Vec<u32> = rows
+                        .iter()
+                        .copied()
+                        .filter(|r| (t0..=t1).contains(r))
+                        .collect();
+                    (before, header, body)
+                } else {
+                    (Vec::new(), Vec::new(), rows.to_vec())
+                }
+            }
+            None => (Vec::new(), Vec::new(), rows.to_vec()),
+        };
+        let centred = sheet.page.center_horizontally;
+        if centred {
+            self.out.push_str("#align(center)[\n");
+        }
+        if !before.is_empty() {
+            let block = Block {
+                index,
+                sheet,
+                cols: cols.to_vec(),
+                header: Vec::new(),
+                rows: before,
+                scale,
+            };
+            self.table(&block);
+        }
+        if !header.is_empty() || !body.is_empty() {
+            let block = Block {
+                index,
+                sheet,
+                cols: cols.to_vec(),
+                header,
+                rows: body,
+                scale,
+            };
+            self.table(&block);
+        }
+        if centred {
+            self.out.push_str("]\n");
+        }
+    }
+
+    fn table(&mut self, block: &Block<'_>) {
+        let sheet = block.sheet;
+        let s = block.scale;
+        let all_rows: Vec<u32> = block.header.iter().chain(&block.rows).copied().collect();
+        let x_of: HashMap<u32, usize> = block
+            .cols
+            .iter()
+            .enumerate()
+            .map(|(i, c)| (*c, i))
+            .collect();
+        let y_of: HashMap<u32, usize> = all_rows.iter().enumerate().map(|(i, r)| (*r, i)).collect();
+        let header_len = block.header.len();
+        let widths: Vec<String> = block
+            .cols
+            .iter()
+            .map(|c| pt(sheet.col(*c).width * s))
+            .collect();
+        let auto_rows: Vec<bool> = all_rows.iter().map(|r| !sheet.row(*r).custom).collect();
+        let heights: Vec<String> = all_rows
+            .iter()
+            .zip(&auto_rows)
+            .map(|(r, auto)| {
+                if *auto {
+                    "auto".to_string()
+                } else {
+                    pt(row_height(sheet, *r) * s)
+                }
+            })
+            .collect();
+        let stroke = if sheet.page.grid_lines {
+            format!("{} + rgb(\"#000000\")", pt(0.25 * s))
+        } else {
+            "none".to_string()
+        };
+        // Merged ranges cut to this table: anchor position → spans.
+        let mut spans: HashMap<(usize, usize), (usize, usize, Area)> = HashMap::new();
+        let mut covered: BTreeSet<(usize, usize)> = BTreeSet::new();
+        for merge in &sheet.merges {
+            let xs: Vec<usize> = (merge.left..=merge.right)
+                .filter_map(|c| x_of.get(&c).copied())
+                .collect();
+            let ys: Vec<usize> = (merge.top..=merge.bottom)
+                .filter_map(|r| y_of.get(&r).copied())
+                .collect();
+            let (Some(&x0), Some(&y0)) = (xs.first(), ys.first()) else {
+                continue;
+            };
+            // A span may not cross from the title rows into the body.
+            let ys: Vec<usize> = ys
+                .into_iter()
+                .take_while(|y| (*y < header_len) == (y0 < header_len))
+                .collect();
+            if ys.len()
+                < (merge.top..=merge.bottom)
+                    .filter(|r| y_of.contains_key(r))
+                    .count()
+            {
+                self.approximations.insert("split-merges");
+            }
+            let colspan = xs.len();
+            let rowspan = ys.len();
+            for &y in &ys {
+                for &x in &xs {
+                    covered.insert((x, y));
+                }
+            }
+            covered.remove(&(x0, y0));
+            spans.insert((x0, y0), (colspan, rowspan, *merge));
+        }
+        let mut header_cells = String::new();
+        let mut body_cells = String::new();
+        for (y, &row) in all_rows.iter().enumerate() {
+            let mut strut_done = !auto_rows[y];
+            for (x, &col) in block.cols.iter().enumerate() {
+                if covered.contains(&(x, y)) {
+                    continue;
+                }
+                let span = spans.get(&(x, y)).copied();
+                let (colspan, rowspan, area) = span.unwrap_or((
+                    1,
+                    1,
+                    Area {
+                        top: row,
+                        left: col,
+                        bottom: row,
+                        right: col,
+                    },
+                ));
+                let strut = if strut_done || rowspan > 1 {
+                    None
+                } else {
+                    strut_done = true;
+                    Some(row_height(sheet, row) * s)
+                };
+                let cell = self.cell(block, x, y, colspan, rowspan, area, strut);
+                if let Some(cell) = cell {
+                    let target = if y < header_len {
+                        &mut header_cells
+                    } else {
+                        &mut body_cells
+                    };
+                    target.push_str(&cell);
+                    target.push_str(",\n");
+                }
+            }
+        }
+        let _ = writeln!(
+            self.out,
+            "#table(columns: ({}), rows: ({}), inset: 0pt, stroke: {stroke}, align: left + bottom,",
+            join_lengths(&widths),
+            join_lengths(&heights),
+        );
+        if header_len > 0 {
+            let _ = writeln!(self.out, "table.header(repeat: true,\n{header_cells}),");
+        }
+        self.out.push_str(&body_cells);
+        self.out.push_str(")\n");
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn cell(
+        &mut self,
+        block: &Block<'_>,
+        x: usize,
+        y: usize,
+        colspan: usize,
+        rowspan: usize,
+        area: Area,
+        strut: Option<f64>,
+    ) -> Option<String> {
+        let sheet = block.sheet;
+        let s = block.scale;
+        let (row, col) = (area.top, area.left);
+        let data = sheet.cells.get(&(row, col));
+        let format = self.book.styles.format(data.map_or(0, |c| c.style)).clone();
+        let dxf = match conditional::formats(self.book, &mut self.evaluator, block.index, row, col)
+        {
+            Ok(d) => d,
+            Err(_) => {
+                self.unsupported.insert("conditional-formats");
+                None
+            }
+        };
+        if dxf.as_ref().is_some_and(|d| d.border) {
+            self.approximations.insert("conditional-borders");
+        }
+        let fill = dxf.as_ref().and_then(|d| d.fill).or(format.fill);
+        // Edges of a merged range come from the cells along them.
+        let edge_format = |r: u32, c: u32| {
+            let style = sheet.cells.get(&(r, c)).map_or(0, |cell| cell.style);
+            self.book.styles.format(style).border
+        };
+        let border = style::Border {
+            left: format.border.left,
+            top: format.border.top,
+            right: edge_format(area.top, area.right).right,
+            bottom: edge_format(area.bottom, area.left).bottom,
+        };
+        let text = data.and_then(|cell| self.text(cell, &format, dxf.as_ref()));
+        if text.is_some() && format.rotation != 0 {
+            self.unsupported.insert("rotated-text");
+        }
+        let has_border = [border.left, border.right, border.top, border.bottom]
+            .iter()
+            .any(|e| e.width > 0.0);
+        if text.is_none() && fill.is_none() && !has_border && strut.is_none() {
+            return None;
+        }
+        let width: f64 = block.cols[x..x + colspan]
+            .iter()
+            .map(|c| sheet.col(*c).width)
+            .sum::<f64>()
+            * s;
+        let height: f64 = {
+            let rows: Vec<u32> = block.header.iter().chain(&block.rows).copied().collect();
+            rows[y..y + rowspan]
+                .iter()
+                .map(|r| row_height(sheet, *r))
+                .sum::<f64>()
+                * s
+        };
+        let mut attrs = format!("x: {x}, y: {y}");
+        if colspan > 1 {
+            let _ = write!(attrs, ", colspan: {colspan}");
+        }
+        if rowspan > 1 {
+            let _ = write!(attrs, ", rowspan: {rowspan}");
+        }
+        if let Some(fill) = fill {
+            let _ = write!(attrs, ", fill: {}", colour(fill));
+        }
+        let strokes = strokes(&border, s);
+        if !strokes.is_empty() {
+            let _ = write!(attrs, ", stroke: ({strokes})");
+        }
+        let mut content = String::new();
+        if let Some(text) = text {
+            let horizontal = match format.horizontal {
+                Horizontal::General if text.centred => "center",
+                Horizontal::General if text.numeric => "right",
+                Horizontal::General | Horizontal::Left => "left",
+                Horizontal::Fill => {
+                    self.approximations.insert("fill-alignment");
+                    "left"
+                }
+                Horizontal::Justify => "left",
+                Horizontal::Center | Horizontal::CenterContinuous => "center",
+                Horizontal::Right => "right",
+            };
+            let vertical = match format.vertical {
+                Vertical::Top => "top",
+                Vertical::Center => "horizon",
+                Vertical::Bottom => "bottom",
+            };
+            let indent = f64::from(format.indent) * INDENT * s;
+            let (pad_left, pad_right) = match horizontal {
+                "left" => (PAD_X * s + indent, PAD_X * s),
+                "right" => (PAD_X * s, PAD_X * s + indent),
+                _ => (PAD_X * s, PAD_X * s),
+            };
+            let _ = write!(
+                attrs,
+                ", align: {horizontal} + {vertical}, inset: (left: {}, right: {}, y: {})",
+                pt(pad_left),
+                pt(pad_right),
+                pt(PAD_Y * s)
+            );
+            let avail = (width - pad_left - pad_right).max(0.0);
+            content = self.content(
+                block, x, y, colspan, &text, &format, avail, height, horizontal, vertical,
+            );
+            if format.horizontal == Horizontal::Justify {
+                content = format!("#par(justify: true)[{content}]");
+            }
+        }
+        if let Some(h) = strut {
+            content = if content.is_empty() {
+                format!("#box(height: {})", pt(h))
+            } else {
+                // The row is at least as tall as Excel stored it.
+                format!(
+                    "#grid(columns: (0pt, 1fr), align: horizon, box(height: {}), [{content}])",
+                    pt(h - 2.0 * PAD_Y * s)
+                )
+            };
+        }
+        Some(format!("table.cell({attrs})[{content}]"))
+    }
+
+    /// The value shown in a cell, formatted.
+    fn text(&mut self, cell: &super::Cell, format: &Format, dxf: Option<&Dxf>) -> Option<Text> {
+        let mut font = format.font.clone();
+        if let Some(d) = dxf {
+            font.bold = d.bold.unwrap_or(font.bold);
+            font.italic = d.italic.unwrap_or(font.italic);
+            font.strike = d.strike.unwrap_or(font.strike);
+            font.underline = d.underline.unwrap_or(font.underline);
+            font.colour = d.colour.or(font.colour);
+        }
+        let code = dxf
+            .and_then(|d| d.number.clone())
+            .unwrap_or_else(|| format.number.clone());
+        let (shown, colour, numeric, centred, number) = match &cell.value {
+            Value::Empty => return None,
+            Value::Number(n) => match numfmt::number(*n, &code, self.book.date1904) {
+                Ok(shown) => (shown.text, shown.colour, true, false, true),
+                Err(_) => {
+                    self.unsupported.insert("number-formats");
+                    (numfmt::general(*n), None, true, false, true)
+                }
+            },
+            Value::Text(t) => {
+                if let Some(runs) = &cell.runs
+                    && !runs.is_empty()
+                {
+                    let runs = runs
+                        .iter()
+                        .map(|r| {
+                            let f = r.props.as_ref().map_or_else(
+                                || font.clone(),
+                                |p| style::run_font(p, &font, &self.book.theme),
+                            );
+                            (r.text.clone(), f)
+                        })
+                        .collect();
+                    return Some(Text {
+                        runs,
+                        colour: None,
+                        numeric: false,
+                        centred: false,
+                        number: false,
+                    });
+                }
+                let shown = numfmt::text(t, &code);
+                (shown.text, shown.colour, false, false, false)
+            }
+            Value::Bool(b) => (
+                if *b { "TRUE" } else { "FALSE" }.to_string(),
+                None,
+                false,
+                true,
+                false,
+            ),
+            Value::Error(e) => ((*e).to_string(), None, false, true, false),
+        };
+        if shown.is_empty() {
+            return None;
+        }
+        // A colour from the conditional format wins over the number format's.
+        let colour = dxf.and_then(|d| d.colour).or(colour);
+        Some(Text {
+            runs: vec![(shown, font)],
+            colour,
+            numeric,
+            centred,
+            number,
+        })
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn content(
+        &mut self,
+        block: &Block<'_>,
+        x: usize,
+        y: usize,
+        colspan: usize,
+        text: &Text,
+        format: &Format,
+        avail: f64,
+        height: f64,
+        horizontal: &str,
+        vertical: &str,
+    ) -> String {
+        let s = block.scale;
+        if format.wrap {
+            return self.runs(&text.runs, text.colour, s, false);
+        }
+        let natural = self.measure(&text.runs) * s;
+        if natural <= avail + 0.01 {
+            return self.runs(&text.runs, text.colour, s, true);
+        }
+        if format.shrink {
+            let factor = (avail / natural).max(0.1);
+            return self.runs(&text.runs, text.colour, s * factor, true);
+        }
+        if text.number {
+            // Excel fills a number that does not fit with #.
+            let code = &format.number;
+            if !code.eq_ignore_ascii_case("general") {
+                let hash_width = self.measure(&[("#".to_string(), text.runs[0].1.clone())]) * s;
+                let count = if hash_width > 0.0 {
+                    (avail / hash_width).floor() as usize
+                } else {
+                    1
+                };
+                let filled = vec![("#".repeat(count.max(1)), text.runs[0].1.clone())];
+                return self.runs(&filled, text.colour, s, true);
+            }
+        }
+        // Text runs over the empty cells beside it, and stops at a full one.
+        let (left, right) = self.free_space(block, x, y, colspan);
+        let (box_width, place) = match horizontal {
+            "right" => (avail + left, "right"),
+            "center" => (avail + 2.0 * left.min(right), "center"),
+            _ => (avail + right, "left"),
+        };
+        let body = self.runs(&text.runs, text.colour, s, true);
+        format!(
+            "#place({place} + {vertical}, box(width: {}, height: {}, clip: true, align({place} + {vertical}, box(width: {})[{body}])))",
+            pt(box_width),
+            pt((height - 2.0 * PAD_Y * s).max(0.0)),
+            pt(natural.max(box_width) + 1.0),
+        )
+    }
+
+    /// Width of the empty cells to the left and right of a cell in this
+    /// table, up to the first one that holds something.
+    fn free_space(&self, block: &Block<'_>, x: usize, y: usize, colspan: usize) -> (f64, f64) {
+        let sheet = block.sheet;
+        let rows: Vec<u32> = block.header.iter().chain(&block.rows).copied().collect();
+        let row = rows[y];
+        let empty = |col: u32| {
+            let merged = sheet.merges.iter().any(|m| m.contains(row, col));
+            let full = sheet.cells.get(&(row, col)).is_some_and(|c| {
+                !matches!(c.value, Value::Empty) && c.value != Value::Text(String::new())
+            });
+            !merged && !full
+        };
+        let mut left = 0.0;
+        for c in block.cols[..x].iter().rev() {
+            if !empty(*c) {
+                break;
+            }
+            left += sheet.col(*c).width;
+        }
+        let mut right = 0.0;
+        for c in &block.cols[(x + colspan).min(block.cols.len())..] {
+            if !empty(*c) {
+                break;
+            }
+            right += sheet.col(*c).width;
+        }
+        (left * block.scale, right * block.scale)
+    }
+
+    fn measure(&self, runs: &[(String, Font)]) -> f64 {
+        runs.iter()
+            .map(|(text, font)| {
+                let (family, _) = self.fonts.resolve(font.name.as_deref());
+                let em = self
+                    .fonts
+                    .advance(&family, font.bold, text)
+                    .unwrap_or(text.chars().count() as f64 * 0.55);
+                em * font.size
+            })
+            .sum()
+    }
+
+    /// Typst markup of text runs; `single_line` keeps it on one line.
+    fn runs(
+        &mut self,
+        runs: &[(String, Font)],
+        colour: Option<Rgb>,
+        scale: f64,
+        single_line: bool,
+    ) -> String {
+        let mut out = String::new();
+        for (text, font) in runs {
+            let text = if single_line {
+                // No break opportunities: spaces become no-break spaces.
+                text.replace(['\n', '\r'], " ").replace(' ', "\u{a0}")
+            } else {
+                text.clone()
+            };
+            let family = self.family(font.name.as_deref());
+            let fill = colour.or(font.colour);
+            let mut piece = format!(
+                "#text(font: \"{}\", size: {}{}{}{})[{}]",
+                family.replace('"', ""),
+                pt(font.size * scale),
+                if font.bold { ", weight: \"bold\"" } else { "" },
+                if font.italic {
+                    ", style: \"italic\""
+                } else {
+                    ""
+                },
+                fill.map(|c| format!(", fill: {}", colour_markup(c)))
+                    .unwrap_or_default(),
+                literal(&text),
+            );
+            match font.underline {
+                Underline::None => {}
+                Underline::Single => piece = format!("#underline[{piece}]"),
+                Underline::Double => {
+                    self.approximations.insert("double-underline");
+                    piece = format!("#underline[{piece}]");
+                }
+            }
+            if font.strike {
+                piece = format!("#strike[{piece}]");
+            }
+            match font.script {
+                Script::Baseline => {}
+                Script::Super => piece = format!("#super[{piece}]"),
+                Script::Sub => piece = format!("#sub[{piece}]"),
+            }
+            out.push_str(&piece);
+        }
+        out
+    }
+}
+
+fn colour_markup(rgb: Rgb) -> String {
+    colour(rgb)
+}
+
+fn join_lengths(items: &[String]) -> String {
+    if items.len() == 1 {
+        format!("{},", items[0])
+    } else {
+        items.join(", ")
+    }
+}
+
+fn strokes(border: &style::Border, scale: f64) -> String {
+    let mut parts = Vec::new();
+    for (side, edge) in [
+        ("left", border.left),
+        ("right", border.right),
+        ("top", border.top),
+        ("bottom", border.bottom),
+    ] {
+        if edge.width > 0.0 {
+            parts.push(format!("{side}: {}", stroke(edge, scale)));
+        }
+    }
+    parts.join(", ")
+}
+
+fn stroke(edge: Edge, scale: f64) -> String {
+    let paint = colour(edge.colour.unwrap_or(Rgb::BLACK));
+    let thickness = pt(edge.width * scale.max(0.5));
+    match edge.dash {
+        Dash::Solid => format!("{thickness} + {paint}"),
+        Dash::Dashed => format!("(paint: {paint}, thickness: {thickness}, dash: \"dashed\")"),
+        Dash::Dotted => format!("(paint: {paint}, thickness: {thickness}, dash: \"dotted\")"),
+        Dash::Mixed => format!("(paint: {paint}, thickness: {thickness}, dash: \"dash-dotted\")"),
+    }
+}
+
+/// Height of a row as Excel stores it, points.
+fn row_height(sheet: &Sheet, row: u32) -> f64 {
+    sheet.row(row).height.unwrap_or(sheet.default_row)
+}
+
+/// The cells a sheet prints without a print area: those with a value, a
+/// fill or a border, and the merged ranges they start.
+fn used_area(book: &Workbook, sheet: &Sheet) -> Option<Area> {
+    let mut area: Option<Area> = None;
+    for (&(row, col), cell) in &sheet.cells {
+        let format = book.styles.format(cell.style);
+        let border = format.border;
+        let visible = !matches!(cell.value, Value::Empty)
+            || format.fill.is_some()
+            || [border.left, border.right, border.top, border.bottom]
+                .iter()
+                .any(|e| e.width > 0.0);
+        if visible {
+            grow(&mut area, row, col, row, col);
+        }
+    }
+    let base = area?;
+    for merge in &sheet.merges {
+        if base.contains(merge.top, merge.left) {
+            grow(&mut area, merge.top, merge.left, merge.bottom, merge.right);
+        }
+    }
+    area
+}
+
+fn grow(area: &mut Option<Area>, top: u32, left: u32, bottom: u32, right: u32) {
+    *area = Some(match *area {
+        None => Area {
+            top,
+            left,
+            bottom,
+            right,
+        },
+        Some(a) => Area {
+            top: a.top.min(top),
+            left: a.left.min(left),
+            bottom: a.bottom.max(bottom),
+            right: a.right.max(right),
+        },
+    });
+}
+
+/// Columns split into pages: as many as fit the printable width, and a
+/// new page at each manual column break.
+fn column_groups(sheet: &Sheet, cols: &[u32], scale: f64, avail: f64) -> Vec<Vec<u32>> {
+    let mut groups: Vec<Vec<u32>> = Vec::new();
+    let mut current: Vec<u32> = Vec::new();
+    let mut width = 0.0;
+    for &col in cols {
+        let w = sheet.col(col).width * scale;
+        let manual = sheet.col_breaks.contains(&col);
+        if !current.is_empty() && (manual || width + w > avail + 0.01) {
+            groups.push(std::mem::take(&mut current));
+            width = 0.0;
+        }
+        current.push(col);
+        width += w;
+    }
+    if !current.is_empty() {
+        groups.push(current);
+    }
+    groups
+}
+
+/// Rows split at manual page breaks (automatic ones are Typst's).
+fn row_chunks(sheet: &Sheet, rows: &[u32]) -> Vec<Vec<u32>> {
+    let mut chunks: Vec<Vec<u32>> = Vec::new();
+    let mut current: Vec<u32> = Vec::new();
+    for &row in rows {
+        if !current.is_empty() && sheet.row_breaks.contains(&row) {
+            chunks.push(std::mem::take(&mut current));
+        }
+        current.push(row);
+    }
+    if !current.is_empty() {
+        chunks.push(current);
+    }
+    chunks
+}
+
+/// Font names a header or footer asks for with `&"Name,Style"`.
+fn font_names(text: &str) -> Vec<Option<String>> {
+    let mut names = Vec::new();
+    let mut rest = text;
+    while let Some(start) = rest.find("&\"") {
+        let after = &rest[start + 2..];
+        let Some(end) = after.find('"') else { break };
+        let spec = &after[..end];
+        let name = spec.split(',').next().unwrap_or_default();
+        if !name.is_empty() && name != "-" {
+            names.push(Some(name.to_string()));
+        }
+        rest = &after[end + 1..];
+    }
+    names
+}
