@@ -30,7 +30,7 @@
 
   <properties>
     <!-- Kept equal to the workspace version; release.yml passes -Drevision. -->
-    <revision>0.1.0-alpha.4</revision>
+    <revision>0.1.0-alpha.5</revision>
     <maven.compiler.release>8</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <bloomcast.library.path></bloomcast.library.path>

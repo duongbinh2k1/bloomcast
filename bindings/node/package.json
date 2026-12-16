@@ -1,7 +1,6 @@
 {
   "name": "@bloomcast/node",
-  "version": "0.1.0-alpha.4",
-  "private": true,
+  "version": "0.1.0-alpha.5",
   "description": "Fill JSON data into DOCX, XLSX and PPTX templates, keeping their formatting (native, Rust).",
   "license": "Apache-2.0",
   "repository": { "type": "git", "url": "git+https://github.com/duongbinh2k1/bloomcast.git", "directory": "bindings/node" },
@@ -12,6 +11,7 @@
   "types": "index.d.ts",
   "files": ["index.js", "index.d.ts", "bloomcast.*.node"],
   "engines": { "node": ">=22" },
+  "publishConfig": { "access": "public" },
   "scripts": {
     "build": "cargo build --release -p bloomcast-node && node scripts-copy.mjs release",
     "build:debug": "cargo build -p bloomcast-node && node scripts-copy.mjs debug",

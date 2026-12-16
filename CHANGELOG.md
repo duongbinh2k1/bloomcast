@@ -6,6 +6,13 @@ All notable changes to this project. The format follows
 
 ## [Unreleased]
 
+## [0.1.0-alpha.5] — 2026-12-16
+
+### Project
+- `@bloomcast/node` goes to npm: one package holding the native module for Linux (glibc and musl, x64 and arm64), macOS (x64 and arm64) and Windows x64; `npm install @bloomcast/node@next`. The release workflow publishes it by trusted publishing once the first version is on npm.
+- The Java jar is attached to the GitHub release.
+- Workflows run with a read-only token by default; the docs site builds with Vite 6.4.6 (VitePress 1.6 pins Vite 5, whose dev server had advisories).
+
 ### Added
 - The Typst backend prints spreadsheets: `bloomcast_typst::convert_xlsx` lays out a rendered XLSX as Excel pages (print area or used range, scale and fit-to-page, column groups across pages, manual breaks, repeated title rows, hidden rows and columns, fills, borders, alignment, wrap and overflow, fonts, number formats, `cellIs`/`expression` conditional formats, headers and footers). Formulas are computed in the backend (about 80 functions), as rendering drops their cached results. `engine=auto` now converts XLSX with Typst and falls back to LibreOffice for charts, pictures, unknown functions and the other features listed in the PDF guide; `/v1/lint` reports them as W201 (ADR 0007 step 3).
 - The Typst backend prints presentations: `bloomcast_typst::convert_pptx` lays each visible slide out at its size, with backgrounds, master and layout shapes, placeholders inheriting position and text styles, bullets and numbering, fonts and theme colours, simple preset shapes with fills and outlines, pictures (cropped, rotated), groups and tables with their table styles. `engine=auto` now converts PPTX with Typst too, falling back to LibreOffice for charts, SmartArt, other shapes, vertical text and embedded objects; `/v1/lint` reports them as W201. With that, every format has an in-process PDF path (ADR 0007 step 3 done).
@@ -15,6 +22,7 @@ All notable changes to this project. The format follows
 - Playground page on the docs site (`/en/demo`, `/vi/demo`): a template, its JSON and the filled document side by side, re-rendered in the browser by the WASM build as the data changes, for Word, Excel and PowerPoint templates (samples: an invoice, a delivery note with QR and barcodes, a sales report with formulas, a project deck with one slide per workstream), in the page's language, which also sets how numbers, money and dates print; any `.docx`, `.xlsx` or `.pptx` can be opened. Spreadsheets show as a cell grid with their formulas computed, decks as slides. In the dark theme the sheets turn dark too. It replaces the standalone `bindings/wasm/demo/` page.
 
 ### Fixed
+- The Node prebuild for macOS x64, cross-built on an arm64 runner, was named `bloomcast.darwin-arm64.node` and clashed with the arm64 one, so `0.1.0-alpha.4` shipped no macOS x64 build. Prebuilds are now named after their target.
 - `/v1/lint` places a W201 warning on the package's main part (`xl/workbook.xml`, `ppt/presentation.xml`), not always on `word/document.xml`.
 
 ## [0.1.0-alpha.4] — 2026-12-14

@@ -4,7 +4,7 @@ package io.github.duongbinh2k1.bloomcast;
 public final class Bloomcast {
     private Bloomcast() {}
 
-    /** The version of the native library, e.g. {@code 0.1.0-alpha.4}. */
+    /** The version of the native library, e.g. {@code 0.1.0-alpha.5}. */
     public static String version() {
         return Native.version();
     }

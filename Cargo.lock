@@ -259,7 +259,7 @@ dependencies = [
 
 [[package]]
 name = "bloomcast-cli"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "bloomcast-core",
  "clap",
@@ -269,7 +269,7 @@ dependencies = [
 
 [[package]]
 name = "bloomcast-convert"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "axum",
  "reqwest",
@@ -279,7 +279,7 @@ dependencies = [
 
 [[package]]
 name = "bloomcast-core"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "base64 0.23.1",
  "bloomcast-ooxml",
@@ -295,7 +295,7 @@ dependencies = [
 
 [[package]]
 name = "bloomcast-fidelity"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "bloomcast-convert",
  "bloomcast-typst",
@@ -310,7 +310,7 @@ dependencies = [
 
 [[package]]
 name = "bloomcast-java"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "bloomcast-core",
  "jni",
@@ -319,7 +319,7 @@ dependencies = [
 
 [[package]]
 name = "bloomcast-node"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "bloomcast-core",
  "napi",
@@ -330,7 +330,7 @@ dependencies = [
 
 [[package]]
 name = "bloomcast-ooxml"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "quick-xml 0.42.0",
  "thiserror 2.0.21",
@@ -339,7 +339,7 @@ dependencies = [
 
 [[package]]
 name = "bloomcast-python"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "base64 0.23.1",
  "bloomcast-core",
@@ -350,7 +350,7 @@ dependencies = [
 
 [[package]]
 name = "bloomcast-server"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -373,7 +373,7 @@ dependencies = [
 
 [[package]]
 name = "bloomcast-typst"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "bloomcast-convert",
  "bloomcast-ooxml",
@@ -393,7 +393,7 @@ dependencies = [
 
 [[package]]
 name = "bloomcast-wasm"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "bloomcast-core",
  "js-sys",
