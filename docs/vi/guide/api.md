@@ -134,7 +134,7 @@ tpl.lint(data); tpl.schema(); new Engine().lint(bytes);
 ```
 - Lỗi là `Error` tên `BloomcastError` có `code` và `diagnostics`; tùy chọn engine không biết thì báo E010; dữ liệu không phải object thường thì ném `TypeError`. Ảnh nhận chuỗi base64.
 - Build không cần rustup: `podman build -t bloomcast-wasm -f docker/wasm.Dockerfile docker && podman run --rm -v "$PWD":/src -v bloomcast-wasm-target:/target bloomcast-wasm sh docker/wasm.sh` → `bindings/wasm/pkg/{node,web}` (khoảng 1,4 MB WASM trước khi nén); test: `node --test "bindings/wasm/test/*.test.mjs"`.
-- Trang demo `bindings/wasm/demo/index.html` (phục vụ thư mục `bindings/wasm` qua HTTP rồi mở `/demo/`): chọn template, xem báo cáo lint và JSON Schema, điền dữ liệu mẫu từ schema, kiểm tra dữ liệu, render và tải DOCX về — tất cả chạy trong trang, không tải gì lên. Muốn ra PDF vẫn cần converter (server).
+- Trang [dùng thử](../demo) trên docs site chạy chính gói này: template, JSON và văn bản đã điền đặt cạnh nhau, render lại ngay khi sửa dữ liệu, kèm báo cáo lint, JSON Schema, dữ liệu mẫu từ schema và nút tải DOCX — tất cả chạy trong trang, không tải gì lên (mã nguồn ở `site/.vitepress/theme/demo/`). Muốn ra PDF vẫn cần converter (server).
 
 ### Java
 Đã có (`bindings/java`, JNI; [ADR 0008](../../adr/0008-java-binding-jni.md)): Java 8 trở lên, không phụ thuộc thư viện nào, một jar chứa thư viện native cho linux x86_64/aarch64 (glibc 2.17+, tức RHEL/CentOS 7 trở lên), macOS x86_64/aarch64 và Windows x86_64.

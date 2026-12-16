@@ -10,6 +10,9 @@ hero:
       text: Bắt đầu nhanh
       link: /vi/guide/quickstart
     - theme: alt
+      text: Dùng thử trên trình duyệt
+      link: /vi/demo
+    - theme: alt
       text: Cú pháp template
       link: /vi/guide/templates
     - theme: alt

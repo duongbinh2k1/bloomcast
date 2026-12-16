@@ -134,7 +134,7 @@ tpl.lint(data); tpl.schema(); new Engine().lint(bytes);
 ```
 - Errors are `Error`s named `BloomcastError` with `code` and `diagnostics`; unknown engine options are E010; data that is not a plain object throws `TypeError`. Images take base64 strings.
 - Build without rustup: `podman build -t bloomcast-wasm -f docker/wasm.Dockerfile docker && podman run --rm -v "$PWD":/src -v bloomcast-wasm-target:/target bloomcast-wasm sh docker/wasm.sh` → `bindings/wasm/pkg/{node,web}` (about 1.4 MB of WASM before compression); tests: `node --test "bindings/wasm/test/*.test.mjs"`.
-- Demo page `bindings/wasm/demo/index.html` (serve `bindings/wasm` over HTTP and open `/demo/`): pick a template, see its lint report and JSON Schema, fill placeholder data from the schema, check the data, render and download the DOCX — all in the page, nothing is uploaded. PDF output still needs a converter (server).
+- The [playground](../demo) on the docs site runs this package: a template, its JSON and the filled document side by side, re-rendered as the data changes, with the lint report, the JSON Schema, placeholder data from the schema and the DOCX to download — all in the page, nothing is uploaded (source in `site/.vitepress/theme/demo/`). PDF output still needs a converter (server).
 
 ### Java
 Available (`bindings/java`, JNI; [ADR 0008](../../adr/0008-java-binding-jni.md)): Java 8 or later, no dependencies, one jar carrying the native library for linux x86_64/aarch64 (glibc 2.17+, so RHEL/CentOS 7 and later), macOS x86_64/aarch64 and Windows x86_64.

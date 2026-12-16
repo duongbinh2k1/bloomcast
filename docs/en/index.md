@@ -10,6 +10,9 @@ hero:
       text: Quickstart
       link: /en/guide/quickstart
     - theme: alt
+      text: Try it in the browser
+      link: /en/demo
+    - theme: alt
       text: Template syntax
       link: /en/guide/templates
     - theme: alt
