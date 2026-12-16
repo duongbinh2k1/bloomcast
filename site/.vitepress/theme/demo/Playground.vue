@@ -153,31 +153,44 @@ function setOutput(p: DocxPreview | null): void {
   if (!p) output.value = null
 }
 
-async function loadBytes(data: Uint8Array, name: string): Promise<void> {
+async function loadBytes(data: Uint8Array, name: string, token: number): Promise<void> {
   bytes.value = data
   fileName.value = name
   drop(tplPreview.value)
   tplPreview.value = null
+  compile()
   try {
-    tplPreview.value = await preview(data, true)
+    const next = await preview(data, true)
+    if (token !== loadToken) { drop(next); return }
+    tplPreview.value = next
   } catch {
     tplPreview.value = null
   }
-  compile()
 }
 
+// Bumped on each sample or file chosen: a slower load that finishes after a
+// later choice is dropped instead of replacing it.
+let loadToken = 0
+
 async function choose(s: Sample): Promise<void> {
+  const token = ++loadToken
   active.value = s.id
+  const res = await fetch(s.url)
+  const data = new Uint8Array(await res.arrayBuffer())
+  if (token !== loadToken) return
   locale.value = s.locale
   dataText.value = JSON.stringify(s.data, null, 2)
-  const res = await fetch(s.url)
-  await loadBytes(new Uint8Array(await res.arrayBuffer()), `${s.file}.docx`)
+  await loadBytes(data, `${s.file}.docx`, token)
 }
 
 async function openFile(file: File | undefined): Promise<void> {
   if (!file) return
+  const token = ++loadToken
   active.value = ''
-  await loadBytes(new Uint8Array(await file.arrayBuffer()), file.name)
+  const data = new Uint8Array(await file.arrayBuffer())
+  if (token !== loadToken) return
+  await loadBytes(data, file.name, token)
+  if (token !== loadToken) return
   if (compiled) dataText.value = JSON.stringify(placeholder(JSON.parse(schema.value)), null, 2)
   render()
 }

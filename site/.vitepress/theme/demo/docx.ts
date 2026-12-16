@@ -81,8 +81,11 @@ function entries(zip: Uint8Array): Map<string, Entry> {
     const commentLen = view.getUint16(at + 32, true)
     const local = view.getUint32(at + 42, true)
     const name = names.decode(zip.subarray(at + 46, at + 46 + nameLen))
-    const headerLen = 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true)
-    out.set(name, { method, size, offset: local + headerLen })
+    // A damaged entry is skipped rather than read past the end of the file.
+    if (local + 30 <= zip.length) {
+      const headerLen = 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true)
+      if (local + headerLen + size <= zip.length) out.set(name, { method, size, offset: local + headerLen })
+    }
     at += 46 + nameLen + extraLen + commentLen
   }
   return out
