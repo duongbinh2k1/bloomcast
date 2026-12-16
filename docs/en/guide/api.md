@@ -86,8 +86,39 @@ POST /v1/jobs
 
 ## In-process SDKs
 
+The same engine in five languages, with the same API and byte-identical output. PDF output needs the server (or `bloomcast-convert`/`bloomcast-typst` in Rust).
+
+| Language | Install |
+|---|---|
+| Rust | git dependency, below (crates.io later) |
+| Node 22+ | `npm install @bloomcast/node@next` |
+| Python 3.10+ | `pip install --pre bloomcast` |
+| Java 8+ | the jar from the [GitHub release](https://github.com/duongbinh2k1/bloomcast/releases), below |
+| Browser (WASM) | build it from source, below; see the [playground](../demo) |
+
+### Rust
+The engine itself (`bloomcast-core`; not on crates.io yet, so a git dependency):
+```toml
+[dependencies]
+bloomcast-core = { git = "https://github.com/duongbinh2k1/bloomcast", tag = "v0.1.0-alpha.5" }
+serde_json = "1"
+```
+```rust
+use bloomcast_core::{Engine, Options};
+
+let engine = Engine::new(Options { locale: "vi-VN".into(), ..Options::default() });
+let template = engine.compile(&std::fs::read("contract.docx")?)?;   // CoreError on template errors
+let data = serde_json::json!({ "contract_no": "HD-2026-015" });
+let out = engine.render(&template, &data)?;
+std::fs::write("out.docx", &out.document)?;                         // out.diagnostics: W101/W102
+let problems = engine.validate(&template, &data);                    // data checks without rendering
+let schema = template.schema();                                      // JSON Schema of the data
+```
+- `bloomcast-core` does no file or network I/O and builds for `wasm32`. `Options` also takes host formatters (`with_formatter`), an image resolver (`with_image_resolver`) and sub-templates (`with_partials`).
+- A `CompiledTemplate` is `Send + Sync` and serializable: compile once, render from any thread. PDF output is in `bloomcast-convert` and `bloomcast-typst` (see [PDF output](pdf)).
+
 ### Node
-Available in v0.1 (`bindings/node`, types in `index.d.ts`):
+Available (`bindings/node`, `npm install @bloomcast/node@next`, types in `index.d.ts`):
 ```ts
 import { Engine, BloomcastError } from "@bloomcast/node";
 const engine = new Engine({ locale: "vi-VN", strict: false, stripComments: true });
@@ -105,7 +136,7 @@ engine.lint(buffer);                                             // report witho
 - Planned: host formatters and image resolvers from JS.
 
 ### Python
-Available (`bindings/python`, PyO3 + maturin, one abi3 wheel per platform for CPython 3.10+; types in `bloomcast/_native.pyi`):
+Available (`bindings/python`, `pip install --pre bloomcast`, PyO3 + maturin, one abi3 wheel per platform for CPython 3.10+; types in `bloomcast/_native.pyi`):
 ```python
 import bloomcast
 engine = bloomcast.Engine(locale="vi-VN", strict=False, strip_comments=True)

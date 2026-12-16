@@ -22,7 +22,7 @@ docker compose -f docker/compose.yaml -f docker/compose.libreoffice.yaml up -d  
 
 Thêm `compose.libreoffice.yaml` (Gotenberg) khi cần PDF của template XLSX/PPTX và của văn bản nằm ngoài subset của Typst.
 
-**Engine dạng thư viện**: `pip install --pre bloomcast` (Python; cần `--pre` khi mới chỉ có bản thử nghiệm), `npm install @bloomcast/node@next` (Node 22 trở lên; cần `@next` khi mới chỉ có bản thử nghiệm), hoặc trong Rust `bloomcast-core = { git = "https://github.com/duongbinh2k1/bloomcast", tag = "v0.1.0-alpha.5" }` cho đến khi các crate lên crates.io.
+**Engine dạng thư viện**: `pip install --pre bloomcast` (Python; cần `--pre` khi mới chỉ có bản thử nghiệm), `npm install @bloomcast/node@next` (Node 22 trở lên; cần `@next` khi mới chỉ có bản thử nghiệm), file jar Java trong [trang phát hành](https://github.com/duongbinh2k1/bloomcast/releases) (Java 8 trở lên; chưa có trên Maven Central), hoặc trong Rust `bloomcast-core = { git = "https://github.com/duongbinh2k1/bloomcast", tag = "v0.1.0-alpha.5" }` cho đến khi các crate lên crates.io. Cách dùng từng ngôn ngữ có trong [hướng dẫn API](api#sdk-in-process); trên trình duyệt, thử [trang dùng thử](../demo).
 
 **Từ mã nguồn** (Rust 1.89+ cho engine và CLI, 1.92 cho server và backend PDF Typst):
 

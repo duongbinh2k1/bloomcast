@@ -6,6 +6,9 @@ All notable changes to this project. The format follows
 
 ## [Unreleased]
 
+### Docs
+- Every language is documented with its install line: the API guide opens with a table of the five (Rust, Node, Python, Java, browser WASM) and gains a Rust section; the quickstart lists the Java jar; the README shows the same render in Node, Python, Java and Rust. The Python package (PyPI page) and the Java binding get their own README.
+
 ## [0.1.0-alpha.5] — 2026-12-16
 
 ### Project

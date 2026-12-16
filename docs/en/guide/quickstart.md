@@ -22,7 +22,7 @@ docker compose -f docker/compose.yaml -f docker/compose.libreoffice.yaml up -d  
 
 Add `compose.libreoffice.yaml` (Gotenberg) for PDFs of XLSX/PPTX templates and of documents outside the Typst subset.
 
-**Engine as a library**: `pip install --pre bloomcast` (Python; `--pre` while only pre-releases exist), `npm install @bloomcast/node@next` (Node 22 or later; `@next` while only pre-releases exist), or in Rust `bloomcast-core = { git = "https://github.com/duongbinh2k1/bloomcast", tag = "v0.1.0-alpha.5" }` until the crates are on crates.io.
+**Engine as a library**: `pip install --pre bloomcast` (Python; `--pre` while only pre-releases exist), `npm install @bloomcast/node@next` (Node 22 or later; `@next` while only pre-releases exist), the Java jar from the [release page](https://github.com/duongbinh2k1/bloomcast/releases) (Java 8 or later; not on Maven Central yet), or in Rust `bloomcast-core = { git = "https://github.com/duongbinh2k1/bloomcast", tag = "v0.1.0-alpha.5" }` until the crates are on crates.io. Each one is shown in the [API guide](api#in-process-sdks); in the browser, try the [playground](../demo).
 
 **From source** (Rust 1.89+ for the engine and CLI, 1.92 for the server and the Typst PDF backend):
 

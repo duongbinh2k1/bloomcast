@@ -86,8 +86,39 @@ POST /v1/jobs
 
 ## SDK in-process
 
+Cùng một engine cho năm ngôn ngữ, cùng API và kết quả giống hệt từng byte. Xuất PDF cần server (hoặc `bloomcast-convert`/`bloomcast-typst` trong Rust).
+
+| Ngôn ngữ | Cài đặt |
+|---|---|
+| Rust | dependency git, bên dưới (crates.io sau) |
+| Node 22+ | `npm install @bloomcast/node@next` |
+| Python 3.10+ | `pip install --pre bloomcast` |
+| Java 8+ | jar trong [bản phát hành trên GitHub](https://github.com/duongbinh2k1/bloomcast/releases), bên dưới |
+| Trình duyệt (WASM) | build từ mã nguồn, bên dưới; xem [trang dùng thử](../demo) |
+
+### Rust
+Chính engine (`bloomcast-core`; chưa có trên crates.io nên dùng dependency git):
+```toml
+[dependencies]
+bloomcast-core = { git = "https://github.com/duongbinh2k1/bloomcast", tag = "v0.1.0-alpha.5" }
+serde_json = "1"
+```
+```rust
+use bloomcast_core::{Engine, Options};
+
+let engine = Engine::new(Options { locale: "vi-VN".into(), ..Options::default() });
+let template = engine.compile(&std::fs::read("contract.docx")?)?;   // CoreError nếu template có lỗi
+let data = serde_json::json!({ "contract_no": "HD-2026-015" });
+let out = engine.render(&template, &data)?;
+std::fs::write("out.docx", &out.document)?;                         // out.diagnostics: W101/W102
+let problems = engine.validate(&template, &data);                    // kiểm tra dữ liệu, không render
+let schema = template.schema();                                      // JSON Schema của dữ liệu
+```
+- `bloomcast-core` không đọc file hay gọi mạng và build được cho `wasm32`. `Options` nhận thêm formatter của ứng dụng (`with_formatter`), bộ lấy ảnh (`with_image_resolver`) và template con (`with_partials`).
+- `CompiledTemplate` là `Send + Sync` và serialize được: compile một lần, render từ bất kỳ thread nào. Xuất PDF nằm ở `bloomcast-convert` và `bloomcast-typst` (xem [Xuất PDF](pdf)).
+
 ### Node
-Đã có trong v0.1 (`bindings/node`, kiểu trong `index.d.ts`):
+Đã có (`bindings/node`, `npm install @bloomcast/node@next`, kiểu trong `index.d.ts`):
 ```ts
 import { Engine, BloomcastError } from "@bloomcast/node";
 const engine = new Engine({ locale: "vi-VN", strict: false, stripComments: true });
@@ -105,7 +136,7 @@ engine.lint(buffer);                                            // báo cáo, kh
 - Dự kiến: formatter và image resolver viết bằng JS.
 
 ### Python
-Đã có (`bindings/python`, PyO3 + maturin, mỗi nền tảng một wheel abi3 cho CPython 3.10+; kiểu trong `bloomcast/_native.pyi`):
+Đã có (`bindings/python`, `pip install --pre bloomcast`, PyO3 + maturin, mỗi nền tảng một wheel abi3 cho CPython 3.10+; kiểu trong `bloomcast/_native.pyi`):
 ```python
 import bloomcast
 engine = bloomcast.Engine(locale="vi-VN", strict=False, strip_comments=True)

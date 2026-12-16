@@ -5,6 +5,7 @@ build-backend = "maturin"
 [project]
 name = "bloomcast"
 description = "Fill JSON data into DOCX, XLSX and PPTX templates, keeping their formatting."
+readme = "README.md"
 keywords = ["docx", "xlsx", "pptx", "template", "office", "report"]
 requires-python = ">=3.10"
 license = "Apache-2.0"

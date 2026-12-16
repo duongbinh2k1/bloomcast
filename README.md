@@ -40,7 +40,7 @@ Pick the part you need. Each one works on its own.
 |---|---|---|
 | The CLI (`render`, `lint`, `schema`) and the server binary | `curl -fsSL https://raw.githubusercontent.com/duongbinh2k1/bloomcast/main/install.sh \| sh` | Linux and macOS, amd64 and arm64; checks `SHA256SUMS`. Windows: the `.zip` on the release page |
 | The server with PDF output | `docker compose -f docker/compose.yaml up -d` | Pulls `ghcr.io/duongbinh2k1/bloomcast/server` (PDF through Typst); add `-f docker/compose.libreoffice.yaml` for LibreOffice, `--build` to build from source |
-| The engine in your app | `pip install --pre bloomcast`, `npm install @bloomcast/node@next` | `--pre` and `@next` while only pre-releases exist. Not on crates.io yet: in Rust use a git dependency; the Java jar is attached to each release |
+| The engine in your app | `npm install @bloomcast/node@next`, `pip install --pre bloomcast` | `@next` and `--pre` while only pre-releases exist. Java: the jar attached to each release ([bindings/java](bindings/java/README.md)). Rust: a git dependency until the crates are on crates.io |
 | Everything from source | `cargo build --release -p bloomcast-cli -p bloomcast-server` | Rust 1.89+ for the engine and CLI, 1.92 for the server and the Typst backend |
 
 The current release is the pre-release `0.1.0-alpha.5`. See [Quickstart](docs/en/guide/quickstart.md) for every path.
@@ -63,13 +63,38 @@ curl -s localhost:8080/v1/render -F template=@fixtures/invoice-basic/template.do
   -F data="$(cat fixtures/invoice-basic/data.json)" -F output=pdf -o out.pdf
 ```
 
-Or from code:
+Or from code, compiling once and rendering many times:
 
 ```ts
+// Node: npm install @bloomcast/node@next
 import { Engine } from "@bloomcast/node";
-const tpl = new Engine({ locale: "vi-VN" }).compile(templateBytes); // compile once
-const docx = tpl.render({ customer: { name: "Ánh Dương" }, items });  // render many times
+const tpl = new Engine({ locale: "vi-VN" }).compile(templateBytes);
+const docx = tpl.render({ customer: { name: "Ánh Dương" }, items });
 ```
+
+```python
+# Python: pip install --pre bloomcast
+import bloomcast
+tpl = bloomcast.Engine(locale="vi-VN").compile(template_bytes)
+docx = tpl.render({"customer": {"name": "Ánh Dương"}, "items": items})
+```
+
+```java
+// Java 8+: the jar from the release page
+try (Engine engine = Engine.builder().locale("vi-VN").build();
+     Template tpl = engine.compile(templateBytes)) {
+    byte[] docx = tpl.render(dataMap);
+}
+```
+
+```rust
+// Rust: bloomcast-core (git dependency for now)
+let engine = Engine::new(Options { locale: "vi-VN".into(), ..Options::default() });
+let tpl = engine.compile(&template_bytes)?;
+let docx = engine.render(&tpl, &data)?.document;
+```
+
+In the browser, the WASM build does the same: try it on the [playground](https://duongbinh2k1.github.io/bloomcast/en/demo). Every API is in the [API guide](docs/en/guide/api.md#in-process-sdks).
 
 ## A template
 
