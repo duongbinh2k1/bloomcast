@@ -1,3 +1,9 @@
 # esbuild only verifies its platform binary on install; nothing here needs it.
 allowBuilds:
   esbuild: false
+
+# VitePress 1.6 pins Vite 5; Vite 6.4.6 carries the dev-server fixes
+# (path traversal, fs.allow/deny bypasses, launch-editor, esbuild CORS).
+# The Vue plugin VitePress uses supports Vite 6.
+overrides:
+  vite: ^6.4.6
