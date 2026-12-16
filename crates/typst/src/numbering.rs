@@ -275,7 +275,7 @@ fn read_level(lvl: &Element, sheet: &StyleSheet) -> Level {
     }
 }
 
-fn is_symbol_font(font: Option<&str>) -> bool {
+pub(crate) fn is_symbol_font(font: Option<&str>) -> bool {
     font.is_some_and(|f| {
         let f = f.to_ascii_lowercase();
         f == "symbol" || f.starts_with("wingdings") || f == "webdings"
@@ -285,7 +285,7 @@ fn is_symbol_font(font: Option<&str>) -> bool {
 /// Bullet text, with symbol-font characters mapped to Unicode: Word stores
 /// them in the private use area (U+F0xx) or as plain Latin letters that only
 /// look like bullets in Symbol/Wingdings.
-fn bullet(text: &str, font: Option<&str>) -> String {
+pub(crate) fn bullet(text: &str, font: Option<&str>) -> String {
     let wingdings = font.is_some_and(|f| f.to_ascii_lowercase().starts_with("wingdings"));
     let symbolic = is_symbol_font(font);
     text.chars()
@@ -317,7 +317,7 @@ fn bullet(text: &str, font: Option<&str>) -> String {
 }
 
 /// 1 → a, 26 → z, 27 → aa (Word repeats the letter).
-fn letters(value: i64) -> String {
+pub(crate) fn letters(value: i64) -> String {
     if value < 1 {
         return value.to_string();
     }
@@ -327,7 +327,7 @@ fn letters(value: i64) -> String {
     std::iter::repeat_n(letter, usize::try_from(repeat).unwrap_or(1).min(50)).collect()
 }
 
-fn roman(value: i64) -> String {
+pub(crate) fn roman(value: i64) -> String {
     if !(1..4000).contains(&value) {
         return value.to_string();
     }

@@ -8,6 +8,7 @@ All notable changes to this project. The format follows
 
 ### Added
 - The Typst backend prints spreadsheets: `bloomcast_typst::convert_xlsx` lays out a rendered XLSX as Excel pages (print area or used range, scale and fit-to-page, column groups across pages, manual breaks, repeated title rows, hidden rows and columns, fills, borders, alignment, wrap and overflow, fonts, number formats, `cellIs`/`expression` conditional formats, headers and footers). Formulas are computed in the backend (about 80 functions), as rendering drops their cached results. `engine=auto` now converts XLSX with Typst and falls back to LibreOffice for charts, pictures, unknown functions and the other features listed in the PDF guide; `/v1/lint` reports them as W201 (ADR 0007 step 3).
+- The Typst backend prints presentations: `bloomcast_typst::convert_pptx` lays each visible slide out at its size, with backgrounds, master and layout shapes, placeholders inheriting position and text styles, bullets and numbering, fonts and theme colours, simple preset shapes with fills and outlines, pictures (cropped, rotated), groups and tables with their table styles. `engine=auto` now converts PPTX with Typst too, falling back to LibreOffice for charts, SmartArt, other shapes, vertical text and embedded objects; `/v1/lint` reports them as W201. With that, every format has an in-process PDF path (ADR 0007 step 3 done).
 
 ### Fixed
 - `/v1/lint` places a W201 warning on the package's main part (`xl/workbook.xml`, `ppt/presentation.xml`), not always on `word/document.xml`.

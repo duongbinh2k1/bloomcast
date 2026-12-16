@@ -10,10 +10,10 @@
 mod conditional;
 mod formula;
 mod hf;
-mod layout;
+pub(crate) mod layout;
 mod numfmt;
 mod read;
-mod style;
+pub(crate) mod style;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 

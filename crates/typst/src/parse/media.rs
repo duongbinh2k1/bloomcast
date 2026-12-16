@@ -6,9 +6,9 @@ use crate::model::{Anchor, Floating, Image, Inline, Paragraph};
 use crate::xml::Element;
 
 /// Image formats Typst can draw, by file extension.
-const IMAGE_FORMATS: [&str; 6] = ["png", "jpg", "jpeg", "gif", "svg", "webp"];
+pub(crate) const IMAGE_FORMATS: [&str; 6] = ["png", "jpg", "jpeg", "gif", "svg", "webp"];
 /// Windows metafiles, drawn after conversion to SVG.
-const METAFILE_FORMATS: [&str; 2] = ["emf", "wmf"];
+pub(crate) const METAFILE_FORMATS: [&str; 2] = ["emf", "wmf"];
 /// Bounds on one metafile's input and SVG output.
 const METAFILE_MAX_BYTES: usize = 16 * 1024 * 1024;
 
@@ -104,7 +104,7 @@ impl Reader<'_> {
 
 /// An EMF or WMF picture as SVG; `None` when it cannot be read.
 /// (`crates/typst/fuzz` fuzzes the same call; keep its options in step.)
-fn metafile_svg(bytes: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn metafile_svg(bytes: &[u8]) -> Option<Vec<u8>> {
     let mut options = metafile::RenderOptions::default();
     options.limits.max_input_bytes = METAFILE_MAX_BYTES;
     options.limits.max_svg_bytes = METAFILE_MAX_BYTES;

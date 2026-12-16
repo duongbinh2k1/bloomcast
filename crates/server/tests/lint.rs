@@ -337,3 +337,39 @@ async fn auto_engine_prints_spreadsheets_with_typst() {
     assert_eq!(w201["code"], "W201", "{report}");
     assert_eq!(w201["location"]["part"], "xl/workbook.xml");
 }
+
+#[tokio::test]
+async fn auto_engine_prints_presentations_with_typst() {
+    let (url, seen) = fake_gotenberg((200, b"%PDF-fake"), Duration::ZERO).await;
+    let fonts = bloomcast_typst::FontSet::from_data(typst_assets::fonts().map(|f| f.to_vec()));
+    let converters = Router::default()
+        .with(Arc::new(
+            Gotenberg::new(&url, Duration::from_secs(10)).unwrap(),
+        ))
+        .with(Arc::new(bloomcast_typst::TypstConverter::new(fonts)))
+        .auto_order(["typst", "libreoffice"]);
+    let router = app(converters, config());
+    let read = |name: &str| {
+        std::fs::read(format!(
+            "{}/../../fixtures/presentation-slides/{name}",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap()
+    };
+    let data: serde_json::Value = serde_json::from_slice(&read("data.json")).unwrap();
+    let request = json!({
+        "template": {"inline": b64(&read("template.pptx"))},
+        "data": data,
+        "output": "pdf",
+    });
+    let reply = call(router, post_json("/v1/render", &request)).await;
+    assert_eq!(
+        reply.status,
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&reply.body)
+    );
+    assert_eq!(reply.header("x-bloomcast-engine"), "typst");
+    assert!(reply.body.starts_with(b"%PDF-"));
+    assert!(seen.lock().unwrap().is_empty());
+}

@@ -76,8 +76,24 @@ impl Theme {
     }
 }
 
+/// Theme slot names, in the order of `Theme::colours`.
+const SLOTS: [&str; 12] = [
+    "lt1", "dk1", "lt2", "dk2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6",
+    "hlink", "folHlink",
+];
+
+impl Theme {
+    /// A theme colour by its slot name (`dk1`, `accent2`…).
+    pub fn named(&self, name: &str) -> Option<Rgb> {
+        SLOTS
+            .iter()
+            .position(|s| *s == name)
+            .map(|i| self.colours[i])
+    }
+}
+
 /// `RRGGBB` or `AARRGGBB`.
-fn hex_rgb(value: &str) -> Option<Rgb> {
+pub(crate) fn hex_rgb(value: &str) -> Option<Rgb> {
     let value = value.trim();
     let hex = match value.len() {
         8 => &value[2..],
@@ -140,7 +156,7 @@ fn tinted(rgb: Rgb, tint: f64) -> Rgb {
     from_hsl(h, s, l.clamp(0.0, 1.0))
 }
 
-fn hsl(Rgb(r, g, b): Rgb) -> (f64, f64, f64) {
+pub(crate) fn hsl(Rgb(r, g, b): Rgb) -> (f64, f64, f64) {
     let (r, g, b) = (
         f64::from(r) / 255.0,
         f64::from(g) / 255.0,
@@ -168,7 +184,7 @@ fn hsl(Rgb(r, g, b): Rgb) -> (f64, f64, f64) {
     (h / 6.0, s, l)
 }
 
-fn from_hsl(h: f64, s: f64, l: f64) -> Rgb {
+pub(crate) fn from_hsl(h: f64, s: f64, l: f64) -> Rgb {
     let channel = |v: f64| (v * 255.0).round().clamp(0.0, 255.0) as u8;
     if s == 0.0 {
         let v = channel(l);

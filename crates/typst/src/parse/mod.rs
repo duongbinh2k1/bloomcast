@@ -18,7 +18,7 @@ use crate::styles::{StyleSheet, ThemeFonts, paragraph_props, toggle, twips};
 use crate::xml::{self, Element};
 
 mod frames;
-mod media;
+pub(crate) mod media;
 mod table;
 
 pub fn read(docx: &[u8]) -> Result<Document, Error> {

@@ -10,6 +10,7 @@ pub mod model;
 mod numbering;
 mod parse;
 pub mod sheet;
+pub mod slides;
 mod styles;
 mod typst_gen;
 mod world;
@@ -125,8 +126,9 @@ pub fn describe(feature: &str) -> &'static str {
             "columns of unequal widths whose text flows from one column to the next"
         }
         "uneven-rows" => "a table row that starts after the first grid column",
-        "pptx" => "a presentation (the Typst backend prints documents and spreadsheets)",
-        other => sheet::describe(other).unwrap_or("a feature outside the subset"),
+        other => sheet::describe(other)
+            .or_else(|| slides::describe(other))
+            .unwrap_or("a feature outside the subset"),
     }
 }
 
@@ -226,6 +228,51 @@ pub fn convert_xlsx(
         substitutions: generated.substitutions,
         source: generated.source,
     })
+}
+
+/// Reads a rendered PPTX and prints each visible slide on a page of the
+/// slide's size (see `slides`).
+pub fn convert_pptx(
+    pptx: &[u8],
+    fonts: &Arc<FontSet>,
+    options: Options,
+) -> Result<Rendered, Error> {
+    if fonts.is_empty() {
+        return Err(Error::NoFonts);
+    }
+    let mut timings = Timings::default();
+    let started = Instant::now();
+    let deck = slides::read(pptx)?;
+    timings.parse = started.elapsed();
+    let started = Instant::now();
+    let generated = slides::generate(&deck, fonts);
+    timings.generate = started.elapsed();
+    if options.mode == Mode::Strict && !generated.unsupported.is_empty() {
+        return Err(Error::Unsupported(
+            generated.unsupported.iter().copied().collect(),
+        ));
+    }
+    let started = Instant::now();
+    let paged = typeset(&generated.source, fonts, &generated.files)?;
+    timings.layout = started.elapsed();
+    let started = Instant::now();
+    let pdf = export(&paged, options)?;
+    timings.export = started.elapsed();
+    Ok(Rendered {
+        pdf,
+        pages: paged.pages().len(),
+        timings,
+        unsupported: generated.unsupported,
+        approximations: generated.approximations,
+        substitutions: generated.substitutions,
+        source: generated.source,
+    })
+}
+
+/// Features of a PPTX outside what the Typst backend prints.
+pub fn pptx_gaps(pptx: &[u8], fonts: &FontSet) -> Result<BTreeSet<&'static str>, Error> {
+    let deck = slides::read(pptx)?;
+    Ok(slides::generate(&deck, fonts).unsupported)
 }
 
 /// Features of an XLSX outside what the Typst backend prints.
@@ -353,7 +400,7 @@ impl Converter for TypstConverter {
         // way; the lint already reports why.
         let gaps = match kind(package) {
             Some(InputFormat::Xlsx) => xlsx_gaps(package, &self.fonts),
-            Some(InputFormat::Pptx) => Ok(BTreeSet::from(["pptx"])),
+            Some(InputFormat::Pptx) => pptx_gaps(package, &self.fonts),
             _ => subset_gaps(package, &self.fonts),
         };
         gaps.unwrap_or_default()
@@ -371,13 +418,6 @@ impl Converter for TypstConverter {
         let fonts = Arc::clone(&self.fonts);
         let running = Arc::clone(&self.running);
         Box::pin(async move {
-            if request.input == InputFormat::Pptx {
-                return Err(ConvertError::Unsupported {
-                    backend: NAME,
-                    message: format!("{} files are not supported", request.input.extension()),
-                    features: vec![request.input.extension()],
-                });
-            }
             let _permit = running
                 .acquire_owned()
                 .await
@@ -391,13 +431,11 @@ impl Converter for TypstConverter {
                 pdf_a: request.output == OutputFormat::PdfA2b,
                 created,
             };
-            let spreadsheet = request.input == InputFormat::Xlsx;
-            let result = tokio::task::spawn_blocking(move || {
-                if spreadsheet {
-                    convert_xlsx(&input, &fonts, options)
-                } else {
-                    convert(&input, &fonts, options)
-                }
+            let format = request.input;
+            let result = tokio::task::spawn_blocking(move || match format {
+                InputFormat::Xlsx => convert_xlsx(&input, &fonts, options),
+                InputFormat::Pptx => convert_pptx(&input, &fonts, options),
+                _ => convert(&input, &fonts, options),
             })
             .await
             .map_err(|e| backend_error(e.to_string()))?;

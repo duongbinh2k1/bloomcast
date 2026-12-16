@@ -1,4 +1,4 @@
-//! `cargo run --release -p bloomcast-typst --example topdf -- in.docx|in.xlsx out.pdf --fonts DIR [--best-effort] [--typ out.typ] [--repeat N]`
+//! `cargo run --release -p bloomcast-typst --example topdf -- in.docx|in.xlsx|in.pptx out.pdf --fonts DIR [--best-effort] [--typ out.typ] [--repeat N]`
 //! Converts a DOCX with the Typst backend and prints the time of each phase.
 
 use std::path::PathBuf;
@@ -17,7 +17,7 @@ fn main() {
     let (Some(input), Some(output), Some(fonts)) = (args.first(), args.get(1), flag("--fonts"))
     else {
         eprintln!(
-            "usage: topdf in.docx|in.xlsx out.pdf --fonts DIR [--best-effort] [--typ out.typ] [--repeat N]"
+            "usage: topdf in.docx|in.xlsx|in.pptx out.pdf --fonts DIR [--best-effort] [--typ out.typ] [--repeat N]"
         );
         std::process::exit(2);
     };
@@ -40,6 +40,8 @@ fn main() {
     for _ in 0..repeat {
         let result = if input.ends_with(".xlsx") {
             bloomcast_typst::convert_xlsx(&docx, &fonts, options)
+        } else if input.ends_with(".pptx") {
+            bloomcast_typst::convert_pptx(&docx, &fonts, options)
         } else {
             convert(&docx, &fonts, options)
         };
