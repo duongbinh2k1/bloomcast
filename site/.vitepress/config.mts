@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { defineConfig, type DefaultTheme } from 'vitepress'
 
@@ -8,6 +8,11 @@ const docs = fileURLToPath(new URL('../../docs', import.meta.url))
 // Pages under docs/ sit outside this package, so imports the compiled
 // pages make (vue, vue/server-renderer) are pointed at its node_modules.
 const vueDir = fileURLToPath(new URL('../node_modules/vue', import.meta.url))
+const root = fileURLToPath(new URL('../..', import.meta.url))
+// The playground (docs/en/demo.md) loads the WASM build of bloomcast-core;
+// without it (a docs-only build) a stub makes the page say so.
+const wasmPkg = `${root}/bindings/wasm/pkg/web/bloomcast.js`
+const wasm = existsSync(wasmPkg) ? wasmPkg : fileURLToPath(new URL('theme/demo/wasm-missing.ts', import.meta.url))
 const repo = 'https://github.com/duongbinh2k1/bloomcast'
 const base = process.env.SITE_BASE ?? '/bloomcast/'
 
@@ -63,7 +68,15 @@ export default defineConfig({
   head: [['link', { rel: 'icon', type: 'image/svg+xml', href: `${base}logo-mark.svg` }]],
   vite: {
     publicDir: `${docs}/assets`,
-    resolve: { alias: [{ find: /^vue(\/.*)?$/, replacement: `${vueDir}$1` }] },
+    resolve: {
+      alias: [
+        { find: /^vue(\/.*)?$/, replacement: `${vueDir}$1` },
+        { find: /^@bloomcast\/wasm$/, replacement: wasm },
+        { find: /^@samples\//, replacement: `${root}/site/samples/` },
+        { find: /^@fixtures\//, replacement: `${root}/fixtures/` },
+      ],
+    },
+    server: { fs: { allow: [root] } },
   },
   markdown: {
     theme: { light: 'github-light', dark: 'github-dark' },
@@ -80,6 +93,7 @@ export default defineConfig({
       label: 'English', lang: 'en', link: '/en/',
       themeConfig: {
         nav: [
+          { text: 'Playground', link: '/en/demo' },
           { text: 'Quickstart', link: '/en/guide/quickstart' },
           { text: 'Templates', link: '/en/guide/templates' },
           { text: 'API', link: '/en/guide/api' },
@@ -93,6 +107,7 @@ export default defineConfig({
       label: 'Tiếng Việt', lang: 'vi', link: '/vi/',
       themeConfig: {
         nav: [
+          { text: 'Dùng thử', link: '/vi/demo' },
           { text: 'Bắt đầu nhanh', link: '/vi/guide/quickstart' },
           { text: 'Template', link: '/vi/guide/templates' },
           { text: 'API', link: '/vi/guide/api' },

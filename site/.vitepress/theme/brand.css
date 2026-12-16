@@ -35,3 +35,30 @@
 @media (max-width: 959px) {
   .VPHero .image { margin: 0 0 32px; }
 }
+
+/* Playground page (docs/en/demo.md and docs/vi/demo.md, layout: page). */
+.pg-page { max-width: 1320px; margin: 0 auto; padding: 48px 24px 96px; }
+.pg-head { max-width: 720px; margin-bottom: 36px; }
+.pg-eyebrow {
+  margin: 0 0 10px;
+  font: 600 12px/1 var(--vp-font-family-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--vp-c-brand-1);
+}
+.pg-head h1 {
+  margin: 0;
+  font-size: clamp(30px, 2.2vw + 18px, 44px);
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+  font-weight: 700;
+  color: var(--vp-c-text-1);
+}
+.pg-lede { margin: 16px 0 0; font-size: 17px; line-height: 1.6; color: var(--vp-c-text-2); }
+.pg-lede code {
+  font: 0.9em var(--vp-font-family-mono);
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--vp-c-bg-soft);
+}
+@media (max-width: 640px) { .pg-page { padding: 32px 16px 64px; } }

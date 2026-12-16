@@ -1,0 +1,14 @@
+{
+  "company": {"name": "Northwind Studio", "address": "18 Harbour Street, Portland, OR 97204"},
+  "number": "INV-2026-0042",
+  "issued": "2026-12-01",
+  "due": "2026-12-31",
+  "customer": {"name": "Lan Pham", "email": "lan@example.com"},
+  "items": [
+    {"name": "Brand guidelines, 24 pages", "amount": 2400},
+    {"name": "Website design, 6 templates", "amount": 5850.5},
+    {"name": "Print-ready business cards", "amount": 320}
+  ],
+  "tax_rate": 0.08,
+  "note": "Payable by bank transfer within 30 days."
+}

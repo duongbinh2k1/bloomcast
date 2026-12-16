@@ -1,13 +1,15 @@
 # Builds the documentation site from docs/ and publishes main
-# to GitHub Pages. A dead link in a published page fails the build.
+# to GitHub Pages. A dead link in a published page fails the build. The
+# playground page (docs/en/demo.md) runs the WASM build of bloomcast-core,
+# built here first; the .wasm file is only in the Pages artifact, never in git.
 name: docs
 
 on:
   push:
     branches: [main]
-    paths: [docs/**, site/**, .github/workflows/docs.yml]
+    paths: [docs/**, site/**, bindings/wasm/**, crates/core/**, crates/ooxml/**, fixtures/qr-barcode/**, Cargo.lock, .github/workflows/docs.yml]
   pull_request:
-    paths: [docs/**, site/**, .github/workflows/docs.yml]
+    paths: [docs/**, site/**, bindings/wasm/**, crates/core/**, crates/ooxml/**, fixtures/qr-barcode/**, Cargo.lock, .github/workflows/docs.yml]
   workflow_dispatch:
 
 permissions:
@@ -24,6 +26,15 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # "last updated" on each page comes from git
+      # rust-toolchain.toml pins the toolchain and the wasm32 target.
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with: { tool: wasm-bindgen-cli@0.2.130 }  # same as bindings/wasm's wasm-bindgen
+      - name: Build the WASM package for the playground
+        run: |
+          cargo build --release --locked -p bloomcast-wasm --target wasm32-unknown-unknown
+          wasm-bindgen --target web --out-dir bindings/wasm/pkg/web --out-name bloomcast \
+            target/wasm32-unknown-unknown/release/bloomcast_wasm.wasm
       - uses: pnpm/action-setup@v6
         with:
           version: 12
@@ -33,6 +44,8 @@ jobs:
           cache: pnpm
           cache-dependency-path: site/pnpm-lock.yaml
       - run: cd site && pnpm install --frozen-lockfile && pnpm build
+      - name: The playground ships its WASM
+        run: ls site/.vitepress/dist/assets/bloomcast_bg.*.wasm
       - uses: actions/upload-pages-artifact@v5
         if: github.event_name != 'pull_request'
         with:

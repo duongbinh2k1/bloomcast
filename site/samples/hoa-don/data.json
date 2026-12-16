@@ -1,0 +1,14 @@
+{
+  "company": {"name": "Công ty TNHH Thiết kế Hoa Sen", "address": "25 Nguyễn Huệ, P. Sài Gòn, TP. Hồ Chí Minh"},
+  "number": "HĐ-2026/0042",
+  "issued": "2026-12-01",
+  "due": "2026-12-31",
+  "customer": {"name": "Phạm Thu Lan", "email": "lan@example.com"},
+  "items": [
+    {"name": "Bộ nhận diện thương hiệu, 24 trang", "amount": 24000000},
+    {"name": "Thiết kế website, 6 mẫu trang", "amount": 58500000},
+    {"name": "Danh thiếp sẵn sàng in", "amount": 3200000}
+  ],
+  "tax_rate": 0.08,
+  "note": "Thanh toán bằng chuyển khoản trong vòng 30 ngày."
+}
