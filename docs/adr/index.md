@@ -11,3 +11,4 @@ Settled architecture decisions, one per file. To change one, add a new record th
 | [0005](0005-own-ooxml-layer.md) | Our own OOXML layer on quick-xml | Accepted |
 | [0006](0006-batch-jobs-in-memory.md) | Batch jobs kept in memory, webhooks only to allowed hosts | Accepted |
 | [0007](0007-drop-libreoffice.md) | Typst as the only PDF backend; LibreOffice becomes optional, then goes | Proposed |
+| [0008](0008-java-binding-jni.md) | Java binding through JNI, one jar for five platforms | Accepted |

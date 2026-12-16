@@ -10,7 +10,7 @@ Thanks for helping. This page explains how to set up, what a good change looks l
 
 ## Set up
 
-You need Rust 1.92 or newer (the engine, CLI and bindings themselves support 1.89; CI checks both). Optional: Node 22+ and Python 3.10+ for the bindings, Docker or Podman for the server, Gotenberg, fuzzing and the WASM build.
+You need Rust 1.92 or newer (the engine, CLI and bindings themselves support 1.89; CI checks both). Optional: Node 22+, Python 3.10+ and Java 8+ with Maven for the bindings, Docker or Podman for the server, Gotenberg, fuzzing and the WASM build.
 
 ```bash
 cargo test --workspace
@@ -30,6 +30,7 @@ Other useful commands:
 | `cargo run --release -p bloomcast-fidelity -- compare ref.pdf cand.pdf` | Score a PDF against a reference |
 | `cd bindings/node && npm run build:debug && npm test` | Node binding |
 | `cd bindings/python && maturin develop && python -m unittest discover -s tests` | Python binding |
+| `cargo build -p bloomcast-java && sh bindings/java/copy-native.sh && (cd bindings/java && mvn test)` | Java binding |
 | `podman compose -f docker/compose.yaml [-f docker/compose.libreoffice.yaml] up -d --build` | Server on :8080, with Gotenberg when the second file is given |
 | `cd site && pnpm install && pnpm dev` | Docs site preview; `pnpm build` fails on a dead link |
 
@@ -52,10 +53,10 @@ A change to the architecture, a public API, the template syntax or a security bo
 
 Maintainers:
 
-1. Set `version` in `[workspace.package]` and in each `bloomcast-*` entry of `[workspace.dependencies]` (root `Cargo.toml`), `bindings/node/package.json` and `crates/server/src/openapi.json`. Pre-releases use a suffix: `0.1.0-alpha.1` (the Python wheel becomes `0.1.0a1`).
+1. Set `version` in `[workspace.package]` and in each `bloomcast-*` entry of `[workspace.dependencies]` (root `Cargo.toml`), `bindings/node/package.json`, `<revision>` in `bindings/java/pom.xml` and `crates/server/src/openapi.json`. Pre-releases use a suffix: `0.1.0-alpha.1` (the Python wheel becomes `0.1.0a1`).
 2. Rename `## [Unreleased]` in `CHANGELOG.md` to `## [x.y.z] — date` and commit.
 3. Check the crates package: `cargo publish --dry-run -p bloomcast-ooxml -p bloomcast-core -p bloomcast-convert -p bloomcast-typst -p bloomcast-cli -p bloomcast-server`.
-4. Push a tag `vx.y.z`. The [release workflow](.github/workflows/release.yml) builds the archives, wheels, Node prebuilds and images, signs them, publishes the GitHub release with that changelog section as its notes (a pre-release when the tag has a `-` suffix), then uploads the wheels and sdist to PyPI by trusted publishing (the `pypi` environment; no token).
+4. Push a tag `vx.y.z`. The [release workflow](.github/workflows/release.yml) builds the archives, wheels, Node prebuilds, the Java jar and images, signs them, publishes the GitHub release with that changelog section as its notes (a pre-release when the tag has a `-` suffix), then uploads the wheels and sdist to PyPI by trusted publishing (the `pypi` environment; no token).
 5. crates.io, by hand for now: `cargo login`, then the same `cargo publish` command as in step 3 without `--dry-run` (cargo publishes them in dependency order). Only these six crates are published; the bindings and `bloomcast-fidelity` keep `publish = false`.
 6. npm is not published yet: `@bloomcast/node` needs one package holding every platform's prebuild (or one package per platform); until then the prebuilds are attached to the release.
 

@@ -33,6 +33,7 @@ Where Bloomcast stands and what comes next. Decisions already taken are in [`adr
 - [x] XLSX templates: typed cells, row loops, formulas, merges, defined names and tables that follow rows.
 - [x] PPTX templates: text and notes, table rows, pictures, slides repeated or removed.
 - [x] Rich text from HTML, QR codes and Code 128 barcodes, exact-decimal arithmetic and aggregates, vertical cell merges.
+- [x] Java binding through JNI (Java 8+, one jar for five platforms; [ADR 0008](adr/0008-java-binding-jni.md)).
 
 ## Next
 
@@ -48,7 +49,8 @@ Where Bloomcast stands and what comes next. Decisions already taken are in [`adr
   4. Word reference PDFs for every fixture, fidelity scored in CI, gate G2 passed.
   5. Gotenberg out of the default stack and docs once fallbacks on real templates stay under 1%; the backend stays available as a plugin.
 - [ ] Render speed. Measured on the 1,000-row table (9.8 ms a render): walking the IR 25%, the post-render repairs 44% (ID pass 13%, tree scan 27%, edits 2%), the rest 33% (writing the zip, media). Comment stripping costs nothing when a part has no comment. Folding the ID pass into the tree scan would save about 13–20%; profile the zip write and the tree scan before anything else.
-- [ ] Microsoft Graph converter plugin; Java client (REST first, WASM later).
+- [ ] Microsoft Graph converter plugin; a Java REST client for PDF output.
+- [ ] Java: publish the jar to Maven Central (needs a Sonatype namespace), a Spring Boot starter, GraalVM native image support.
 
 ## Release gates
 
@@ -66,7 +68,7 @@ The first public release waits on these checks on real templates (kept outside t
 | Question | Current thinking |
 |---|---|
 | Sustainability | Sponsorship, support and customization, or a hosted edition; never closed features ([ADR 0002](adr/0002-license-apache.md)) |
-| Java | A REST client for v1; a WASM build through a pure-Java runtime (Chicory, now Endive) once its AOT mode is stable |
+| Java | Settled: a JNI binding in process ([ADR 0008](adr/0008-java-binding-jni.md)); a REST client only for PDF output |
 | Content controls (`w:sdt`) as an alternative way to mark tags | Not planned; they are passed through transparently today |
 | Bundled fonts | Only fonts whose license allows redistribution (Carlito, Caladea, Liberation, Noto) |
 

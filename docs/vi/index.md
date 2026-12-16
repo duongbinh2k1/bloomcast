@@ -29,7 +29,7 @@ features:
     details: Backend Typst chạy trong tiến trình vẽ một trang nhỏ trong khoảng 16 ms. Tài liệu ngoài subset tự chuyển sang LibreOffice.
     link: /vi/guide/pdf
   - title: Một engine, mọi ngôn ngữ
-    details: Lõi Rust sau CLI, server REST, Node, Python và WASM, kết quả giống nhau từng byte.
+    details: Lõi Rust sau CLI, server REST, Node, Python, Java và WASM, kết quả giống nhau từng byte.
     link: /vi/guide/api
   - title: Ưu tiên tiếng Việt
     details: Đọc số thành chữ, VND, ngày tháng, dấu tiếng Việt đúng chuẩn, bên cạnh en-US. Apache-2.0, không giữ lại tính năng nào.
@@ -44,7 +44,7 @@ Bloomcast điền dữ liệu JSON vào template Office (DOCX, XLSX, PPTX) soạ
 |---|---|
 | [Bắt đầu nhanh](guide/quickstart.md) | Cài đặt, viết template đầu tiên, render bằng CLI, server hoặc code |
 | [Cú pháp template](guide/templates.md) | Biến, vòng lặp, điều kiện, formatter, ảnh, mã QR, rich text, phép tính, bảng tính, slide, mã lỗi, JSON Schema. **Nguồn chuẩn cho parser.** |
-| [API và SDK](guide/api.md) | Server REST, template lưu trữ, batch job, Node, Python, WASM, CLI |
+| [API và SDK](guide/api.md) | Server REST, template lưu trữ, batch job, Node, Python, Java, WASM, CLI |
 | [Xuất PDF](guide/pdf.md) | Converter, đường nhanh Typst và safe subset, LibreOffice qua Gotenberg, font |
 
 ## Tham khảo

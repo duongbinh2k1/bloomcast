@@ -1,7 +1,7 @@
 name: release
 
-# Push a tag v*.*.* to publish binaries, Python wheels, Node prebuilds and
-# multi-arch images, all signed. Signing is keyless (Sigstore, GitHub OIDC):
+# Push a tag v*.*.* to publish binaries, Python wheels, Node prebuilds, the
+# Java jar and multi-arch images, all signed. Signing is keyless (Sigstore, GitHub OIDC):
 #   cosign verify-blob SHA256SUMS --bundle SHA256SUMS.sigstore.json \
 #     --certificate-identity-regexp 'https://github.com/duongbinh2k1/bloomcast/' \
 #     --certificate-oidc-issuer https://token.actions.githubusercontent.com
@@ -13,6 +13,8 @@ name: release
 # environment: no token). A tag with a pre-release suffix (v0.1.0-alpha.1)
 # makes a GitHub pre-release. crates.io and npm are published by hand for now
 # (CONTRIBUTING.md, "Releasing"); the Node prebuilds are attached to the release.
+# The Java jar (native libraries for five platforms inside) is attached too;
+# Maven Central needs a Sonatype namespace first.
 #
 # workflow_dispatch builds everything without publishing, to try a change.
 on:
@@ -127,6 +129,83 @@ jobs:
           path: bindings/node/bloomcast.*.node
           if-no-files-found: error
 
+  java-native:
+    name: java ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # glibc 2.17 (zigbuild): the library also loads on RHEL/CentOS 7 and later.
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu.2.17, rust: x86_64-unknown-linux-gnu, platform: linux-x86_64, zig: true }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu.2.17, rust: aarch64-unknown-linux-gnu, platform: linux-aarch64, zig: true }
+          - { os: macos-latest, target: x86_64-apple-darwin, platform: macos-x86_64, cross: true }
+          - { os: macos-latest, target: aarch64-apple-darwin, platform: macos-aarch64 }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, platform: windows-x86_64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100"
+          targets: ${{ matrix.rust || matrix.target }}
+      - if: matrix.zig
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - if: matrix.zig
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-zigbuild
+      - if: matrix.zig
+        run: |
+          python -m pip install ziglang
+          cargo zigbuild --release --locked -p bloomcast-java --target ${{ matrix.target }}
+        env:
+          RUSTUP_TOOLCHAIN: "1.100"
+      - if: ${{ !matrix.zig }}
+        run: cargo build --release --locked -p bloomcast-java --target ${{ matrix.target }}
+      - run: sh copy-native.sh release ${{ matrix.target }}
+        shell: bash
+        working-directory: bindings/java
+      - if: ${{ !matrix.cross }}
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      # The tests load the library from the packed resources, as users will.
+      - if: ${{ !matrix.cross }}
+        run: mvn -B test
+        working-directory: bindings/java
+      - uses: actions/upload-artifact@v7
+        with:
+          name: java-native-${{ matrix.platform }}
+          path: bindings/java/native/
+          if-no-files-found: error
+
+  java:
+    needs: [java-native]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: java-native-*
+          path: bindings/java/native
+          merge-multiple: true
+      - run: find bindings/java/native -type f | sort && test "$(find bindings/java/native -type f | wc -l)" -eq 5
+      # Java 8, the floor the jar promises; the tests run on the packed jar's classes.
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "8"
+      - run: mvn -B package -Drevision="${VERSION#v}"
+        working-directory: bindings/java
+      - uses: actions/upload-artifact@v7
+        with:
+          name: java-jar
+          path: bindings/java/target/bloomcast-*.jar
+          if-no-files-found: error
+
   wheels:
     name: wheel ${{ matrix.os }}-${{ matrix.target }}
     strategy:
@@ -170,15 +249,17 @@ jobs:
           if-no-files-found: error
 
   release:
-    needs: [binaries, node, wheels, sdist]
+    needs: [binaries, node, wheels, sdist, java]
     runs-on: ubuntu-latest
     permissions:
       contents: write  # create the release
       id-token: write  # keyless signing
     steps:
       - uses: actions/checkout@v7
+      # Not java-native-*: those only feed the jar.
       - uses: actions/download-artifact@v8
         with:
+          pattern: "{binaries-*,node-*,wheel-*,sdist,java-jar}"
           path: artifacts
           merge-multiple: true
       - uses: sigstore/cosign-installer@v3

@@ -29,7 +29,7 @@ Bloomcast is one engine for all of it, under Apache-2.0 with nothing held back:
 - **Formatting stays.** Parts the engine does not touch are written back byte for byte. A tag Word split over several runs is merged first, so `{{name}}` in bold prints a bold name.
 - **Errors point at the spot.** `lint` reports a problem with its part, paragraph, table and cell. `schema` tells developers exactly which JSON to send, and `lint --data` checks data before rendering.
 - **Fast PDF without LibreOffice.** An in-process Typst backend draws a small page in about 16 ms. Documents outside its subset go to LibreOffice automatically.
-- **Runs everywhere.** One Rust core behind a CLI, a REST server, Node, Python and WASM, all producing byte-identical output.
+- **Runs everywhere.** One Rust core behind a CLI, a REST server, Node, Python, Java and WASM, all producing byte-identical output.
 - **Vietnamese first.** Numbers in words, VND, dates and diacritics handled correctly, alongside en-US.
 
 ## Install
@@ -113,13 +113,13 @@ A template is compiled once into an intermediate representation and cached; rend
 | `bloomcast-typst` | In-house DOCX → Typst → PDF fast path |
 | `bloomcast-server` | REST API: render, lint, schema, stored templates, batch jobs |
 | `bloomcast-cli` | `render`, `lint`, `schema` |
-| `bindings/` | Node (napi-rs), Python (PyO3), WASM (wasm-bindgen) |
+| `bindings/` | Node (napi-rs), Python (PyO3), Java (JNI), WASM (wasm-bindgen) |
 
 ## Deploy
 
 - **CLI:** one `bloomcast` binary for `render`, `lint` and `schema`; no runtime needed. Release archives and [install.sh](install.sh) are built by the [release workflow](.github/workflows/release.yml) on each tag, with signed checksums.
 - **Server:** `bloomcast-server`, with PDFs from the in-process Typst backend and, optionally, Gotenberg for LibreOffice conversion. [docker/compose.yaml](docker/compose.yaml) starts the server from the published image (multi-arch, signed), with fonts for the Typst backend and a volume for stored templates; [docker/compose.libreoffice.yaml](docker/compose.libreoffice.yaml) adds Gotenberg. The binary from the release archive runs without Docker; point `BLOOMCAST_GOTENBERG_URL` at a Gotenberg for LibreOffice output and `BLOOMCAST_FONT_DIR` at a font folder for Typst. Settings are environment variables (`BLOOMCAST_*`), listed in the [API guide](docs/en/guide/api.md).
-- **In your app:** the Node, Python and WASM bindings render in process; PDF still needs the server or your own converter.
+- **In your app:** the Node, Python, Java and WASM bindings render in process; PDF still needs the server or your own converter.
 
 ## Documentation
 
@@ -136,7 +136,7 @@ Also see: [architecture decisions](docs/adr/index.md), [comparison](docs/en/comp
 
 ## Status
 
-Pre-release (`0.1.0-alpha.4`). DOCX, XLSX and PPTX templates, the server, the three bindings and the Typst fast path all work and are tested (golden fixtures, visual scores against Word PDFs, fuzzing). The Python package is on PyPI; the crates and the Node package are not on crates.io or npm yet. The API may still change before 0.1.0. What has shipped is in the [changelog](CHANGELOG.md); planned work is in the [roadmap](docs/ROADMAP.md).
+Pre-release (`0.1.0-alpha.4`). DOCX, XLSX and PPTX templates, the server, the four bindings and the Typst fast path all work and are tested (golden fixtures, visual scores against Word PDFs, fuzzing). The Python package is on PyPI; the crates, the Node package and the Java jar are not on crates.io, npm or Maven Central yet (the jar is attached to each GitHub release). The API may still change before 0.1.0. What has shipped is in the [changelog](CHANGELOG.md); planned work is in the [roadmap](docs/ROADMAP.md).
 
 ## Contributing
 

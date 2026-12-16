@@ -13,3 +13,5 @@ __pycache__/
 /site/node_modules/
 /site/.vitepress/dist/
 /site/.vitepress/cache/
+/bindings/java/target/
+/bindings/java/native/

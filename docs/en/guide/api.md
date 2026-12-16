@@ -136,15 +136,53 @@ tpl.lint(data); tpl.schema(); new Engine().lint(bytes);
 - Build without rustup: `podman build -t bloomcast-wasm -f docker/wasm.Dockerfile docker && podman run --rm -v "$PWD":/src -v bloomcast-wasm-target:/target bloomcast-wasm sh docker/wasm.sh` → `bindings/wasm/pkg/{node,web}` (about 1.4 MB of WASM before compression); tests: `node --test "bindings/wasm/test/*.test.mjs"`.
 - Demo page `bindings/wasm/demo/index.html` (serve `bindings/wasm` over HTTP and open `/demo/`): pick a template, see its lint report and JSON Schema, fill placeholder data from the schema, check the data, render and download the DOCX — all in the page, nothing is uploaded. PDF output still needs a converter (server).
 
-### Java (via WASM or a REST client)
-> Pure-Java WASM runtime: Chicory reached 1.0 and was renamed **Endive** (a Bytecode Alliance project). Interpreter mode is slow; AOT (Wasm → JVM bytecode, with a Maven plugin generating it at build time) is much faster but still labeled experimental. Must be measured in a spike before promising support (Q5).
+### Java
+Available (`bindings/java`, JNI; [ADR 0008](../../adr/0008-java-binding-jni.md)): Java 8 or later, no dependencies, one jar carrying the native library for linux x86_64/aarch64 (glibc 2.17+, so RHEL/CentOS 7 and later), macOS x86_64/aarch64 and Windows x86_64.
 ```java
-Bloomcast engine = Bloomcast.create();
-byte[] docx = engine.compile(templateBytes).render(jsonString);
+import io.github.duongbinh2k1.bloomcast.*;
 
-BloomcastClient client = new BloomcastClient("http://bloomcast:8080");
-byte[] pdf = client.render(RenderRequest.of("sales-contract", data, Format.PDF));
+try (Engine engine = Engine.builder().locale("vi-VN").strict(false).build();
+     Template tpl = engine.compile(Files.readAllBytes(path))) { // BloomcastException on template errors
+    byte[] docx = tpl.render("{\"contract_no\": \"HD-2026-015\"}");  // JSON text, UTF-8 bytes or a Map
+    RenderReport report = tpl.renderWithReport(data);        // getDocument(), getWarnings()
+    LintReport lint = tpl.lint(data);                         // isOk(), getErrors(), getWarnings()
+    String schema = tpl.schema();                             // JSON Schema, as text
+    String format = tpl.getFormat();                          // "docx", "xlsx" or "pptx"
+}
+LintReport report = new Engine().lint(templateBytes);         // without throwing
 ```
+- Data is a JSON object: text, UTF-8 bytes or a `Map<String, ?>` (`null` means `{}`). Maps take JSON values, lists and arrays, and also `BigDecimal`/`BigInteger` (exact text, for `number`/`money`), `byte[]` (image data, sent as base64), `java.time` values and `Date` (ISO text, for `date`) and enums. Anything else, non-string keys, NaN, or nesting past 128 levels (a cycle) throws `IllegalArgumentException`, as does text that is not a JSON object.
+- `BloomcastException` (unchecked) has `getCode()` and `getDiagnostics()` (`Diagnostic`: code, message, location with part, paragraph, table cell and snippet).
+- `Engine` and `Template` are thread-safe and `AutoCloseable`. `close()` frees the native memory at once; an object never closed is freed after the garbage collector finds it unreachable. Using a closed object throws `IllegalStateException`; closing twice does nothing; a template keeps working after its engine is closed.
+- Loading: the jar extracts the library for the running platform to a temporary file; `-Dbloomcast.library.path=/path/to/libbloomcast_java.so` loads that file instead (for a platform the jar lacks, or a locked-down temporary folder).
+
+**Spring Boot (2 and 3).** Compile once at startup and keep the template as a singleton bean; render from any number of request threads:
+```java
+@Configuration
+class TemplateConfig {
+    @Bean(destroyMethod = "close")
+    Engine engine() { return Engine.builder().locale("vi-VN").build(); }
+
+    @Bean(destroyMethod = "close")
+    Template contract(Engine engine, @Value("classpath:templates/contract.docx") Resource file) throws IOException {
+        return engine.compile(StreamUtils.copyToByteArray(file.getInputStream()));
+    }
+}
+
+@RestController
+class ContractController {
+    private final Template contract;
+    ContractController(Template contract) { this.contract = contract; }
+
+    @PostMapping(value = "/contracts", produces = "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+    byte[] render(@RequestBody Map<String, Object> data) { return contract.render(data); }
+}
+```
+- Speed (Apple M-series, release build, through JNI): the invoice fixture renders in about 0.24 ms (about 4,100 renders a second on one thread, about 19,000 on eight); the 1,000-row table in about 9 ms. Crossing JNI adds one copy of the data and of the output.
+- Memory used while rendering is native, outside the Java heap: leave headroom beyond `-Xmx` in containers (a render needs a few times the output's size).
+- A render holds no JVM lock, but it pins a virtual thread (Java 21) while it runs. With virtual threads, bound concurrent renders, e.g. with a `Semaphore` of about the CPU count or a fixed pool.
+- Not yet: GraalVM native image, a Spring Boot starter, Maven Central (the jar is attached to each GitHub release; `mvn install:install-file` puts it in a local repository). PDF output needs the server's converters.
+- Build: `cargo build -p bloomcast-java && sh bindings/java/copy-native.sh debug` then `cd bindings/java && mvn test` (or `mvn package` for the jar, packing every library under `bindings/java/native/`).
 
 ### CLI
 ```

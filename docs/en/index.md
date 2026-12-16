@@ -29,7 +29,7 @@ features:
     details: An in-process Typst backend draws a small page in about 16 ms. Documents outside its subset go to LibreOffice automatically.
     link: /en/guide/pdf
   - title: One engine, every language
-    details: A Rust core behind a CLI, a REST server, Node, Python and WASM, all producing byte-identical output.
+    details: A Rust core behind a CLI, a REST server, Node, Python, Java and WASM, all producing byte-identical output.
     link: /en/guide/api
   - title: Vietnamese first
     details: Numbers in words, VND, dates and diacritics handled correctly, alongside en-US. Apache-2.0 with nothing held back.
@@ -44,7 +44,7 @@ Bloomcast fills JSON data into Office templates (DOCX, XLSX, PPTX) written in Wo
 |---|---|
 | [Quickstart](guide/quickstart.md) | Install, write a first template, render it from the CLI, the server or code |
 | [Template syntax](guide/templates.md) | Variables, loops, conditions, formatters, images, QR codes, rich text, arithmetic, spreadsheets, slides, error codes, JSON Schema. **Source of truth for the parser.** |
-| [API and SDKs](guide/api.md) | REST server, stored templates, batch jobs, Node, Python, WASM, CLI |
+| [API and SDKs](guide/api.md) | REST server, stored templates, batch jobs, Node, Python, Java, WASM, CLI |
 | [PDF output](guide/pdf.md) | Converters, the Typst fast path and its safe subset, LibreOffice through Gotenberg, fonts |
 
 ## Reference

@@ -136,15 +136,53 @@ tpl.lint(data); tpl.schema(); new Engine().lint(bytes);
 - Build không cần rustup: `podman build -t bloomcast-wasm -f docker/wasm.Dockerfile docker && podman run --rm -v "$PWD":/src -v bloomcast-wasm-target:/target bloomcast-wasm sh docker/wasm.sh` → `bindings/wasm/pkg/{node,web}` (khoảng 1,4 MB WASM trước khi nén); test: `node --test "bindings/wasm/test/*.test.mjs"`.
 - Trang demo `bindings/wasm/demo/index.html` (phục vụ thư mục `bindings/wasm` qua HTTP rồi mở `/demo/`): chọn template, xem báo cáo lint và JSON Schema, điền dữ liệu mẫu từ schema, kiểm tra dữ liệu, render và tải DOCX về — tất cả chạy trong trang, không tải gì lên. Muốn ra PDF vẫn cần converter (server).
 
-### Java (qua WASM hoặc client REST)
-> Runtime WASM thuần Java: Chicory đã ra 1.0 và đổi tên thành **Endive** (dự án của Bytecode Alliance). Chế độ interpreter chậm; AOT (Wasm → bytecode JVM, có plugin Maven sinh lúc build) nhanh hơn nhiều nhưng vẫn gắn nhãn experimental. Phải đo trong spike trước khi hứa hỗ trợ (Q5).
+### Java
+Đã có (`bindings/java`, JNI; [ADR 0008](../../adr/0008-java-binding-jni.md)): Java 8 trở lên, không phụ thuộc thư viện nào, một jar chứa thư viện native cho linux x86_64/aarch64 (glibc 2.17+, tức RHEL/CentOS 7 trở lên), macOS x86_64/aarch64 và Windows x86_64.
 ```java
-Bloomcast engine = Bloomcast.create();
-byte[] docx = engine.compile(templateBytes).render(jsonString);
+import io.github.duongbinh2k1.bloomcast.*;
 
-BloomcastClient client = new BloomcastClient("http://bloomcast:8080");
-byte[] pdf = client.render(RenderRequest.of("hop-dong-mua-ban", data, Format.PDF));
+try (Engine engine = Engine.builder().locale("vi-VN").strict(false).build();
+     Template tpl = engine.compile(Files.readAllBytes(path))) { // BloomcastException khi template có lỗi
+    byte[] docx = tpl.render("{\"so_hop_dong\": \"HD-2026-015\"}");  // chuỗi JSON, byte UTF-8 hoặc Map
+    RenderReport report = tpl.renderWithReport(data);         // getDocument(), getWarnings()
+    LintReport lint = tpl.lint(data);                          // isOk(), getErrors(), getWarnings()
+    String schema = tpl.schema();                              // JSON Schema, dạng chuỗi
+    String format = tpl.getFormat();                           // "docx", "xlsx" hoặc "pptx"
+}
+LintReport report = new Engine().lint(templateBytes);          // không ném lỗi
 ```
+- Dữ liệu là một object JSON: chuỗi, byte UTF-8 hoặc `Map<String, ?>` (`null` nghĩa là `{}`). Map nhận các giá trị JSON, list và mảng, thêm `BigDecimal`/`BigInteger` (giữ chính xác dạng chữ, cho `number`/`money`), `byte[]` (dữ liệu ảnh, gửi dạng base64), giá trị `java.time` và `Date` (chuỗi ISO, cho `date`) và enum. Kiểu khác, khóa không phải chuỗi, NaN, hoặc lồng quá 128 cấp (vòng lặp tham chiếu) ném `IllegalArgumentException`; chuỗi không phải object JSON cũng vậy.
+- `BloomcastException` (unchecked) có `getCode()` và `getDiagnostics()` (`Diagnostic`: mã, thông điệp, vị trí gồm part, đoạn, ô bảng và đoạn trích).
+- `Engine` và `Template` an toàn khi dùng từ nhiều thread và là `AutoCloseable`. `close()` giải phóng bộ nhớ native ngay; object không đóng sẽ được giải phóng sau khi garbage collector thấy nó không còn được dùng. Dùng object đã đóng ném `IllegalStateException`; đóng hai lần không sao; template vẫn chạy sau khi engine của nó đã đóng.
+- Nạp thư viện: jar giải nén thư viện đúng nền tảng ra một file tạm; `-Dbloomcast.library.path=/duong/dan/libbloomcast_java.so` nạp file đó thay thế (cho nền tảng jar không có, hoặc khi thư mục tạm bị khóa).
+
+**Spring Boot (2 và 3).** Compile một lần lúc khởi động, giữ template làm bean singleton; render từ bao nhiêu thread request cũng được:
+```java
+@Configuration
+class TemplateConfig {
+    @Bean(destroyMethod = "close")
+    Engine engine() { return Engine.builder().locale("vi-VN").build(); }
+
+    @Bean(destroyMethod = "close")
+    Template contract(Engine engine, @Value("classpath:templates/contract.docx") Resource file) throws IOException {
+        return engine.compile(StreamUtils.copyToByteArray(file.getInputStream()));
+    }
+}
+
+@RestController
+class ContractController {
+    private final Template contract;
+    ContractController(Template contract) { this.contract = contract; }
+
+    @PostMapping(value = "/contracts", produces = "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+    byte[] render(@RequestBody Map<String, Object> data) { return contract.render(data); }
+}
+```
+- Tốc độ (Apple M-series, bản release, qua JNI): fixture hóa đơn render mất khoảng 0,24 ms (khoảng 4.100 lần mỗi giây trên một thread, khoảng 19.000 trên tám); bảng 1.000 dòng khoảng 9 ms. Đi qua JNI tốn thêm một lần chép dữ liệu và kết quả.
+- Bộ nhớ dùng khi render là bộ nhớ native, nằm ngoài heap Java: trong container cần chừa dư ngoài `-Xmx` (một lần render cần vài lần kích thước file kết quả).
+- Render không giữ khóa nào của JVM, nhưng ghim (pin) virtual thread (Java 21) trong lúc chạy. Khi dùng virtual thread, nên giới hạn số render đồng thời, ví dụ bằng `Semaphore` cỡ số CPU hoặc một pool cố định.
+- Chưa có: GraalVM native image, starter Spring Boot, Maven Central (jar được đính kèm mỗi bản phát hành trên GitHub; `mvn install:install-file` đưa nó vào repository cục bộ). Muốn ra PDF vẫn cần converter của server.
+- Build: `cargo build -p bloomcast-java && sh bindings/java/copy-native.sh debug` rồi `cd bindings/java && mvn test` (hoặc `mvn package` để ra jar, gói mọi thư viện trong `bindings/java/native/`).
 
 ### CLI
 ```
