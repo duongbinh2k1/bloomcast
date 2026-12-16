@@ -7,9 +7,9 @@ name: docs
 on:
   push:
     branches: [main]
-    paths: [docs/**, site/**, bindings/wasm/**, crates/core/**, crates/ooxml/**, fixtures/qr-barcode/**, Cargo.lock, .github/workflows/docs.yml]
+    paths: [docs/**, site/**, bindings/wasm/**, crates/core/**, crates/ooxml/**, Cargo.lock, .github/workflows/docs.yml]
   pull_request:
-    paths: [docs/**, site/**, bindings/wasm/**, crates/core/**, crates/ooxml/**, fixtures/qr-barcode/**, Cargo.lock, .github/workflows/docs.yml]
+    paths: [docs/**, site/**, bindings/wasm/**, crates/core/**, crates/ooxml/**, Cargo.lock, .github/workflows/docs.yml]
   workflow_dispatch:
 
 permissions:

@@ -73,7 +73,6 @@ export default defineConfig({
         { find: /^vue(\/.*)?$/, replacement: `${vueDir}$1` },
         { find: /^@bloomcast\/wasm$/, replacement: wasm },
         { find: /^@samples\//, replacement: `${root}/site/samples/` },
-        { find: /^@fixtures\//, replacement: `${root}/fixtures/` },
       ],
     },
     server: { fs: { allow: [root] } },

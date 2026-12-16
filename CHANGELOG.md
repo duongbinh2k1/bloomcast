@@ -12,7 +12,7 @@ All notable changes to this project. The format follows
 - Java binding (`bindings/java`, JNI, ADR 0008): `Engine`, `Template.render`/`renderWithReport`/`lint`/`schema`, `BloomcastException` with code and diagnostics, as in Node and Python. Java 8 or later, no dependencies; data as JSON text, bytes or a `Map` (with `BigDecimal`, `byte[]` and `java.time` values). One jar carries the native library for linux x86_64/aarch64 (glibc 2.17+), macOS x86_64/aarch64 and Windows x86_64; it is attached to each release. Templates render from many threads at once; native panics become Java exceptions.
 
 ### Docs
-- Playground page on the docs site (`/en/demo`, `/vi/demo`): a template, its JSON and the filled document side by side, re-rendered in the browser by the WASM build as the data changes, with English and Vietnamese invoice samples and a QR delivery note; any `.docx` can be opened. It replaces the standalone `bindings/wasm/demo/` page.
+- Playground page on the docs site (`/en/demo`, `/vi/demo`): a template, its JSON and the filled document side by side, re-rendered in the browser by the WASM build as the data changes, with an invoice and a delivery note with QR and barcodes as samples, in the page's language; any `.docx` can be opened. In the dark theme the sheets turn dark too. It replaces the standalone `bindings/wasm/demo/` page.
 
 ### Fixed
 - `/v1/lint` places a W201 warning on the package's main part (`xl/workbook.xml`, `ppt/presentation.xml`), not always on `word/document.xml`.

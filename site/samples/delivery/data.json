@@ -1,0 +1,11 @@
+{
+  "company": {"name": "Northwind Studio", "address": "18 Harbour Street, Portland, OR 97204"},
+  "code": "DN-2026-0117",
+  "shipped": "2026-12-03",
+  "to": {"name": "Lan Pham", "address": "240 Pine Avenue, Seattle, WA 98101"},
+  "parcels": [
+    {"name": "Printed brand guidelines", "weight": 1.2, "sku": "NW-BOOK-024"},
+    {"name": "Business cards, 4 boxes", "weight": 0.8, "sku": "NW-CARD-500"}
+  ],
+  "tracking": "https://example.com/track/DN-2026-0117"
+}

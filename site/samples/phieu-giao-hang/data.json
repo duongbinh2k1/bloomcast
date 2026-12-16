@@ -1,0 +1,11 @@
+{
+  "company": {"name": "Công ty TNHH Thiết kế Hoa Sen", "address": "25 Nguyễn Huệ, P. Sài Gòn, TP. Hồ Chí Minh"},
+  "code": "GH-2026-0117",
+  "shipped": "2026-12-03",
+  "to": {"name": "Phạm Thu Lan", "address": "12 Lê Lợi, P. Bến Thành, TP. Hồ Chí Minh"},
+  "parcels": [
+    {"name": "Bộ nhận diện thương hiệu bản in", "weight": 1.2, "sku": "HS-SACH-024"},
+    {"name": "Danh thiếp, 4 hộp", "weight": 0.8, "sku": "HS-DT-500"}
+  ],
+  "tracking": "https://example.com/tra-cuu/GH-2026-0117"
+}

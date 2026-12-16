@@ -10,8 +10,10 @@ import invoiceUrl from '@samples/invoice/template.docx?url'
 import invoiceData from '@samples/invoice/data.json'
 import hoaDonUrl from '@samples/hoa-don/template.docx?url'
 import hoaDonData from '@samples/hoa-don/data.json'
-import deliveryUrl from '@fixtures/qr-barcode/template.docx?url'
-import deliveryData from '@fixtures/qr-barcode/data.json'
+import deliveryUrl from '@samples/delivery/template.docx?url'
+import deliveryData from '@samples/delivery/data.json'
+import phieuUrl from '@samples/phieu-giao-hang/template.docx?url'
+import phieuData from '@samples/phieu-giao-hang/data.json'
 
 type Wasm = typeof import('@bloomcast/wasm')
 type Engine = InstanceType<Wasm['Engine']>
@@ -48,12 +50,16 @@ const t = computed(() => vi.value
       pdf: 'Need a PDF? Use the server or Python, see', pdfLink: 'PDF output',
     })
 
-const samples = computed<Sample[]>(() => {
-  const invoice: Sample = { id: 'invoice', label: 'Invoice', file: 'invoice', url: invoiceUrl, data: invoiceData, locale: 'en-US' }
-  const hoaDon: Sample = { id: 'hoa-don', label: 'Hóa đơn', file: 'hoa-don', url: hoaDonUrl, data: hoaDonData, locale: 'vi-VN' }
-  const delivery: Sample = { id: 'delivery', label: vi.value ? 'Phiếu giao hàng + QR' : 'Delivery note + QR', file: 'delivery-note', url: deliveryUrl, data: deliveryData, locale: 'vi-VN' }
-  return vi.value ? [hoaDon, invoice, delivery] : [invoice, hoaDon, delivery]
-})
+// Samples in the page's language (site/samples/, made-up data).
+const samples = computed<Sample[]>(() => vi.value
+  ? [
+      { id: 'hoa-don', label: 'Hóa đơn', file: 'hoa-don', url: hoaDonUrl, data: hoaDonData, locale: 'vi-VN' },
+      { id: 'phieu-giao-hang', label: 'Phiếu giao hàng có QR', file: 'phieu-giao-hang', url: phieuUrl, data: phieuData, locale: 'vi-VN' },
+    ]
+  : [
+      { id: 'invoice', label: 'Invoice', file: 'invoice', url: invoiceUrl, data: invoiceData, locale: 'en-US' },
+      { id: 'delivery', label: 'Delivery note with QR', file: 'delivery-note', url: deliveryUrl, data: deliveryData, locale: 'en-US' },
+    ])
 
 const wasm = shallowRef<Wasm | null>(null)
 const failed = ref('')
@@ -296,8 +302,10 @@ onBeforeUnmount(() => {
       <section class="col">
         <header class="cap"><span class="badge word">W</span>{{ fileName || 'template.docx' }}<span class="label">{{ t.template }}</span></header>
         <div class="sheet">
-          <DocBlocks v-if="tplPreview" :blocks="tplPreview.blocks" />
-          <div v-else class="ghost"><i /><i /><i class="short" /></div>
+          <div class="ink">
+            <DocBlocks v-if="tplPreview" :blocks="tplPreview.blocks" />
+            <div v-else class="ghost"><i /><i /><i class="short" /></div>
+          </div>
         </div>
       </section>
 
@@ -327,8 +335,10 @@ onBeforeUnmount(() => {
           <span class="label">{{ t.result }}</span>
         </header>
         <div class="sheet result" :class="{ stale: jsonError || renderError }">
-          <DocBlocks v-if="outPreview" :blocks="outPreview.blocks" />
-          <div v-else class="ghost"><i /><i /><i class="short" /></div>
+          <div class="ink">
+            <DocBlocks v-if="outPreview" :blocks="outPreview.blocks" />
+            <div v-else class="ghost"><i /><i /><i class="short" /></div>
+          </div>
         </div>
         <div class="tools">
           <button class="primary" :disabled="!output" @click="download">
@@ -449,7 +459,9 @@ onBeforeUnmount(() => {
 .js { background: #5b6470; }
 .out { background: #2b5797; }
 
-/* A sheet of paper, white in both themes like the hero picture. */
+/* A sheet of paper. In the dark theme the sheet turns dark and its ink is
+   inverted with the hue kept (rotated back), so the file's own colours,
+   borders and fills still read; pictures are turned back to their colours. */
 .sheet {
   height: 560px;
   overflow: auto;
@@ -462,7 +474,12 @@ onBeforeUnmount(() => {
   font-size: 13px;
   scrollbar-width: thin;
 }
-.dark .sheet { box-shadow: 0 0 0 1px rgb(255 255 255 / 0.04), 0 24px 60px -24px rgb(0 0 0 / 0.9); }
+.dark .sheet {
+  background: #14181e;
+  box-shadow: 0 0 0 1px var(--vp-c-border), 0 24px 60px -24px rgb(0 0 0 / 0.9);
+}
+.dark .ink { filter: invert(0.9) hue-rotate(180deg); }
+.dark .ink :deep(img) { filter: invert(1) hue-rotate(180deg); }
 .sheet.result { transition: opacity 0.2s; }
 .sheet.stale { opacity: 0.55; }
 .ghost { display: flex; flex-direction: column; gap: 12px; padding-top: 8px; }
