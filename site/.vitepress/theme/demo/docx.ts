@@ -1,3 +1,5 @@
+import type { Package } from './zip'
+
 // A light reading of a DOCX for the playground's previews: the body's
 // paragraphs, runs, tables and inline pictures, enough to show what a
 // template says and what the rendered file holds. It is not a layout
@@ -46,60 +48,10 @@ export interface Table {
 
 export type Block = Paragraph | Table
 
-export interface DocxPreview {
-  blocks: Block[]
-  /** Object URLs made for pictures; revoke them when the preview goes. */
-  urls: string[]
-}
-
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
 const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
 const BASE_PT = 10.5
 const TAG = /\{\{[\s\S]*?\}\}/g
-
-// ---- zip -------------------------------------------------------------
-
-interface Entry { method: number; size: number; offset: number }
-
-function entries(zip: Uint8Array): Map<string, Entry> {
-  const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength)
-  let end = -1
-  for (let i = zip.length - 22; i >= Math.max(0, zip.length - 65_557); i--) {
-    if (view.getUint32(i, true) === 0x06054b50) { end = i; break }
-  }
-  if (end < 0) throw new Error('not a zip file')
-  const count = view.getUint16(end + 10, true)
-  let at = view.getUint32(end + 16, true)
-  const out = new Map<string, Entry>()
-  const names = new TextDecoder()
-  for (let n = 0; n < count && at + 46 <= zip.length; n++) {
-    if (view.getUint32(at, true) !== 0x02014b50) break
-    const method = view.getUint16(at + 10, true)
-    const size = view.getUint32(at + 20, true)
-    const nameLen = view.getUint16(at + 28, true)
-    const extraLen = view.getUint16(at + 30, true)
-    const commentLen = view.getUint16(at + 32, true)
-    const local = view.getUint32(at + 42, true)
-    const name = names.decode(zip.subarray(at + 46, at + 46 + nameLen))
-    // A damaged entry is skipped rather than read past the end of the file.
-    if (local + 30 <= zip.length) {
-      const headerLen = 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true)
-      if (local + headerLen + size <= zip.length) out.set(name, { method, size, offset: local + headerLen })
-    }
-    at += 46 + nameLen + extraLen + commentLen
-  }
-  return out
-}
-
-async function read(zip: Uint8Array, list: Map<string, Entry>, name: string): Promise<Uint8Array | null> {
-  const e = list.get(name)
-  if (!e) return null
-  const raw = zip.subarray(e.offset, e.offset + e.size)
-  if (e.method === 0) return raw
-  if (e.method !== 8) return null
-  const stream = new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))
-  return new Uint8Array(await new Response(stream).arrayBuffer())
-}
 
 // ---- document --------------------------------------------------------
 
@@ -148,7 +100,7 @@ function runOf(r: Element, ctx: Ctx, out: Run[]): void {
 }
 
 /** Splits runs so `{{…}}` tags, even when Word split them, stand apart. */
-function markTags(runs: Run[]): Run[] {
+export function markTags(runs: Run[]): Run[] {
   const text = runs.map((r) => r.text).join('')
   const spans = Array.from(text.matchAll(TAG), (m) => [m.index!, m.index! + m[0].length])
   if (!spans.length) return runs
@@ -262,39 +214,16 @@ function body(el: Element, ctx: Ctx): Block[] {
   return out
 }
 
-const IMAGE_TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', bmp: 'image/bmp' }
-
 /** Reads `word/document.xml` of a DOCX; `tags` marks `{{…}}` for templates. */
-export async function preview(bytes: Uint8Array, tags: boolean): Promise<DocxPreview> {
-  const list = entries(bytes)
-  const xml = await read(bytes, list, 'word/document.xml')
-  if (!xml) throw new Error('no word/document.xml')
-  const parse = (b: Uint8Array): Document =>
-    new DOMParser().parseFromString(new TextDecoder().decode(b), 'application/xml')
-
-  const rels = new Map<string, string>()
-  const relXml = await read(bytes, list, 'word/_rels/document.xml.rels')
-  if (relXml) {
-    for (const rel of Array.from(parse(relXml).getElementsByTagName('Relationship'))) {
-      if (rel.getAttribute('TargetMode') === 'External') continue
-      const target = (rel.getAttribute('Target') ?? '').replace(/^\//, '').replace(/^(?!word\/)/, 'word/')
-      rels.set(rel.getAttribute('Id') ?? '', target)
-    }
-  }
+export async function preview(pkg: Package, tags: boolean): Promise<Block[]> {
+  const rels = await pkg.rels('word/document.xml')
   const media = new Map<string, string>()
-  const urls: string[] = []
   for (const target of new Set(rels.values())) {
-    const type = IMAGE_TYPES[target.split('.').pop()?.toLowerCase() ?? '']
-    if (!type) continue
-    const data = await read(bytes, list, target)
-    if (!data) continue
-    const url = URL.createObjectURL(new Blob([data], { type }))
-    media.set(target, url)
-    urls.push(url)
+    const url = await pkg.image(target)
+    if (url) media.set(target, url)
   }
-
-  const doc = parse(xml)
-  const bodyEl = doc.getElementsByTagNameNS(W, 'body')[0]
+  const doc = await pkg.xml('word/document.xml')
+  const bodyEl = doc?.getElementsByTagNameNS(W, 'body')[0]
   if (!bodyEl) throw new Error('no document body')
-  return { blocks: body(bodyEl, { rels, media, tags }), urls }
+  return body(bodyEl, { rels, media, tags })
 }

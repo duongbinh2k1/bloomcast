@@ -1,0 +1,57 @@
+{
+  "project": "Atlas mobile app",
+  "period": "Sprint 14, December 2026",
+  "owner": "Product team",
+  "done": 46,
+  "total": 58,
+  "spent": 182400,
+  "on_track": true,
+  "launch": "2027-02-15",
+  "generated": "2026-12-16",
+  "workstreams": [
+    {
+      "name": "Checkout redesign",
+      "lead": "Maya Chen",
+      "progress": 80,
+      "tasks": [
+        {
+          "name": "Payment sheet",
+          "owner": "Maya",
+          "due": "2026-12-20"
+        },
+        {
+          "name": "Saved cards",
+          "owner": "Leo",
+          "due": "2027-01-08"
+        }
+      ]
+    },
+    {
+      "name": "Offline mode",
+      "lead": "Sam Ortiz",
+      "progress": 55,
+      "tasks": [
+        {
+          "name": "Sync queue",
+          "owner": "Sam",
+          "due": "2027-01-15"
+        },
+        {
+          "name": "Conflict screen",
+          "owner": "Ana",
+          "due": "2027-01-22"
+        },
+        {
+          "name": "Field testing",
+          "owner": "Sam",
+          "due": "2027-02-01"
+        }
+      ]
+    }
+  ],
+  "next_steps": [
+    "Freeze the checkout copy by Dec 19",
+    "Pick the sync conflict rule",
+    "Book the store review slot"
+  ]
+}

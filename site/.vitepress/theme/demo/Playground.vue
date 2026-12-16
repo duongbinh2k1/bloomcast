@@ -1,11 +1,13 @@
 <script setup lang="ts">
-// The playground (docs/en/demo.md): a template sheet, its JSON and the
-// filled document side by side, rendered live by the WebAssembly build of
+// The playground (docs/en/demo.md): a template (Word, Excel or PowerPoint),
+// its JSON and the filled file side by side, rendered live by the WebAssembly build of
 // bloomcast-core. Nothing is uploaded: files are read and rendered here.
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useData } from 'vitepress'
 import DocBlocks from './DocBlocks.vue'
-import { preview, type DocxPreview } from './docx'
+import SheetView from './SheetView.vue'
+import SlidesView from './SlidesView.vue'
+import { MIME, kindOf, preview, release, type Kind, type Preview } from './preview'
 import invoiceUrl from '@samples/invoice/template.docx?url'
 import invoiceData from '@samples/invoice/data.json'
 import hoaDonUrl from '@samples/hoa-don/template.docx?url'
@@ -14,6 +16,14 @@ import deliveryUrl from '@samples/delivery/template.docx?url'
 import deliveryData from '@samples/delivery/data.json'
 import phieuUrl from '@samples/phieu-giao-hang/template.docx?url'
 import phieuData from '@samples/phieu-giao-hang/data.json'
+import salesUrl from '@samples/sales-report/template.xlsx?url'
+import salesData from '@samples/sales-report/data.json'
+import doanhSoUrl from '@samples/bao-cao-doanh-so/template.xlsx?url'
+import doanhSoData from '@samples/bao-cao-doanh-so/data.json'
+import updateUrl from '@samples/project-update/template.pptx?url'
+import updateData from '@samples/project-update/data.json'
+import tienDoUrl from '@samples/bao-cao-du-an/template.pptx?url'
+import tienDoData from '@samples/bao-cao-du-an/data.json'
 
 type Wasm = typeof import('@bloomcast/wasm')
 type Engine = InstanceType<Wasm['Engine']>
@@ -26,39 +36,45 @@ interface Diagnostic {
   location?: { part?: string; paragraph?: number; table?: number; snippet?: string; pointer?: string }
 }
 
-interface Sample { id: string; label: string; file: string; url: string; data: unknown; locale: Locale }
+interface Sample { id: string; label: string; file: string; kind: Kind; url: string; data: unknown }
 
 const { lang } = useData()
 const vi = computed(() => lang.value.startsWith('vi'))
 const t = computed(() => vi.value
   ? {
-      template: 'Template', data: 'Dữ liệu', result: 'Kết quả', own: 'Mở file .docx của bạn',
-      drop: 'Thả file .docx vào đây', strict: 'Chặt chẽ', download: 'Tải DOCX',
+      template: 'Template', data: 'Dữ liệu', result: 'Kết quả', own: 'Mở file của bạn',
+      drop: 'Thả file .docx, .xlsx hoặc .pptx vào đây', strict: 'Chặt chẽ', download: 'Tải',
       loading: 'Đang tải engine…', clean: 'Template không có lỗi', rendered: 'Đã render trong',
       warnings: 'cảnh báo', badJson: 'JSON chưa hợp lệ', fill: 'Điền khung từ schema',
       schema: 'Dữ liệu template cần (JSON Schema)', privacy: 'Chạy bằng WebAssembly ngay trong trình duyệt. File của bạn không được tải lên đâu cả.',
       noWasm: 'Bản WebAssembly chưa được build cho trang này.', samples: 'Mẫu', errors: 'Template có lỗi',
+      strictHint: 'Thiếu trường hay sai kiểu dữ liệu thì báo lỗi thay vì cảnh báo',
       pdf: 'Cần PDF? Dùng server hoặc Python, xem', pdfLink: 'Xuất PDF',
     }
   : {
-      template: 'Template', data: 'Data', result: 'Result', own: 'Open your .docx',
-      drop: 'Drop a .docx here', strict: 'Strict', download: 'Download DOCX',
+      template: 'Template', data: 'Data', result: 'Result', own: 'Open your file',
+      drop: 'Drop a .docx, .xlsx or .pptx here', strict: 'Strict', download: 'Download',
       loading: 'Loading the engine…', clean: 'Template is clean', rendered: 'Rendered in',
       warnings: 'warnings', badJson: 'Not valid JSON yet', fill: 'Fill placeholders from the schema',
       schema: 'Data the template expects (JSON Schema)', privacy: 'Runs in WebAssembly in your browser. Your files are never uploaded.',
       noWasm: 'The WebAssembly build is missing from this site build.', samples: 'Samples', errors: 'Template has errors',
+      strictHint: 'Missing fields and wrong types are errors instead of warnings',
       pdf: 'Need a PDF? Use the server or Python, see', pdfLink: 'PDF output',
     })
 
 // Samples in the page's language (site/samples/, made-up data).
 const samples = computed<Sample[]>(() => vi.value
   ? [
-      { id: 'hoa-don', label: 'Hóa đơn', file: 'hoa-don', url: hoaDonUrl, data: hoaDonData, locale: 'vi-VN' },
-      { id: 'phieu-giao-hang', label: 'Phiếu giao hàng có QR', file: 'phieu-giao-hang', url: phieuUrl, data: phieuData, locale: 'vi-VN' },
+      { id: 'hoa-don', label: 'Hóa đơn', file: 'hoa-don', kind: 'docx', url: hoaDonUrl, data: hoaDonData },
+      { id: 'phieu-giao-hang', label: 'Phiếu giao hàng có QR', file: 'phieu-giao-hang', kind: 'docx', url: phieuUrl, data: phieuData },
+      { id: 'bao-cao-doanh-so', label: 'Báo cáo doanh số', file: 'bao-cao-doanh-so', kind: 'xlsx', url: doanhSoUrl, data: doanhSoData },
+      { id: 'bao-cao-du-an', label: 'Báo cáo dự án', file: 'bao-cao-du-an', kind: 'pptx', url: tienDoUrl, data: tienDoData },
     ]
   : [
-      { id: 'invoice', label: 'Invoice', file: 'invoice', url: invoiceUrl, data: invoiceData, locale: 'en-US' },
-      { id: 'delivery', label: 'Delivery note with QR', file: 'delivery-note', url: deliveryUrl, data: deliveryData, locale: 'en-US' },
+      { id: 'invoice', label: 'Invoice', file: 'invoice', kind: 'docx', url: invoiceUrl, data: invoiceData },
+      { id: 'delivery', label: 'Delivery note with QR', file: 'delivery-note', kind: 'docx', url: deliveryUrl, data: deliveryData },
+      { id: 'sales-report', label: 'Sales report', file: 'sales-report', kind: 'xlsx', url: salesUrl, data: salesData },
+      { id: 'project-update', label: 'Project update', file: 'project-update', kind: 'pptx', url: updateUrl, data: updateData },
     ])
 
 const wasm = shallowRef<Wasm | null>(null)
@@ -67,10 +83,15 @@ const active = ref('')
 const fileName = ref('')
 const bytes = shallowRef<Uint8Array | null>(null)
 const dataText = ref('{}')
-const locale = ref<Locale>('en-US')
+// Numbers, money and dates print in the page's language (en-US or vi-VN).
+const locale = computed<Locale>(() => (vi.value ? 'vi-VN' : 'en-US'))
 const strict = ref(false)
-const tplPreview = shallowRef<DocxPreview | null>(null)
-const outPreview = shallowRef<DocxPreview | null>(null)
+const tplPreview = shallowRef<Preview | null>(null)
+const outPreview = shallowRef<Preview | null>(null)
+// The template's kind: the result is the same kind of file.
+const kind = computed<Kind>(() => (bytes.value && kindOf(bytes.value)) || 'docx')
+const BADGE: Record<Kind, string> = { docx: 'W', xlsx: 'X', pptx: 'P' }
+const stem = computed(() => fileName.value.replace(/\.(docx|xlsx|pptx)$/i, '') || 'document')
 const output = shallowRef<Uint8Array | null>(null)
 const templateDiags = ref<Diagnostic[]>([])
 const renderDiags = ref<Diagnostic[]>([])
@@ -83,10 +104,6 @@ const dragging = ref(false)
 const fileInput = ref<HTMLInputElement | null>(null)
 
 let compiled: Template | null = null
-
-function drop(p: DocxPreview | null): void {
-  p?.urls.forEach((u) => URL.revokeObjectURL(u))
-}
 
 function errorOf(e: unknown): { message: string; diagnostics: Diagnostic[] } {
   const err = e as { message?: string; diagnostics?: Diagnostic[] }
@@ -135,8 +152,8 @@ async function render(): Promise<void> {
     const { docx, warnings } = compiled.renderWithReport(data) as { docx: Uint8Array; warnings: Diagnostic[] }
     millis.value = performance.now() - start
     renderDiags.value = warnings
-    const next = await preview(docx, false)
-    if (token !== renderToken) { drop(next); return }
+    const next = await preview(docx, false, locale.value)
+    if (token !== renderToken) { release(next); return }
     output.value = docx
     setOutput(next)
   } catch (e) {
@@ -147,8 +164,8 @@ async function render(): Promise<void> {
   }
 }
 
-function setOutput(p: DocxPreview | null): void {
-  drop(outPreview.value)
+function setOutput(p: Preview | null): void {
+  release(outPreview.value)
   outPreview.value = p
   if (!p) output.value = null
 }
@@ -156,12 +173,12 @@ function setOutput(p: DocxPreview | null): void {
 async function loadBytes(data: Uint8Array, name: string, token: number): Promise<void> {
   bytes.value = data
   fileName.value = name
-  drop(tplPreview.value)
+  release(tplPreview.value)
   tplPreview.value = null
   compile()
   try {
-    const next = await preview(data, true)
-    if (token !== loadToken) { drop(next); return }
+    const next = await preview(data, true, locale.value)
+    if (token !== loadToken) { release(next); return }
     tplPreview.value = next
   } catch {
     tplPreview.value = null
@@ -178,9 +195,8 @@ async function choose(s: Sample): Promise<void> {
   const res = await fetch(s.url)
   const data = new Uint8Array(await res.arrayBuffer())
   if (token !== loadToken) return
-  locale.value = s.locale
   dataText.value = JSON.stringify(s.data, null, 2)
-  await loadBytes(data, `${s.file}.docx`, token)
+  await loadBytes(data, `${s.file}.${s.kind}`, token)
 }
 
 async function openFile(file: File | undefined): Promise<void> {
@@ -221,10 +237,9 @@ function fillFromSchema(): void {
 
 function download(): void {
   if (!output.value) return
-  const blob = new Blob([output.value], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' })
+  const blob = new Blob([output.value], { type: MIME[kind.value] })
   const url = URL.createObjectURL(blob)
-  const base = fileName.value.replace(/\.docx$/i, '') || 'document'
-  Object.assign(document.createElement('a'), { href: url, download: `${base}-filled.docx` }).click()
+  Object.assign(document.createElement('a'), { href: url, download: `${stem.value}-filled.${kind.value}` }).click()
   setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }
 
@@ -258,21 +273,24 @@ const diagnostics = computed(() => [...templateDiags.value, ...renderDiags.value
 const lines = computed(() => dataText.value.split('\n').length)
 
 onMounted(async () => {
+  // The first sample loads while the engine does; a sample picked meanwhile
+  // wins, and the engine compiles whatever is loaded once it is ready.
+  choose(samples.value[0])
   try {
     const mod = await import('@bloomcast/wasm')
     await mod.default()
     wasm.value = mod
+    compile()
   } catch {
     failed.value = t.value.noWasm
   }
-  await choose(samples.value[0])
 })
 
 onBeforeUnmount(() => {
   clearTimeout(timer)
   compiled?.free()
-  drop(tplPreview.value)
-  drop(outPreview.value)
+  release(tplPreview.value)
+  release(outPreview.value)
 })
 </script>
 
@@ -287,21 +305,17 @@ onBeforeUnmount(() => {
           :aria-selected="active === s.id"
           :class="{ on: active === s.id }"
           @click="choose(s)"
-        >{{ s.label }}</button>
+        ><span class="mini" :class="`b-${s.kind}`">{{ BADGE[s.kind] }}</span>{{ s.label }}</button>
         <button class="own" :class="{ on: !active && fileName }" @click="fileInput?.click()">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 11V3m0 0L5 6m3-3 3 3M3 13h10" /></svg>
           {{ !active && fileName ? fileName : t.own }}
         </button>
-        <input ref="fileInput" type="file" accept=".docx" hidden @change="openFile(($event.target as HTMLInputElement).files?.[0])" />
+        <input ref="fileInput" type="file" accept=".docx,.xlsx,.pptx" hidden @change="openFile(($event.target as HTMLInputElement).files?.[0])" />
       </div>
       <div class="opts">
-        <label class="seg" :aria-label="'Locale'">
-          <select v-model="locale">
-            <option value="en-US">en-US</option>
-            <option value="vi-VN">vi-VN</option>
-          </select>
-        </label>
-        <label class="check"><input v-model="strict" type="checkbox" /> {{ t.strict }}</label>
+        <button class="switch" role="switch" :aria-checked="strict" :title="t.strictHint" @click="strict = !strict">
+          <span class="track"><span class="knob" /></span>{{ t.strict }}
+        </button>
       </div>
     </div>
 
@@ -313,10 +327,12 @@ onBeforeUnmount(() => {
       @drop.prevent="onDrop"
     >
       <section class="col">
-        <header class="cap"><span class="badge word">W</span>{{ fileName || 'template.docx' }}<span class="label">{{ t.template }}</span></header>
-        <div class="sheet">
+        <header class="cap"><span class="badge" :class="`b-${kind}`">{{ BADGE[kind] }}</span>{{ fileName || 'template.docx' }}<span class="label">{{ t.template }}</span></header>
+        <div class="sheet" :class="tplPreview?.kind">
           <div class="ink">
-            <DocBlocks v-if="tplPreview" :blocks="tplPreview.blocks" />
+            <DocBlocks v-if="tplPreview?.kind === 'docx'" :blocks="tplPreview.blocks" />
+            <SheetView v-else-if="tplPreview?.kind === 'xlsx'" :sheets="tplPreview.sheets" />
+            <SlidesView v-else-if="tplPreview?.kind === 'pptx'" :deck="tplPreview.deck" />
             <div v-else class="ghost"><i /><i /><i class="short" /></div>
           </div>
         </div>
@@ -344,19 +360,21 @@ onBeforeUnmount(() => {
 
       <section class="col">
         <header class="cap">
-          <span class="badge out">DOCX</span>{{ (fileName || 'document.docx').replace(/\.docx$/i, '') }}-filled.docx
+          <span class="badge" :class="`b-${kind}`">{{ kind.toUpperCase() }}</span>{{ stem }}-filled.{{ kind }}
           <span class="label">{{ t.result }}</span>
         </header>
-        <div class="sheet result" :class="{ stale: jsonError || renderError }">
+        <div class="sheet result" :class="[outPreview?.kind, { stale: jsonError || renderError }]">
           <div class="ink">
-            <DocBlocks v-if="outPreview" :blocks="outPreview.blocks" />
+            <DocBlocks v-if="outPreview?.kind === 'docx'" :blocks="outPreview.blocks" />
+            <SheetView v-else-if="outPreview?.kind === 'xlsx'" :sheets="outPreview.sheets" />
+            <SlidesView v-else-if="outPreview?.kind === 'pptx'" :deck="outPreview.deck" />
             <div v-else class="ghost"><i /><i /><i class="short" /></div>
           </div>
         </div>
         <div class="tools">
           <button class="primary" :disabled="!output" @click="download">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v8m0 0 3-3m-3 3L5 8M3 13h10" /></svg>
-            {{ t.download }}
+            {{ t.download }} {{ kind.toUpperCase() }}
           </button>
         </div>
       </section>
@@ -409,29 +427,49 @@ onBeforeUnmount(() => {
   font-weight: 500;
   transition: border-color 0.15s, color 0.15s, background 0.15s;
 }
+.samples button, .switch { cursor: pointer; }
 .samples button:hover { color: var(--vp-c-text-1); border-color: var(--vp-c-text-3); }
 .samples button.on { color: var(--vp-c-brand-1); border-color: var(--vp-c-brand-1); background: var(--vp-c-brand-soft); }
 .samples .own { border-style: dashed; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .samples svg, .primary svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-.samples button:focus-visible, .primary:focus-visible, .link:focus-visible, select:focus-visible {
+.samples button:focus-visible, .primary:focus-visible, .link:focus-visible {
   outline: 2px solid var(--vp-c-brand-1);
   outline-offset: 2px;
 }
 
 .opts { display: flex; align-items: center; gap: 14px; font-size: 13.5px; color: var(--vp-c-text-2); }
-.seg select {
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   height: 34px;
-  padding: 0 28px 0 12px;
-  border: 1px solid var(--vp-c-border);
-  border-radius: 8px;
-  background: var(--vp-c-bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%239aa3af' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 8px center / 14px;
-  appearance: none;
-  font: 500 13px var(--vp-font-family-mono);
-  color: var(--vp-c-text-1);
-  cursor: pointer;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--vp-c-text-2);
 }
-.check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
-.check input { accent-color: var(--vp-c-brand-1); }
+.switch:hover { color: var(--vp-c-text-1); }
+.track {
+  position: relative;
+  width: 32px;
+  height: 18px;
+  border-radius: 999px;
+  border: 1px solid var(--vp-c-border);
+  background: var(--vp-c-bg-soft);
+  transition: background 0.15s, border-color 0.15s;
+}
+.knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--vp-c-text-3);
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), background 0.15s;
+}
+.switch[aria-checked='true'] .track { background: var(--vp-c-brand-3); border-color: var(--vp-c-brand-3); }
+.switch[aria-checked='true'] .knob { transform: translateX(14px); background: #fff; }
+.switch:focus-visible { outline: 2px solid var(--vp-c-brand-1); outline-offset: 2px; }
 
 /* ---- bench: template → data → result ---- */
 .bench {
@@ -468,9 +506,25 @@ onBeforeUnmount(() => {
   color: #fff;
   flex: none;
 }
-.word { background: #2b5797; }
+.b-docx { background: #2b5797; }
+.b-xlsx { background: #1f7a4d; }
+.b-pptx { background: #c4462a; }
 .js { background: #5b6470; }
-.out { background: #2b5797; }
+.mini {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  font: 700 9.5px/1 var(--vp-font-family-base);
+  color: #fff;
+  flex: none;
+}
+/* Spreadsheets fill the sheet edge to edge; slides sit on a grey desk. */
+.sheet.xlsx { padding: 0; overflow: hidden; }
+.sheet.xlsx .ink { height: 100%; }
+.sheet.pptx { background: #eef0f3; padding: 18px; }
+.dark .sheet.pptx { background: #0f1217; }
 
 /* A sheet of paper. In the dark theme the sheet turns dark and its ink is
    inverted with the hue kept (rotated back), so the file's own colours,
@@ -493,6 +547,9 @@ onBeforeUnmount(() => {
 }
 .dark .ink { filter: invert(0.9) hue-rotate(180deg); }
 .dark .ink :deep(img) { filter: invert(1) hue-rotate(180deg); }
+/* Slides keep their own colours, like pictures: inverting a dark slide
+   would light it up. */
+.dark .sheet.pptx .ink, .dark .sheet.pptx .ink :deep(img) { filter: none; }
 .sheet.result { transition: opacity 0.2s; }
 .sheet.stale { opacity: 0.55; }
 .ghost { display: flex; flex-direction: column; gap: 12px; padding-top: 8px; }

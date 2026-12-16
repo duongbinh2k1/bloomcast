@@ -1,0 +1,33 @@
+{
+  "company": "Công ty TNHH Nội thất Gỗ Việt",
+  "month": "Tháng 11/2026",
+  "prepared": "2026-12-02",
+  "target": 1500000000,
+  "note": "Doanh thu do công thức của bảng tính tự tính.",
+  "lines": [
+    {
+      "product": "Bàn làm việc gỗ sồi",
+      "region": "Hà Nội",
+      "units": 42,
+      "price": 4590000
+    },
+    {
+      "product": "Ghế công thái học",
+      "region": "TP.HCM",
+      "units": 85,
+      "price": 3250000
+    },
+    {
+      "product": "Kệ sách 5 tầng",
+      "region": "Đà Nẵng",
+      "units": 37,
+      "price": 1890000
+    },
+    {
+      "product": "Đèn bàn LED",
+      "region": "Hà Nội",
+      "units": 160,
+      "price": 450000
+    }
+  ]
+}

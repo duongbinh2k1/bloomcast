@@ -1,0 +1,33 @@
+{
+  "company": "Northwind Studio",
+  "month": "November 2026",
+  "prepared": "2026-12-02",
+  "target": 60000,
+  "note": "Revenue is computed by the spreadsheet's own formulas.",
+  "lines": [
+    {
+      "product": "Desk lamp, brass",
+      "region": "North",
+      "units": 120,
+      "price": 84.5
+    },
+    {
+      "product": "Oak side table",
+      "region": "West",
+      "units": 38,
+      "price": 329
+    },
+    {
+      "product": "Linen cushion set",
+      "region": "North",
+      "units": 210,
+      "price": 42
+    },
+    {
+      "product": "Wall clock, walnut",
+      "region": "South",
+      "units": 64,
+      "price": 118
+    }
+  ]
+}

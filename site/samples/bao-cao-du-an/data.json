@@ -1,0 +1,57 @@
+{
+  "project": "Ứng dụng đặt lịch khám",
+  "period": "Sprint 14, tháng 12/2026",
+  "owner": "Nhóm sản phẩm",
+  "done": 46,
+  "total": 58,
+  "spent": 425000000,
+  "on_track": true,
+  "launch": "2027-02-15",
+  "generated": "2026-12-16",
+  "workstreams": [
+    {
+      "name": "Thanh toán trực tuyến",
+      "lead": "Nguyễn Thu Hà",
+      "progress": 80,
+      "tasks": [
+        {
+          "name": "Màn hình thanh toán",
+          "owner": "Hà",
+          "due": "2026-12-20"
+        },
+        {
+          "name": "Lưu thẻ",
+          "owner": "Minh",
+          "due": "2027-01-08"
+        }
+      ]
+    },
+    {
+      "name": "Chế độ ngoại tuyến",
+      "lead": "Trần Quốc Bảo",
+      "progress": 55,
+      "tasks": [
+        {
+          "name": "Hàng đợi đồng bộ",
+          "owner": "Bảo",
+          "due": "2027-01-15"
+        },
+        {
+          "name": "Màn hình xung đột",
+          "owner": "Lan",
+          "due": "2027-01-22"
+        },
+        {
+          "name": "Thử nghiệm thực tế",
+          "owner": "Bảo",
+          "due": "2027-02-01"
+        }
+      ]
+    }
+  ],
+  "next_steps": [
+    "Chốt nội dung màn thanh toán trước 19/12",
+    "Chọn quy tắc xử lý xung đột",
+    "Đặt lịch duyệt trên kho ứng dụng"
+  ]
+}
