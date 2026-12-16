@@ -330,7 +330,15 @@ pub(crate) async fn lint_report(
         if !data.is_null() {
             diagnostics.extend(engine.validate(&compiled, &data));
         }
-        diagnostics.extend(converters.gaps(&bytes).iter().map(gap));
+        // A gap belongs to the whole package: point at its main part.
+        let part = if compiled.is_spreadsheet() {
+            "xl/workbook.xml"
+        } else if compiled.is_presentation() {
+            "ppt/presentation.xml"
+        } else {
+            "word/document.xml"
+        };
+        diagnostics.extend(converters.gaps(&bytes).iter().map(|g| gap(g, part)));
         diagnostics
     })
     .await
@@ -362,7 +370,7 @@ pub(crate) async fn schema(
 }
 
 /// W201 for one feature a PDF backend cannot lay out.
-fn gap(gap: &bloomcast_convert::Gap) -> Diagnostic {
+fn gap(gap: &bloomcast_convert::Gap, part: &str) -> Diagnostic {
     let then = match gap.next {
         Some(next) => format!("engine=auto converts the PDF with {next} instead"),
         None => format!(
@@ -377,7 +385,7 @@ fn gap(gap: &bloomcast_convert::Gap) -> Diagnostic {
             gap.backend, gap.description, gap.feature
         ),
         location: bloomcast_core::Location {
-            part: "word/document.xml".to_string(),
+            part: part.to_string(),
             paragraph: 0,
             table: None,
             snippet: String::new(),

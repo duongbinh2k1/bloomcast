@@ -347,6 +347,7 @@ dependencies = [
  "base64 0.23.1",
  "bloomcast-convert",
  "bloomcast-core",
+ "bloomcast-ooxml",
  "bloomcast-typst",
  "reqwest",
  "serde",

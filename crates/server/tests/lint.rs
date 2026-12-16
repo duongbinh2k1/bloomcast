@@ -267,3 +267,73 @@ async fn lint_reports_what_pdf_backends_cannot_lay_out() {
         "{message}"
     );
 }
+
+/// The spreadsheet fixture's template, its formula `E6+E7` replaced.
+fn spreadsheet(formula: &str) -> String {
+    let path = format!(
+        "{}/../../fixtures/spreadsheet-report/template.xlsx",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let mut package =
+        bloomcast_ooxml::Package::read(&std::fs::read(path).unwrap(), &Default::default()).unwrap();
+    let sheet = "xl/worksheets/sheet1.xml";
+    let xml = String::from_utf8(package.part(sheet).unwrap().to_vec()).unwrap();
+    let xml = xml.replace("<f>E6+E7</f>", &format!("<f>{formula}</f>"));
+    package.set_part(sheet, xml.into_bytes()).unwrap();
+    b64(&package.write().unwrap())
+}
+
+#[tokio::test]
+async fn auto_engine_prints_spreadsheets_with_typst() {
+    let (url, seen) = fake_gotenberg((200, b"%PDF-fake"), Duration::ZERO).await;
+    let fonts = bloomcast_typst::FontSet::from_data(typst_assets::fonts().map(|f| f.to_vec()));
+    let converters = Router::default()
+        .with(Arc::new(
+            Gotenberg::new(&url, Duration::from_secs(10)).unwrap(),
+        ))
+        .with(Arc::new(bloomcast_typst::TypstConverter::new(fonts)))
+        .auto_order(["typst", "libreoffice"]);
+    let router = app(converters, config());
+    let data: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(format!(
+            "{}/../../fixtures/spreadsheet-report/data.json",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let request = json!({
+        "template": {"inline": spreadsheet("E6+E7")},
+        "data": data,
+        "output": "pdf",
+    });
+    let reply = call(router.clone(), post_json("/v1/render", &request)).await;
+    assert_eq!(reply.status, StatusCode::OK);
+    assert_eq!(reply.header("x-bloomcast-engine"), "typst");
+    assert!(reply.body.starts_with(b"%PDF-"));
+    assert!(seen.lock().unwrap().is_empty());
+
+    // A function the backend cannot compute: LibreOffice prints it.
+    let unknown = spreadsheet("NOSUCHFN(E6)");
+    let request = json!({
+        "template": {"inline": unknown},
+        "data": data,
+        "output": "pdf",
+    });
+    let reply = call(router.clone(), post_json("/v1/render", &request)).await;
+    assert_eq!(reply.status, StatusCode::OK);
+    assert_eq!(reply.header("x-bloomcast-engine"), "libreoffice");
+    assert!(reply.header("x-bloomcast-fallback").contains("formulas"));
+
+    // The lint names the gap, at the workbook.
+    let report = call(
+        router,
+        post_json("/v1/lint", &json!({"template": {"inline": unknown}})),
+    )
+    .await
+    .json();
+    let w201 = &report["warnings"][0];
+    assert_eq!(w201["code"], "W201", "{report}");
+    assert_eq!(w201["location"]["part"], "xl/workbook.xml");
+}

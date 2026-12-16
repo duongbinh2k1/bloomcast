@@ -35,6 +35,7 @@ zip.workspace = true
 [dev-dependencies]
 typst-assets = { version = "=0.15.1", features = ["fonts"] }
 tower.workspace = true
+bloomcast-ooxml.workspace = true
 
 [lints]
 workspace = true
