@@ -6,6 +6,9 @@ All notable changes to this project. The format follows
 
 ## [Unreleased]
 
+### Added
+- The Typst backend draws charts in all three formats: column, bar, line, area, pie and doughnut charts (clustered, stacked and 100% stacked), with titles, legends, axes on an Excel-like automatic scale, gridlines, number formats, data labels and theme colours. Slides, documents (in line or anchored) and sheets (two-cell and one-cell anchors, cut at column page breaks) place the chart in its frame; on a sheet the series read the computed cells rather than the stale cache. `engine=auto` now keeps these documents on Typst; 3-D, scatter, radar, stock and other kinds still fall back to LibreOffice (`charts`).
+
 ### Docs
 - Every language is documented with its install line: the API guide opens with a table of the five (Rust, Node, Python, Java, browser WASM) and gains a Rust section; the quickstart lists the Java jar; the README shows the same render in Node, Python, Java and Rust. The Python package (PyPI page) and the Java binding get their own README.
 

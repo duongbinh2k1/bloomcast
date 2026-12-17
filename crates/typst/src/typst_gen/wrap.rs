@@ -115,7 +115,7 @@ impl Generator<'_> {
             pt(bottom),
             pt(placed.x),
             pt(placed.y),
-            image_call(placed.image)
+            image_call(placed.image, self.fonts)
         );
         if wrap.kind == WrapKind::TopAndBottom {
             let _ = writeln!(self.out, "#{picture}");

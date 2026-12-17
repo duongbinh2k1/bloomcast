@@ -4,10 +4,14 @@
 use std::fmt::Write;
 
 use super::{Generator, pt, string};
+use crate::fonts::FontSet;
 use crate::model::{
-    Anchor, Block, Floating, HeaderFooters, Image, PageSetup, Placement, Position, PositionFrom,
-    Section, SectionStart,
+    Anchor, Block, ChartPart, Floating, HeaderFooters, Image, PageSetup, Placement, Position,
+    PositionFrom, Section, SectionStart,
 };
+use crate::sheet::style::Theme;
+use crate::slides::colour::Palette;
+use crate::styles::ThemeFonts;
 
 impl Generator<'_> {
     /// Starts section `index`: its page setup, columns, header and footer,
@@ -187,7 +191,10 @@ fn section_label(index: usize) -> String {
 }
 
 /// `image(...)` for a picture of the document at its Word size.
-pub(super) fn image_call(image: &Image) -> String {
+pub(super) fn image_call(image: &Image, fonts: &FontSet) -> String {
+    if let Some(chart) = &image.chart {
+        return chart_call(chart, image.width, image.height, fonts);
+    }
     format!(
         "image({}, width: {}, height: {}, fit: \"stretch\")",
         string(&image.path),
@@ -196,15 +203,36 @@ pub(super) fn image_call(image: &Image) -> String {
     )
 }
 
+/// A chart in a document, drawn with the document theme's colours and
+/// fonts; an empty box if it cannot be read (`chart::check` passed it).
+fn chart_call(chart: &ChartPart, width: f64, height: f64, fonts: &FontSet) -> String {
+    let theme = chart
+        .theme
+        .as_deref()
+        .and_then(|bytes| crate::xml::parse("theme", bytes).ok());
+    let palette = Palette::new(Theme::read(theme.as_ref()), None);
+    let theme_fonts = ThemeFonts::read(theme.as_ref());
+    let host = crate::chart::Host {
+        fonts,
+        palette: &palette,
+        major: theme_fonts.major.as_deref(),
+        minor: theme_fonts.minor.as_deref(),
+        size: 10.0,
+        cells: None,
+    };
+    crate::chart::markup(&chart.part, &chart.xml, width, height, &host)
+        .unwrap_or_else(|_| format!("box(width: {}, height: {})", pt(width), pt(height)))
+}
+
 /// Typst draws nothing for a zero size; Word still shows a hairline.
 const MIN_IMAGE_SIZE: f64 = 0.5;
 
 /// A floating picture, placed from the top-left of its paragraph's block
 /// (column and paragraph) or, through `here()`, from the page or margin.
-pub(super) fn anchor_code(anchor: &Anchor, page: &PageSetup) -> String {
+pub(super) fn anchor_code(anchor: &Anchor, page: &PageSetup, fonts: &FontSet) -> String {
     let (width, height) = anchor.content.size();
     let image = match &anchor.content {
-        Floating::Image(image) => image_call(image),
+        Floating::Image(image) => image_call(image, fonts),
         Floating::Line(line) => {
             let (from, to) = if line.rising {
                 (

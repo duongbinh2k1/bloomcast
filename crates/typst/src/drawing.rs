@@ -26,6 +26,8 @@ pub enum Drawing {
     Picture(Picture),
     /// A floating straight line (`prstGeom` line or straight connector).
     Line(Line, (Position, Position)),
+    /// A chart: `embed` names the chart part (`c:chart/@r:id`).
+    Chart(Picture),
     /// A shape, chart, diagram or linked picture.
     Other,
 }
@@ -50,16 +52,28 @@ pub fn read(drawing: &Element) -> Drawing {
             position(frame.child("positionV")),
         )
     });
+    let wrap = if frame.name == "anchor" {
+        wrap(frame)
+    } else {
+        None
+    };
+    let chart = descendant(frame, "graphicData")
+        .filter(|g| g.attr("uri").is_some_and(|u| u.ends_with("/chart")))
+        .and_then(crate::chart::relationship);
+    if let Some(id) = chart {
+        return Drawing::Chart(Picture {
+            embed: id.to_string(),
+            width: size("cx"),
+            height: size("cy"),
+            anchor,
+            wrap,
+        });
+    }
     let Some(embed) = descendant(frame, "blip").and_then(|b| b.attr("embed")) else {
         return match (line(frame, size("cx"), size("cy")), anchor) {
             (Some(line), Some(anchor)) => Drawing::Line(line, anchor),
             _ => Drawing::Other,
         };
-    };
-    let wrap = if frame.name == "anchor" {
-        wrap(frame)
-    } else {
-        None
     };
     Drawing::Picture(Picture {
         embed: embed.to_string(),

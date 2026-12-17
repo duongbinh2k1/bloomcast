@@ -65,15 +65,29 @@ cargo bench -p bloomcast-core --bench render -- --baseline main        # after i
 
 CI only builds them (`cargo clippy --all-targets`): shared runners vary too much for timings to gate a merge, so compare against a saved baseline on one machine before merging a change to the renderer or the Typst backend.
 
-Measured 2026-12-13 (engine and bindings on an Apple M1 Pro; server in a 4-CPU, 6 GB podman VM, `ab`, no failed requests):
+Measured 2026-12-17 (engine on an Apple M1 Pro; server built from source and run in a 4-CPU, 6 GB podman VM with Gotenberg beside it as in `docker/compose.libreoffice.yaml`; `ab` with 8 requests at a time, the same request repeated for 20 s, or 40 s through LibreOffice; no failed requests; compile and render measured 2026-12-13):
 
 | What | Small one-page document | 1,000-row table |
 |---|---|---|
 | compile | 0.3 ms | 0.15 ms |
 | render (compiled template) | 0.18 ms | 7.8 ms |
-| Typst → PDF, in process | 1.4 ms | 160 ms |
-| Server, DOCX out | ~2,100 req/s, p50 6 ms | ~154 req/s, p50 51 ms |
-| Server, PDF through Typst | ~630 req/s, p50 21 ms | ~13 req/s, p50 226 ms |
-| Server, PDF through LibreOffice | ~9 req/s, p50 775 ms | ~1.3 req/s, p50 2.9 s |
+| Typst → PDF, in process | 4.6 ms | 199 ms |
+| Server, DOCX out | ~870–1,020 req/s, p50 3 ms | ~250 req/s, p50 31 ms |
+| Server, PDF through Typst | ~560 req/s, p50 13 ms | ~18 req/s, p50 390 ms |
+| Server, PDF through LibreOffice | ~26 req/s, p50 235 ms | ~1.6 req/s, p50 4.8 s |
+
+PDF of every format, same run. "In process" is `topdf --repeat 20` on the rendered file (warm fonts); the chart files are sample files made with python-pptx and XlsxWriter, not kept in the repo.
+
+| Input | Typst, in process | Server through Typst (req/s, p50, p95) | Server through LibreOffice (req/s, p50, p95) | Typst faster |
+|---|---|---|---|---|
+| Invoice, DOCX, 1 page (`invoice-basic`) | 4.6 ms | 561, 13 ms, 22 ms | 26.2, 235 ms, 632 ms | ×21 |
+| 1,000-row table, DOCX, 17 pages (`large-table`) | 199 ms | 18.4, 390 ms, 590 ms | 1.6, 4.8 s, 5.3 s | ×11 |
+| Report, XLSX, 1 page (`spreadsheet-report`) | 2.8 ms | 532, 14 ms, 21 ms | 23.3, 287 ms, 625 ms | ×23 |
+| Slides, PPTX, 5 slides (`presentation-slides`) | 2.9 ms | 442, 17 ms, 25 ms | 17.9, 381 ms, 752 ms | ×25 |
+| 3 charts in a DOCX, 2 pages | 3.0 ms | 485, 15 ms, 25 ms | 6.1, 1.2 s, 1.7 s | ×79 |
+| 3 charts on a sheet, XLSX, 2 pages | 6.0 ms | 772, 9 ms, 14 ms | 10.8, 594 ms, 2.0 s | ×72 |
+| 8 charts, PPTX, 8 slides | 7.8 ms | 267, 29 ms, 40 ms | 3.6, 2.1 s, 2.7 s | ×74 |
+
+Through Typst the server is bound by its CPUs (one conversion per CPU); LibreOffice runs one conversion at a time per Gotenberg instance and is slowest on charts.
 
 The Node and Python bindings render as fast as Rust (same code; the call costs microseconds), and run renders in parallel (`renderAsync`; Python releases the GIL). Server numbers include HTTP, JSON and base64; each request is rendered, nothing is cached but the compiled template.

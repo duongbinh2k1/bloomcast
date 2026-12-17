@@ -4,6 +4,7 @@
 //! Written for bloomcast, using office2pdf (Apache-2.0) as a reading reference
 //! only (docs/en/notes/office2pdf.md); no code is copied from it.
 
+mod chart;
 mod drawing;
 mod fonts;
 pub mod model;
@@ -117,7 +118,8 @@ pub fn describe(feature: &str) -> &'static str {
         "footnotes" => "a footnote inside a footnote, with a custom mark, or missing",
         "frames" => "a frame Typst cannot place (from the page, centred or without a width)",
         "images" => "a picture that cannot be read",
-        "shapes" => "a shape, text box, chart, SmartArt or WordArt",
+        "charts" => chart::DESCRIPTION,
+        "shapes" => "a shape, text box, SmartArt or WordArt",
         "symbols" => "a symbol character (Insert → Symbol)",
         "text-wrap" => {
             "text wrapped around a picture in a table cell, header or footer, or centred or placed from the page"

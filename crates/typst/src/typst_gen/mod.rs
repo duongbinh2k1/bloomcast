@@ -391,7 +391,7 @@ impl Generator<'_> {
         let anchors: String = paragraph
             .anchors
             .iter()
-            .map(|a| anchor_code(a, &self.page))
+            .map(|a| anchor_code(a, &self.page, self.fonts))
             .collect();
         let mut double = false;
         let decoration = decoration::block_args(props, frame, &mut double);
@@ -496,7 +496,7 @@ impl Generator<'_> {
                 self.styled(props, &family, body);
             }
             Inline::Image(image) => {
-                let _ = write!(self.out, "#box({})", image_call(image));
+                let _ = write!(self.out, "#box({})", image_call(image, self.fonts));
             }
             Inline::LineBreak => self.out.push_str("#linebreak()"),
             Inline::Tab(_) => {

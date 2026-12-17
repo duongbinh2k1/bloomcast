@@ -11,7 +11,7 @@
 //! charts, SmartArt, embedded objects, vertical text and media are
 //! reported, so `engine=auto` can pass the deck to LibreOffice.
 
-mod colour;
+pub(crate) mod colour;
 mod geometry;
 mod render;
 mod shape;
@@ -309,7 +309,7 @@ pub fn generate(deck: &Deck, fonts: &FontSet) -> Generated {
 pub fn describe(feature: &str) -> Option<&'static str> {
     Some(match feature {
         "shapes" => "a shape other than a rectangle, rounded rectangle, ellipse or line",
-        "charts" => "a chart",
+        "charts" => crate::chart::DESCRIPTION,
         "diagrams" => "a SmartArt diagram",
         "ole-objects" => "an embedded object without a picture",
         "vertical-text" => "vertical or stacked text",

@@ -96,7 +96,10 @@ pub fn workbook(xlsx: &[u8], fonts: &FontSet) -> Result<Workbook, Error> {
             masters: HashMap::new(),
             followers: Vec::new(),
         };
-        let sheet = reader.sheet(&xml, name, visible);
+        let mut sheet = reader.sheet(&xml, name, visible);
+        if visible && let Some(id) = xml.child("drawing").and_then(|d| d.attr("id")) {
+            sheet.charts = super::drawing::read(&package, &rel.target, id, &mut book.unsupported);
+        }
         book.sheets.push(sheet);
     }
     book.styles = styles;
@@ -304,9 +307,6 @@ impl SheetReader<'_> {
             sheet.footer = hf.child("oddFooter").map(Element::text);
         }
         if visible {
-            if root.child("drawing").is_some() {
-                self.book.unsupported.insert("drawings");
-            }
             if root.child("legacyDrawingHF").is_some() {
                 self.book.unsupported.insert("header-fields");
             }

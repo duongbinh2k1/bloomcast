@@ -8,10 +8,11 @@
 //! LibreOffice.
 
 mod conditional;
+pub(crate) mod drawing;
 mod formula;
 mod hf;
 pub(crate) mod layout;
-mod numfmt;
+pub(crate) mod numfmt;
 mod read;
 pub(crate) mod style;
 
@@ -178,6 +179,8 @@ pub struct Sheet {
     pub col_breaks: BTreeSet<u32>,
     pub header: Option<String>,
     pub footer: Option<String>,
+    /// Charts anchored to the sheet's cells.
+    pub charts: Vec<drawing::SheetChart>,
 }
 
 impl Sheet {
@@ -300,7 +303,7 @@ pub fn generate(workbook: &Workbook, fonts: &FontSet) -> Generated {
 /// What a spreadsheet feature name means, for template authors.
 pub fn describe(feature: &str) -> Option<&'static str> {
     Some(match feature {
-        "drawings" => "a chart, picture or shape on a worksheet",
+        "drawings" => "a picture or shape on a worksheet",
         "formulas" => "a formula with a function or reference the Typst backend cannot compute",
         "number-formats" => {
             "a number format the Typst backend cannot show (fractions, other calendars)"

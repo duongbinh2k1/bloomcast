@@ -14,7 +14,7 @@ use super::numfmt;
 use super::style::{
     self, Dash, Dxf, Edge, Font, Format, Horizontal, Rgb, Script, Underline, Vertical,
 };
-use super::{Area, Sheet, Workbook, conditional};
+use super::{Area, Sheet, Workbook, conditional, drawing};
 use crate::fonts::FontSet;
 
 pub struct Generated {
@@ -80,6 +80,7 @@ pub fn generate(book: &Workbook, fonts: &FontSet) -> Generated {
         unsupported: book.unsupported.clone(),
         evaluator: Evaluator::new(book),
         pages: 0,
+        overlays: HashMap::new(),
     };
     g.out.push_str(
         "#set text(top-edge: \"ascender\", bottom-edge: \"descender\", hyphenate: false, lang: \"en\")\n\
@@ -101,6 +102,9 @@ pub fn generate(book: &Workbook, fonts: &FontSet) -> Generated {
     }
 }
 
+/// Something drawn over a cell: its offset (scaled points) and markup.
+type Overlay = (f64, f64, String);
+
 struct Gen<'a> {
     book: &'a Workbook,
     fonts: &'a FontSet,
@@ -109,6 +113,9 @@ struct Gen<'a> {
     approximations: BTreeSet<&'static str>,
     unsupported: BTreeSet<&'static str>,
     evaluator: Evaluator<'a, Workbook>,
+    /// Charts to draw from a cell: (sheet, row, column) of the table cell
+    /// they start in → their offset from it, size and the chart part.
+    overlays: HashMap<(usize, u32, u32), Vec<Overlay>>,
     /// Blocks of pages written so far.
     pages: usize,
 }
@@ -185,6 +192,103 @@ impl Gen<'_> {
                 for chunk in &chunks {
                     self.block(index, sheet, group, chunk, scale);
                 }
+            }
+        }
+    }
+
+    /// The part of each chart that falls in this table's columns and rows,
+    /// drawn from the first of its cells there (a merged range's first
+    /// cell) and clipped at the table's last column, as Excel cuts a chart
+    /// at a page's edge.
+    fn chart_overlays(
+        &mut self,
+        block: &Block<'_>,
+        spans: &HashMap<(usize, usize), (usize, usize, Area)>,
+    ) {
+        let sheet = block.sheet;
+        let s = block.scale;
+        let rows: Vec<u32> = block.header.iter().chain(&block.rows).copied().collect();
+        for (n, chart) in sheet.charts.iter().enumerate() {
+            let (end_row, end_col) = drawing::chart_end(sheet, chart);
+            let col = block
+                .cols
+                .iter()
+                .copied()
+                .find(|c| (chart.from.col..=end_col).contains(c));
+            let row = rows
+                .iter()
+                .copied()
+                .find(|r| (chart.from.row..=end_row).contains(r));
+            let (Some(mut col), Some(mut row)) = (col, row) else {
+                continue;
+            };
+            let (w, h) = drawing::chart_size(sheet, chart);
+            // The chart's corner from the cell's, negative when it starts
+            // on an earlier page.
+            let before = |from: u32, to: u32, size: &dyn Fn(u32) -> f64| {
+                if to >= from {
+                    -drawing::span(from, to, size)
+                } else {
+                    drawing::span(to, from, size)
+                }
+            };
+            let mut x =
+                chart.from.dx + before(chart.from.col, col, &|c| drawing::col_width(sheet, c));
+            let mut y =
+                chart.from.dy + before(chart.from.row, row, &|r| drawing::row_height(sheet, r));
+            // A cell inside a merged range: draw from the range's first cell.
+            if let Some((_, _, area)) = spans
+                .values()
+                .find(|(_, _, a)| a.contains(row, col) && (a.top, a.left) != (row, col))
+            {
+                x += drawing::span(area.left, col, |c| drawing::col_width(sheet, c));
+                y += drawing::span(area.top, row, |r| drawing::row_height(sheet, r));
+                (row, col) = (area.top, area.left);
+            }
+            // Visible from the cell to the table's right edge.
+            let last = block.cols.last().copied().unwrap_or(col);
+            let clip = drawing::span(col, last + 1, |c| drawing::col_width(sheet, c));
+            let mut markup = self.chart_markup(block.index, n, w, h);
+            if (s - 1.0).abs() > 1e-6 {
+                markup = format!(
+                    "scale({}%, origin: top + left, reflow: true, {markup})",
+                    (s * 10_000.0).round() / 100.0
+                );
+            }
+            let body = format!(
+                "box(width: {}, height: {}, clip: true, place(top + left, dx: {}, {markup}))",
+                pt(clip * s),
+                pt(h * s),
+                pt(x.min(clip) * s),
+            );
+            self.overlays
+                .entry((block.index, row, col))
+                .or_default()
+                .push((0.0, y * s, body));
+        }
+    }
+
+    /// Chart `n` of sheet `index` drawn `w` × `h` points, with the
+    /// workbook's theme and default font and its cells' current values.
+    fn chart_markup(&mut self, index: usize, n: usize, w: f64, h: f64) -> String {
+        let book = self.book;
+        let chart = &book.sheets[index].charts[n];
+        let palette = crate::slides::colour::Palette::new(book.theme.clone(), None);
+        let default_font = book.styles.default_font();
+        let lookup = |reference: &str| drawing::cells(book, index, reference);
+        let host = crate::chart::Host {
+            fonts: self.fonts,
+            palette: &palette,
+            major: default_font.name.as_deref(),
+            minor: default_font.name.as_deref(),
+            size: 10.0,
+            cells: Some(&lookup),
+        };
+        match crate::chart::markup(&chart.part, &chart.xml, w, h, &host) {
+            Ok(markup) => markup,
+            Err(feature) => {
+                self.unsupported.insert(feature);
+                format!("box(width: {}, height: {})", pt(w), pt(h))
             }
         }
     }
@@ -408,6 +512,7 @@ impl Gen<'_> {
             covered.remove(&(x0, y0));
             spans.insert((x0, y0), (colspan, rowspan, *merge));
         }
+        self.chart_overlays(block, &spans);
         let mut header_cells = String::new();
         let mut body_cells = String::new();
         for (y, &row) in all_rows.iter().enumerate() {
@@ -504,7 +609,12 @@ impl Gen<'_> {
         let has_border = [border.left, border.right, border.top, border.bottom]
             .iter()
             .any(|e| e.width > 0.0);
-        if text.is_none() && fill.is_none() && !has_border && strut.is_none() {
+        let overlays = self
+            .overlays
+            .remove(&(block.index, row, col))
+            .unwrap_or_default();
+        if text.is_none() && fill.is_none() && !has_border && strut.is_none() && overlays.is_empty()
+        {
             return None;
         }
         let width: f64 = block.cols[x..x + colspan]
@@ -535,6 +645,8 @@ impl Gen<'_> {
             let _ = write!(attrs, ", stroke: ({strokes})");
         }
         let mut content = String::new();
+        // The text's inset moves what the cell holds; charts undo it.
+        let mut inset = (0.0, 0.0);
         if let Some(text) = text {
             let horizontal = match format.horizontal {
                 Horizontal::General if text.centred => "center",
@@ -566,6 +678,7 @@ impl Gen<'_> {
                 pt(pad_right),
                 pt(PAD_Y * s)
             );
+            inset = (pad_left, PAD_Y * s);
             let avail = (width - pad_left - pad_right).max(0.0);
             content = self.content(
                 block, x, y, colspan, &text, &format, avail, height, horizontal, vertical,
@@ -573,6 +686,14 @@ impl Gen<'_> {
             if format.horizontal == Horizontal::Justify {
                 content = format!("#par(justify: true)[{content}]");
             }
+        }
+        for (dx, dy, body) in overlays {
+            let _ = write!(
+                content,
+                "#place(top + left, dx: {}, dy: {}, {body})",
+                pt(dx - inset.0),
+                pt(dy - inset.1)
+            );
         }
         if let Some(h) = strut {
             content = if content.is_empty() {
@@ -870,11 +991,17 @@ fn used_area(book: &Workbook, sheet: &Sheet) -> Option<Area> {
             grow(&mut area, row, col, row, col);
         }
     }
-    let base = area?;
-    for merge in &sheet.merges {
-        if base.contains(merge.top, merge.left) {
-            grow(&mut area, merge.top, merge.left, merge.bottom, merge.right);
+    if let Some(base) = area {
+        for merge in &sheet.merges {
+            if base.contains(merge.top, merge.left) {
+                grow(&mut area, merge.top, merge.left, merge.bottom, merge.right);
+            }
         }
+    }
+    // Charts print with the cells under them.
+    for chart in &sheet.charts {
+        let (bottom, right) = drawing::chart_end(sheet, chart);
+        grow(&mut area, chart.from.row, chart.from.col, bottom, right);
     }
     area
 }

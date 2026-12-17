@@ -65,15 +65,29 @@ cargo bench -p bloomcast-core --bench render -- --baseline main        # sau khi
 
 CI chỉ build chúng (`cargo clippy --all-targets`): máy chạy CI dùng chung dao động quá nhiều để thời gian chặn được merge, nên hãy so với baseline đã lưu trên cùng một máy trước khi merge thay đổi ở renderer hoặc backend Typst.
 
-Đo ngày 2026-12-13 (engine và binding trên Apple M1 Pro; server trong máy ảo podman 4 CPU, 6 GB, đo bằng `ab`, không request nào lỗi):
+Đo ngày 2026-12-17 (engine trên Apple M1 Pro; server build từ mã nguồn, chạy trong máy ảo podman 4 CPU, 6 GB, Gotenberg chạy cạnh như `docker/compose.libreoffice.yaml`; `ab` với 8 request cùng lúc, lặp cùng một request trong 20 s, hoặc 40 s khi qua LibreOffice; không request nào lỗi; compile và render đo ngày 2026-12-13):
 
 | Việc | Tài liệu nhỏ một trang | Bảng 1.000 dòng |
 |---|---|---|
 | compile | 0,3 ms | 0,15 ms |
 | render (template đã compile) | 0,18 ms | 7,8 ms |
-| Typst → PDF, trong tiến trình | 1,4 ms | 160 ms |
-| Server, xuất DOCX | ~2.100 req/s, p50 6 ms | ~154 req/s, p50 51 ms |
-| Server, PDF qua Typst | ~630 req/s, p50 21 ms | ~13 req/s, p50 226 ms |
-| Server, PDF qua LibreOffice | ~9 req/s, p50 775 ms | ~1,3 req/s, p50 2,9 s |
+| Typst → PDF, trong tiến trình | 4,6 ms | 199 ms |
+| Server, xuất DOCX | ~870–1.020 req/s, p50 3 ms | ~250 req/s, p50 31 ms |
+| Server, PDF qua Typst | ~560 req/s, p50 13 ms | ~18 req/s, p50 390 ms |
+| Server, PDF qua LibreOffice | ~26 req/s, p50 235 ms | ~1,6 req/s, p50 4,8 s |
+
+PDF của mọi định dạng, cùng lần đo. "Trong tiến trình" là `topdf --repeat 20` trên file đã render (font đã nạp sẵn); các file biểu đồ là file mẫu tạo bằng python-pptx và XlsxWriter, không nằm trong repo.
+
+| Đầu vào | Typst, trong tiến trình | Server qua Typst (req/s, p50, p95) | Server qua LibreOffice (req/s, p50, p95) | Typst nhanh hơn |
+|---|---|---|---|---|
+| Hoá đơn, DOCX, 1 trang (`invoice-basic`) | 4,6 ms | 561, 13 ms, 22 ms | 26,2, 235 ms, 632 ms | ×21 |
+| Bảng 1.000 dòng, DOCX, 17 trang (`large-table`) | 199 ms | 18,4, 390 ms, 590 ms | 1,6, 4,8 s, 5,3 s | ×11 |
+| Báo cáo, XLSX, 1 trang (`spreadsheet-report`) | 2,8 ms | 532, 14 ms, 21 ms | 23,3, 287 ms, 625 ms | ×23 |
+| Slide, PPTX, 5 slide (`presentation-slides`) | 2,9 ms | 442, 17 ms, 25 ms | 17,9, 381 ms, 752 ms | ×25 |
+| 3 biểu đồ trong DOCX, 2 trang | 3,0 ms | 485, 15 ms, 25 ms | 6,1, 1,2 s, 1,7 s | ×79 |
+| 3 biểu đồ trên trang tính, XLSX, 2 trang | 6,0 ms | 772, 9 ms, 14 ms | 10,8, 594 ms, 2,0 s | ×72 |
+| 8 biểu đồ, PPTX, 8 slide | 7,8 ms | 267, 29 ms, 40 ms | 3,6, 2,1 s, 2,7 s | ×74 |
+
+Qua Typst, server bị giới hạn bởi số CPU (mỗi CPU một lần chuyển); LibreOffice chỉ chuyển từng file một trên mỗi instance Gotenberg và chậm nhất với biểu đồ.
 
 Binding Node và Python render nhanh ngang Rust (cùng một code; mỗi lần gọi tốn vài micro giây), và chạy song song được (`renderAsync`; Python nhả GIL). Số của server gồm cả HTTP, JSON và base64; mọi request đều được render, chỉ template đã compile là được cache.

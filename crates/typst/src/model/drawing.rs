@@ -65,6 +65,17 @@ pub struct Image {
     pub path: String,
     pub width: f64,
     pub height: f64,
+    /// A chart drawn in the picture's frame instead of a file.
+    pub chart: Option<ChartPart>,
+}
+
+/// A chart part and the theme it takes its colours and fonts from.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChartPart {
+    pub part: String,
+    pub xml: std::sync::Arc<[u8]>,
+    /// The document's theme part, if any.
+    pub theme: Option<std::sync::Arc<[u8]>>,
 }
 
 /// A picture or line placed relative to its paragraph, the margin or the page.

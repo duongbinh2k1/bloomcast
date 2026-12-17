@@ -186,6 +186,29 @@ impl<'a> Render<'a> {
         Some(path)
     }
 
+    /// A chart's markup at the frame's size; `Err` names what cannot be drawn.
+    pub fn chart(
+        &mut self,
+        ctx: Ctx<'a>,
+        data: &Element,
+        frame: &super::shape::Frame,
+    ) -> Result<String, &'static str> {
+        let part = crate::chart::relationship(data)
+            .and_then(|id| ctx.layer.rels.get(id))
+            .ok_or("charts")?;
+        let xml = self.deck.package.part(part).ok_or("charts")?;
+        let design = &ctx.slide.design;
+        let host = crate::chart::Host {
+            fonts: self.fonts,
+            palette: ctx.palette,
+            major: design.major.as_deref(),
+            minor: design.minor.as_deref(),
+            size: 18.0,
+            cells: None,
+        };
+        crate::chart::markup(part, xml, frame.w, frame.h, &host)
+    }
+
     /// The colour of a fill-like element, `phClr` taking `placeholder`.
     pub fn colour(
         &self,

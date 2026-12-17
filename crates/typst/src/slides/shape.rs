@@ -628,7 +628,12 @@ impl<'a> Render<'a> {
                 self.place(&frame, &format!("#place(top + left, {body})"));
             }
         } else if uri.ends_with("/chart") {
-            self.unsupported.insert("charts");
+            match self.chart(ctx, data, &frame) {
+                Ok(body) => self.place(&frame, &format!("#place(top + left, {body})")),
+                Err(feature) => {
+                    self.unsupported.insert(feature);
+                }
+            }
         } else if uri.ends_with("/diagram") {
             self.unsupported.insert("diagrams");
         } else if let Some(pic) = descendant(data, "pic") {

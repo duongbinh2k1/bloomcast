@@ -54,6 +54,9 @@ pub fn read(docx: &[u8]) -> Result<Document, Error> {
         .unwrap_or(false);
     let endnote_pr = settings.as_ref().and_then(|s| s.child("endnotePr"));
     let mut reader = Reader::new(&sheet, numbering, &package, &main);
+    reader.theme = package
+        .part(&format!("{folder}/theme/theme1.xml"))
+        .map(Into::into);
     reader.footnotes = notes("footnotes.xml", "footnote")?;
     reader.endnotes.notes = notes("endnotes.xml", "endnote")?;
     reader.endnotes.format = endnote_pr
@@ -152,6 +155,8 @@ struct Reader<'a> {
     /// The `w:sectPr` of the body paragraph just read: its section ends.
     section_end: Option<Element>,
     unsupported: BTreeSet<&'static str>,
+    /// The theme part's bytes, for the charts' colours and fonts.
+    theme: Option<std::sync::Arc<[u8]>>,
 }
 
 impl<'a> Reader<'a> {
@@ -169,6 +174,7 @@ impl<'a> Reader<'a> {
             section_end: None,
             endnotes: Endnotes::default(),
             unsupported: BTreeSet::new(),
+            theme: None,
         }
     }
 

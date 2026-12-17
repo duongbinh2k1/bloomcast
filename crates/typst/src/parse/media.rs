@@ -2,7 +2,7 @@
 
 use super::Reader;
 use crate::drawing::{self, Drawing};
-use crate::model::{Anchor, Floating, Image, Inline, Paragraph};
+use crate::model::{Anchor, ChartPart, Floating, Image, Inline, Paragraph, Position, Wrap};
 use crate::xml::Element;
 
 /// Image formats Typst can draw, by file extension.
@@ -27,6 +27,19 @@ impl Reader<'_> {
                 });
                 return;
             }
+            Drawing::Chart(picture) => {
+                let Some(chart) = self.chart_part(&picture.embed) else {
+                    return;
+                };
+                let image = Image {
+                    path: String::new(),
+                    width: picture.width,
+                    height: picture.height,
+                    chart: Some(chart),
+                };
+                place(current, image, picture.anchor, picture.wrap);
+                return;
+            }
             Drawing::Other => {
                 self.unsupported.insert("shapes");
                 return;
@@ -40,16 +53,31 @@ impl Reader<'_> {
             path,
             width: picture.width,
             height: picture.height,
+            chart: None,
         };
-        match picture.anchor {
-            None => current.inlines.push(Inline::Image(image)),
-            Some((horizontal, vertical)) => current.anchors.push(Anchor {
-                content: Floating::Image(image),
-                horizontal,
-                vertical,
-                wrap: picture.wrap,
-            }),
+        place(current, image, picture.anchor, picture.wrap);
+    }
+
+    /// The chart a relationship points at, if this backend can draw it;
+    /// otherwise reported.
+    fn chart_part(&mut self, id: &str) -> Option<ChartPart> {
+        let found = self.relationships.get(id).and_then(|part| {
+            let xml = self.package.part(part)?;
+            Some((part.clone(), xml))
+        });
+        let Some((part, xml)) = found else {
+            self.unsupported.insert("charts");
+            return None;
+        };
+        if let Err(feature) = crate::chart::check(&part, xml) {
+            self.unsupported.insert(feature);
+            return None;
         }
+        Some(ChartPart {
+            xml: xml.into(),
+            theme: self.theme.clone(),
+            part,
+        })
     }
 
     /// A legacy VML picture (`w:pict`, or an embedded object's preview in
@@ -77,6 +105,7 @@ impl Reader<'_> {
             path,
             width,
             height,
+            chart: None,
         }));
     }
 
@@ -159,6 +188,24 @@ fn css_length(value: &str) -> Option<f64> {
     };
     let length = number * factor;
     (length.is_finite() && length >= 0.0).then_some(length)
+}
+
+/// A picture in the line of text, or anchored when it has a position.
+fn place(
+    current: &mut Paragraph,
+    image: Image,
+    anchor: Option<(Position, Position)>,
+    wrap: Option<Wrap>,
+) {
+    match anchor {
+        None => current.inlines.push(Inline::Image(image)),
+        Some((horizontal, vertical)) => current.anchors.push(Anchor {
+            content: Floating::Image(image),
+            horizontal,
+            vertical,
+            wrap,
+        }),
+    }
 }
 
 #[cfg(test)]

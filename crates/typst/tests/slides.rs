@@ -208,7 +208,7 @@ fn placeholders_inherit_layout_and_master() {
 }
 
 #[test]
-fn charts_fall_back() {
+fn charts_whose_part_is_missing_fall_back() {
     let chart = slide_one().replace(
         "</p:spTree>",
         r#"<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="9" name="Chart"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="0" y="0"/><a:ext cx="100" cy="100"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="rId9"/></a:graphicData></a:graphic></p:graphicFrame></p:spTree>"#,
