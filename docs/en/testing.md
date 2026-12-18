@@ -90,4 +90,22 @@ PDF of every format, same run. "In process" is `topdf --repeat 20` on the render
 
 Through Typst the server is bound by its CPUs (one conversion per CPU); LibreOffice runs one conversion at a time per Gotenberg instance and is slowest on charts.
 
+**Measuring from macOS.** On a Mac, `ab` against `localhost:8080` goes through podman's port forwarding (gvproxy), which caps throughput and adds stalls: single requests of 1–13 s and connection resets above ~64 connections, that never happen inside the VM. The figures above come that way, so they understate the server; for the server's own numbers run `ab` from a container on the same network (`podman run --rm --network <net> -v $PWD/bench:/b httpd:2.4-alpine ab …`).
+
+**Allocator and memory** (2026-12-18, same VM, `ab` inside the podman network, alpha.5 with glibc's allocator against `main` with mimalloc; one run each, so a few percent is noise):
+
+| What | glibc (0.1.0-alpha.5) | mimalloc | mimalloc, `MIMALLOC_PURGE_DELAY=0` |
+|---|---|---|---|
+| Invoice → DOCX, 64 clients | 6,180 req/s | 6,400 req/s | 7,020 req/s |
+| Invoice → PDF (Typst), 16 clients | 1,120 req/s, p50 14 ms | 1,230 req/s, p50 13 ms | 1,230 req/s, p50 13 ms |
+| XLSX → PDF (Typst), 16 clients | 909 req/s | 1,030 req/s | 757 req/s |
+| PPTX → PDF (Typst), 16 clients | 722 req/s | 834 req/s | 797 req/s |
+| 1,000-row table → DOCX, 16 clients | 388 req/s | 472 req/s | 383 req/s |
+| 1,000-row table → PDF (Typst), 4 clients | 19.7 req/s, p50 172 ms | 26.6 req/s, p50 133 ms | 21.1 req/s, p50 173 ms |
+| Memory kept after these runs | 1,822 MB | 1,025 MB | 338 MB |
+
+- A 1,000-row table takes about 240 MB while Typst lays it out (one at a time, 140 ms each); the server lays out at most one PDF per CPU, so peaks grow with CPUs. Typst's memo cache keeps a document's layout for the next 8 conversions (`EVICT_AGE` in `crates/typst`), after which the memory is free.
+- glibc kept freed memory for good: after large tables, 2,000 more small PDFs still left 585 MB. With mimalloc it goes back to the system as work continues (211 MB after the same small PDFs), and the server is faster on every case, so the server uses mimalloc since 0.1.0-alpha.6.
+- Where memory is tight (a container limited to 1 GB or less), set `MIMALLOC_PURGE_DELAY=0`: memory is returned at once (145–340 MB after large tables), for 10–20% less throughput on large documents.
+
 The Node and Python bindings render as fast as Rust (same code; the call costs microseconds), and run renders in parallel (`renderAsync`; Python releases the GIL). Server numbers include HTTP, JSON and base64; each request is rendered, nothing is cached but the compiled template.

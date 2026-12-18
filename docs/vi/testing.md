@@ -90,4 +90,22 @@ PDF của mọi định dạng, cùng lần đo. "Trong tiến trình" là `topd
 
 Qua Typst, server bị giới hạn bởi số CPU (mỗi CPU một lần chuyển); LibreOffice chỉ chuyển từng file một trên mỗi instance Gotenberg và chậm nhất với biểu đồ.
 
+**Đo từ macOS.** Trên Mac, `ab` gọi `localhost:8080` phải đi qua phần chuyển cổng của podman (gvproxy), làm giảm throughput và có lúc treo: vài request mất 1–13 s và bị reset kết nối khi quá ~64 kết nối, những điều không xảy ra bên trong máy ảo. Các số ở trên đo theo cách đó nên thấp hơn khả năng thật của server; muốn đo đúng server, chạy `ab` từ một container cùng mạng (`podman run --rm --network <net> -v $PWD/bench:/b httpd:2.4-alpine ab …`).
+
+**Bộ cấp phát bộ nhớ và RAM** (2026-12-18, cùng máy ảo, `ab` chạy trong mạng podman, alpha.5 dùng bộ cấp phát của glibc so với `main` dùng mimalloc; mỗi bài chạy một lần nên chênh vài phần trăm là nhiễu):
+
+| Việc | glibc (0.1.0-alpha.5) | mimalloc | mimalloc, `MIMALLOC_PURGE_DELAY=0` |
+|---|---|---|---|
+| Hóa đơn → DOCX, 64 client | 6.180 req/s | 6.400 req/s | 7.020 req/s |
+| Hóa đơn → PDF (Typst), 16 client | 1.120 req/s, p50 14 ms | 1.230 req/s, p50 13 ms | 1.230 req/s, p50 13 ms |
+| XLSX → PDF (Typst), 16 client | 909 req/s | 1.030 req/s | 757 req/s |
+| PPTX → PDF (Typst), 16 client | 722 req/s | 834 req/s | 797 req/s |
+| Bảng 1.000 dòng → DOCX, 16 client | 388 req/s | 472 req/s | 383 req/s |
+| Bảng 1.000 dòng → PDF (Typst), 4 client | 19,7 req/s, p50 172 ms | 26,6 req/s, p50 133 ms | 21,1 req/s, p50 173 ms |
+| RAM còn giữ sau các bài này | 1.822 MB | 1.025 MB | 338 MB |
+
+- Bảng 1.000 dòng chiếm khoảng 240 MB khi Typst dàn trang (chạy lần lượt, mỗi file 140 ms); server dàn trang tối đa một PDF mỗi CPU nên đỉnh RAM tăng theo số CPU. Bộ nhớ đệm memo của Typst giữ phần dàn trang của một tài liệu qua 8 lần chuyển tiếp theo (`EVICT_AGE` trong `crates/typst`), sau đó bộ nhớ được giải phóng.
+- glibc giữ luôn bộ nhớ đã giải phóng: sau bảng lớn, chạy thêm 2.000 PDF nhỏ vẫn còn 585 MB. Với mimalloc, bộ nhớ trả lại hệ thống khi server tiếp tục làm việc (211 MB sau cùng số PDF nhỏ đó), và server nhanh hơn ở mọi bài, nên từ 0.1.0-alpha.6 server dùng mimalloc.
+- Khi RAM hạn chế (container giới hạn 1 GB trở xuống), đặt `MIMALLOC_PURGE_DELAY=0`: bộ nhớ được trả ngay (145–340 MB sau bảng lớn), đổi lại throughput giảm 10–20% với tài liệu lớn.
+
 Binding Node và Python render nhanh ngang Rust (cùng một code; mỗi lần gọi tốn vài micro giây), và chạy song song được (`renderAsync`; Python nhả GIL). Số của server gồm cả HTTP, JSON và base64; mọi request đều được render, chỉ template đã compile là được cache.

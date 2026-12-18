@@ -22,6 +22,8 @@ base64.workspace = true
 bloomcast-convert.workspace = true
 bloomcast-typst.workspace = true
 bloomcast-core.workspace = true
+# Returns freed memory to the system; glibc kept ~540 MB after large PDFs.
+mimalloc = { version = "0.1.52", default-features = false }
 reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true

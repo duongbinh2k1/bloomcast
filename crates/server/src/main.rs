@@ -15,6 +15,7 @@
 //! | `BLOOMCAST_JOB_MAX` | `100` | most jobs kept in memory at once |
 //! | `BLOOMCAST_WEBHOOK_HOSTS` | (none: webhooks off) | comma-separated hosts job webhooks may call, `*` for any |
 //! | `BLOOMCAST_WEBHOOK_SECRET` | (none) | signs webhook bodies: `X-Bloomcast-Signature: sha256=<HMAC-SHA256>` |
+//! | `MIMALLOC_PURGE_DELAY` | `10` (ms) | `0` returns freed memory to the system at once (less memory, slower on large documents) |
 
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -22,6 +23,11 @@ use std::time::Duration;
 
 use bloomcast_convert::{Gotenberg, Router};
 use bloomcast_server::{Config, app};
+
+/// mimalloc rather than the system allocator: laying out a large PDF takes a
+/// few hundred MB for a moment, which glibc kept after the request ended.
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 const MIB: usize = 1024 * 1024;
 
