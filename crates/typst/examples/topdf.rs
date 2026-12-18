@@ -7,6 +7,11 @@ use std::time::Instant;
 
 use bloomcast_typst::{FontSet, Mode, Options, convert};
 
+/// The server's allocator, so timings match it (the system allocator
+/// serialises threads on macOS).
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let flag = |name: &str| {

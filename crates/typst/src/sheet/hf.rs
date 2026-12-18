@@ -184,7 +184,7 @@ impl HeaderFooter {
                     Piece::Text(t) if t == "\u{0}A" => super::layout::literal(sheet),
                     Piece::Text(t) => super::layout::literal(t),
                     Piece::Page => "#context counter(page).display()".to_string(),
-                    Piece::Pages => "#context counter(page).final().first()".to_string(),
+                    Piece::Pages => super::layout::LAST_PAGE.to_string(),
                 };
                 let mut content = format!(
                     "#text(font: {}, size: {}, weight: \"{}\", style: \"{}\")[{body}]",

@@ -36,6 +36,12 @@ pub const NAME: &str = "typst";
 /// a busy server's footprint flat (a 1000-row table holds ~200 MB of layout).
 const EVICT_AGE: usize = 8;
 
+/// Workbooks printing more cells than this get an untagged PDF. Tags
+/// (the structure screen readers follow) take about 50 KB a page for a
+/// table of cells, so a 3,800-page sheet made a 165 MB PDF and tagging
+/// took most of the export time.
+const MAX_TAGGED_CELLS: usize = 20_000;
+
 #[derive(Debug, thiserror::Error, Clone, PartialEq, Eq)]
 pub enum Error {
     #[error("cannot read the package: {0}")]
@@ -180,7 +186,7 @@ pub fn convert(docx: &[u8], fonts: &Arc<FontSet>, options: Options) -> Result<Re
     }
 
     let started = Instant::now();
-    let pdf = export(&paged, options)?;
+    let pdf = export(&paged, options, true)?;
     timings.export = started.elapsed();
     Ok(Rendered {
         pdf,
@@ -208,7 +214,16 @@ pub fn convert_xlsx(
     let workbook = sheet::read(xlsx, fonts)?;
     timings.parse = started.elapsed();
     let started = Instant::now();
-    let generated = sheet::generate(&workbook, fonts);
+    // A large workbook is laid out in parts on several threads, its long
+    // tables cut into pages ahead; its PDF is untagged, as tags would tie
+    // the parts together.
+    let tagged = sheet::printed_cells(&workbook) <= MAX_TAGGED_CELLS;
+    let threads = if tagged {
+        1
+    } else {
+        std::thread::available_parallelism().map_or(1, |n| n.get())
+    };
+    let mut generated = sheet::generate(&workbook, fonts, threads > 1);
     timings.generate = started.elapsed();
     if options.mode == Mode::Strict && !generated.unsupported.is_empty() {
         return Err(Error::Unsupported(
@@ -216,10 +231,19 @@ pub fn convert_xlsx(
         ));
     }
     let started = Instant::now();
-    let paged = typeset(&generated.source, fonts, &std::collections::BTreeMap::new())?;
+    let paged = match sheet::parts::typeset_workbook(&generated, fonts, threads)? {
+        Some(paged) => paged,
+        None => {
+            // A page planned ahead overflowed (rows grew taller than
+            // estimated): Typst breaks the tables into pages instead.
+            generated = sheet::generate(&workbook, fonts, false);
+            sheet::parts::typeset_workbook(&generated, fonts, threads)?
+                .ok_or_else(|| Error::Typeset("pages were not planned".to_string()))?
+        }
+    };
     timings.layout = started.elapsed();
     let started = Instant::now();
-    let pdf = export(&paged, options)?;
+    let pdf = export(&paged, options, tagged)?;
     timings.export = started.elapsed();
     Ok(Rendered {
         pdf,
@@ -258,7 +282,7 @@ pub fn convert_pptx(
     let paged = typeset(&generated.source, fonts, &generated.files)?;
     timings.layout = started.elapsed();
     let started = Instant::now();
-    let pdf = export(&paged, options)?;
+    let pdf = export(&paged, options, true)?;
     timings.export = started.elapsed();
     Ok(Rendered {
         pdf,
@@ -280,7 +304,7 @@ pub fn pptx_gaps(pptx: &[u8], fonts: &FontSet) -> Result<BTreeSet<&'static str>,
 /// Features of an XLSX outside what the Typst backend prints.
 pub fn xlsx_gaps(xlsx: &[u8], fonts: &FontSet) -> Result<BTreeSet<&'static str>, Error> {
     let workbook = sheet::read(xlsx, fonts)?;
-    Ok(sheet::generate(&workbook, fonts).unsupported)
+    Ok(sheet::generate(&workbook, fonts, false).unsupported)
 }
 
 /// Why an XLSX's formulas are outside what the Typst backend computes: the
@@ -311,8 +335,11 @@ fn typeset(
 }
 
 /// Writes the PDF (PDF/A-2b when asked, which needs a creation time).
-fn export(paged: &PagedDocument, options: Options) -> Result<Vec<u8>, Error> {
-    let mut pdf_options = typst_pdf::PdfOptions::default();
+fn export(paged: &PagedDocument, options: Options, tagged: bool) -> Result<Vec<u8>, Error> {
+    let mut pdf_options = typst_pdf::PdfOptions {
+        tagged,
+        ..Default::default()
+    };
     if let Some(seconds) = options.created {
         pdf_options.timestamp = utc(seconds).map(typst_pdf::Timestamp::new_utc);
     }

@@ -381,6 +381,7 @@ dependencies = [
  "comemo",
  "criterion",
  "metafile",
+ "mimalloc",
  "quick-xml 0.42.0",
  "thiserror 2.0.21",
  "tokio",

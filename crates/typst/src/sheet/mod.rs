@@ -7,12 +7,15 @@
 //! reported in `Workbook::unsupported`, so `engine=auto` hands the file to
 //! LibreOffice.
 
+mod area;
 mod conditional;
 pub(crate) mod drawing;
 mod formula;
 mod hf;
 pub(crate) mod layout;
 pub(crate) mod numfmt;
+mod pages;
+pub(crate) mod parts;
 mod read;
 pub(crate) mod style;
 
@@ -318,8 +321,16 @@ pub fn read(xlsx: &[u8], fonts: &FontSet) -> Result<Workbook, Error> {
 }
 
 /// The Typst source for a workbook.
-pub fn generate(workbook: &Workbook, fonts: &FontSet) -> Generated {
-    layout::generate(workbook, fonts)
+/// `paginate`: long tables are cut into one table a page where their rows'
+/// heights allow it, so the pages can be laid out in parallel (see
+/// `parts`); otherwise Typst breaks them into pages.
+pub fn generate(workbook: &Workbook, fonts: &FontSet, paginate: bool) -> Generated {
+    layout::generate(workbook, fonts, paginate)
+}
+
+/// Cells a workbook prints, on every page.
+pub fn printed_cells(workbook: &Workbook) -> usize {
+    area::printed_cells(workbook)
 }
 
 /// What a spreadsheet feature name means, for template authors.
@@ -338,7 +349,6 @@ pub fn describe(feature: &str) -> Option<&'static str> {
         "header-variants" => "a different first-page or even-page header or footer",
         "rotated-text" => "rotated or vertical text in a cell",
         "headings" => "row and column headings printed",
-        "large-sheets" => "more than 50,000 printed cells, which LibreOffice prints faster",
         _ => return None,
     })
 }

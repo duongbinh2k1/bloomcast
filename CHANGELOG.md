@@ -10,13 +10,14 @@ All notable changes to this project. The format follows
 - The six crates are on crates.io from 0.1.0-alpha.6; the release workflow publishes them on each tag by trusted publishing (job `crates-io`), like PyPI and npm.
 
 ### Changed
-- Typst backend, XLSX: a workbook printing more than 50,000 cells is `large-sheets` (`engine=auto` hands it to LibreOffice, which prints it ten times faster); cells may hold 64 MiB of text in all.
+- Typst backend, XLSX: large workbooks (over 20,000 printed cells) are laid out on several threads, long tables of fixed-height rows cut into pages ahead, and get an untagged PDF: a 3,826-page sheet went from 74 s and 165 MB to ~10 s and 5 MB. Rows never break across pages, as in Excel; rows whose text cannot grow keep their stored height without Typst measuring them. Cells may hold 64 MiB of text in all.
 - W201 for `formulas` names the first few reasons (functions, array constants, table references, formulas that cannot be read); `bloomcast_typst::xlsx_formula_problems` and `Gap::detail` carry them.
 
 ### Fixed
 - Typst backend, PPTX: gradients whose stops do not reach 0% or 100% failed to typeset; the end colours are now held to the edges, as PowerPoint draws them.
 - Typst backend, XLSX: a shared string repeated in many cells was copied into each, so a shared-strings bomb ran for minutes; it is now refused.
 - Typst backend: package errors said "DOCX package" for XLSX and PPTX too.
+- Typst backend, XLSX: text in a row that keeps its height is aligned as its format says (bottom by default); it was centred.
 - Playground: the JSON box scrolls as one frame; its own horizontal scrollbar floated over the last lines.
 
 ## [0.1.0-alpha.6] — 2026-12-18

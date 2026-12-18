@@ -129,37 +129,3 @@ fn hidden_rows_and_columns_are_not_printed() {
     let rendered = convert_xlsx(&xlsx, &fonts(), Options::default()).unwrap();
     assert!(!rendered.source.contains("AD-200"));
 }
-
-#[test]
-fn sheets_past_the_cell_limit_fall_back() {
-    // 260 columns × 200 rows, without the fixture's print area: 52,000
-    // printed cells.
-    let rows: String = (100..300)
-        .map(|r| format!(r#"<row r="{r}"><c r="A{r}"><v>1</v></c><c r="IZ{r}"><v>2</v></c></row>"#))
-        .collect();
-    let mut package = bloomcast_ooxml::Package::read(&report(), &Default::default()).unwrap();
-    for (part, from, to) in [
-        (
-            "xl/worksheets/sheet1.xml",
-            "</sheetData>".to_string(),
-            format!("{rows}</sheetData>"),
-        ),
-        (
-            "xl/workbook.xml",
-            "_xlnm.Print_Area".to_string(),
-            "Unused".to_string(),
-        ),
-    ] {
-        let xml = String::from_utf8(package.part(part).unwrap().to_vec()).unwrap();
-        package
-            .set_part(part, xml.replace(&from, &to).into_bytes())
-            .unwrap();
-    }
-    let xlsx = package.write().unwrap();
-    assert!(xlsx_gaps(&xlsx, &fonts()).unwrap().contains("large-sheets"));
-    assert!(
-        !xlsx_gaps(&report(), &fonts())
-            .unwrap()
-            .contains("large-sheets")
-    );
-}
