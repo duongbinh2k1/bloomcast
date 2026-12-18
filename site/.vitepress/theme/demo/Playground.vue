@@ -270,7 +270,11 @@ const status = computed(() => {
 })
 
 const diagnostics = computed(() => [...templateDiags.value, ...renderDiags.value])
-const lines = computed(() => dataText.value.split('\n').length)
+const dataLines = computed(() => dataText.value.split('\n'))
+const lines = computed(() => dataLines.value.length)
+/** The textarea is as wide as its longest line, so the frame around it is the
+ *  only thing that scrolls, in both directions. */
+const cols = computed(() => Math.max(20, ...dataLines.value.map((l) => l.length)) + 2)
 
 onMounted(async () => {
   // The first sample loads while the engine does; a sample picked meanwhile
@@ -344,7 +348,7 @@ onBeforeUnmount(() => {
         <header class="cap"><span class="badge js">{ }</span>data.json<span class="label">{{ t.data }}</span></header>
         <div class="editor" :class="{ invalid: jsonError }">
           <div class="gutter" aria-hidden="true"><span v-for="n in lines" :key="n">{{ n }}</span></div>
-          <textarea v-model="dataText" :rows="lines + 1" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off" :aria-label="t.data" />
+          <textarea v-model="dataText" :rows="lines" :cols="cols" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off" :aria-label="t.data" />
         </div>
         <p v-if="jsonError" class="json-error">{{ jsonError }}</p>
         <div class="tools">
@@ -584,8 +588,6 @@ onBeforeUnmount(() => {
   background: var(--vp-c-bg-alt);
 }
 .editor textarea {
-  flex: 1;
-  min-width: 0;
   padding: 14px 14px 14px 12px;
   border: 0;
   outline: 0;
@@ -594,8 +596,9 @@ onBeforeUnmount(() => {
   color: var(--vp-c-text-1);
   font: 12.5px/1.6 var(--vp-font-family-mono);
   white-space: pre;
-  overflow-x: auto;
-  overflow-y: hidden;
+  overflow: hidden;
+  flex: 1 0 auto;
+  align-self: flex-start; /* its rows set the height, not the frame */
   min-height: 100%;
   tab-size: 2;
 }
