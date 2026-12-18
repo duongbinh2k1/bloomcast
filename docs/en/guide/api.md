@@ -90,17 +90,17 @@ The same engine in five languages, with the same API and byte-identical output. 
 
 | Language | Install |
 |---|---|
-| Rust | git dependency, below (crates.io later) |
+| Rust | `cargo add bloomcast-core@0.1.0-alpha.6` |
 | Node 22+ | `npm install @bloomcast/node@next` |
 | Python 3.10+ | `pip install --pre bloomcast` |
 | Java 8+ | the jar from the [GitHub release](https://github.com/duongbinh2k1/bloomcast/releases), below |
 | Browser (WASM) | build it from source, below; see the [playground](../demo) |
 
 ### Rust
-The engine itself (`bloomcast-core`; not on crates.io yet, so a git dependency):
+The engine itself, [`bloomcast-core`](https://crates.io/crates/bloomcast-core) on crates.io:
 ```toml
 [dependencies]
-bloomcast-core = { git = "https://github.com/duongbinh2k1/bloomcast", tag = "v0.1.0-alpha.6" }
+bloomcast-core = "0.1.0-alpha.6"
 serde_json = "1"
 ```
 ```rust

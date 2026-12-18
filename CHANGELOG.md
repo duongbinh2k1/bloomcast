@@ -6,6 +6,12 @@ All notable changes to this project. The format follows
 
 ## [Unreleased]
 
+### Project
+- The six crates are on crates.io from 0.1.0-alpha.6; the release workflow publishes them on each tag by trusted publishing (job `crates-io`), like PyPI and npm.
+
+### Fixed
+- Playground: the JSON box scrolls as one frame; its own horizontal scrollbar floated over the last lines.
+
 ## [0.1.0-alpha.6] — 2026-12-18
 
 ### Added

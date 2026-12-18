@@ -37,7 +37,7 @@ Where Bloomcast stands and what comes next. Decisions already taken are in [`adr
 
 ## Next
 
-- [ ] **First release.** Name checked free and held on npm (org `bloomcast`); `0.1.0-alpha.4` published the wheels to PyPI, which holds that name (gate G4); `0.1.0-alpha.5` adds `@bloomcast/node` on npm (one package with every platform's prebuild, published by trusted publishing after the first version); `0.1.0-alpha.6` brings charts in the Typst backend and the server on mimalloc. Still to do: publish the six crates to crates.io (packaged and dry-run checked), tag v0.1.0.
+- [ ] **First release.** Name checked free and held on npm (org `bloomcast`); `0.1.0-alpha.4` published the wheels to PyPI, which holds that name (gate G4); `0.1.0-alpha.5` adds `@bloomcast/node` on npm (one package with every platform's prebuild, published by trusted publishing after the first version); `0.1.0-alpha.6` brings charts in the Typst backend and the server on mimalloc, and puts the six crates on crates.io (published by trusted publishing from the next tag). Still to do: tag v0.1.0.
 - [ ] **Word reference PDFs** for every fixture, so the fidelity report can score both backends against Word in CI and be published on the docs site.
 - [ ] Vietnamese sample templates (contract, invoice, official letter) built from scratch.
 - [ ] Host image resolvers and formatters from JavaScript and Python.
@@ -61,7 +61,7 @@ The first public release waits on these checks on real templates (kept outside t
 | G1 — Run normalization | Tags are handled correctly on at least 9 of 10 real templates, including files with tracked changes and fields | Every tag found on the first batch; still needs templates authored in Word with tracked changes and fields |
 | G2 — Fast path | At least 4 of 5 real templates give an acceptable PDF (no lost content, no broken table, at most one page off, correct Vietnamese) | Three templates match Word's page count, words and page breaks; more Word PDFs needed |
 | G3 — Differentiation | At least two of linter/schema, structural loop scope, template → PDF without LibreOffice and Vietnamese localization are real on Vietnamese templates | Passed |
-| G4 — Name | The name is free on crates.io, npm, PyPI and GitHub | Name chosen (Bloomcast); availability to confirm before publishing |
+| G4 — Name | The name is free on crates.io, npm, PyPI and GitHub | Passed: held on all four |
 
 ## Open questions
 

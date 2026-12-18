@@ -90,17 +90,17 @@ Cùng một engine cho năm ngôn ngữ, cùng API và kết quả giống hệt
 
 | Ngôn ngữ | Cài đặt |
 |---|---|
-| Rust | dependency git, bên dưới (crates.io sau) |
+| Rust | `cargo add bloomcast-core@0.1.0-alpha.6` |
 | Node 22+ | `npm install @bloomcast/node@next` |
 | Python 3.10+ | `pip install --pre bloomcast` |
 | Java 8+ | jar trong [bản phát hành trên GitHub](https://github.com/duongbinh2k1/bloomcast/releases), bên dưới |
 | Trình duyệt (WASM) | build từ mã nguồn, bên dưới; xem [trang dùng thử](../demo) |
 
 ### Rust
-Chính engine (`bloomcast-core`; chưa có trên crates.io nên dùng dependency git):
+Chính engine, [`bloomcast-core`](https://crates.io/crates/bloomcast-core) trên crates.io:
 ```toml
 [dependencies]
-bloomcast-core = { git = "https://github.com/duongbinh2k1/bloomcast", tag = "v0.1.0-alpha.6" }
+bloomcast-core = "0.1.0-alpha.6"
 serde_json = "1"
 ```
 ```rust

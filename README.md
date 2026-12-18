@@ -40,7 +40,7 @@ Pick the part you need. Each one works on its own.
 |---|---|---|
 | The CLI (`render`, `lint`, `schema`) and the server binary | `curl -fsSL https://raw.githubusercontent.com/duongbinh2k1/bloomcast/main/install.sh \| sh` | Linux and macOS, amd64 and arm64; checks `SHA256SUMS`. Windows: the `.zip` on the release page |
 | The server with PDF output | `docker compose -f docker/compose.yaml up -d` | Pulls `ghcr.io/duongbinh2k1/bloomcast/server` (PDF through Typst); add `-f docker/compose.libreoffice.yaml` for LibreOffice, `--build` to build from source |
-| The engine in your app | `npm install @bloomcast/node@next`, `pip install --pre bloomcast` | `@next` and `--pre` while only pre-releases exist. Java: the jar attached to each release ([bindings/java](bindings/java/README.md)). Rust: a git dependency until the crates are on crates.io |
+| The engine in your app | `npm install @bloomcast/node@next`, `pip install --pre bloomcast` | `@next` and `--pre` while only pre-releases exist. Java: the jar attached to each release ([bindings/java](bindings/java/README.md)). Rust: `cargo add bloomcast-core@0.1.0-alpha.6`; the CLI also installs with `cargo install bloomcast-cli --version 0.1.0-alpha.6` |
 | Everything from source | `cargo build --release -p bloomcast-cli -p bloomcast-server` | Rust 1.89+ for the engine and CLI, 1.92 for the server and the Typst backend |
 
 The current release is the pre-release `0.1.0-alpha.6`. See [Quickstart](docs/en/guide/quickstart.md) for every path.
@@ -88,7 +88,7 @@ try (Engine engine = Engine.builder().locale("vi-VN").build();
 ```
 
 ```rust
-// Rust: bloomcast-core (git dependency for now)
+// Rust: cargo add bloomcast-core@0.1.0-alpha.6
 let engine = Engine::new(Options { locale: "vi-VN".into(), ..Options::default() });
 let tpl = engine.compile(&template_bytes)?;
 let docx = engine.render(&tpl, &data)?.document;
@@ -161,7 +161,7 @@ Also see: [architecture decisions](docs/adr/index.md), [comparison](docs/en/comp
 
 ## Status
 
-Pre-release (`0.1.0-alpha.6`). DOCX, XLSX and PPTX templates, the server, the four bindings and the Typst fast path all work and are tested (golden fixtures, visual scores against Word PDFs, fuzzing). The Python package is on PyPI and the Node package on npm; the crates and the Java jar are not on crates.io or Maven Central yet (the jar is attached to each GitHub release). The API may still change before 0.1.0. What has shipped is in the [changelog](CHANGELOG.md); planned work is in the [roadmap](docs/ROADMAP.md).
+Pre-release (`0.1.0-alpha.6`). DOCX, XLSX and PPTX templates, the server, the four bindings and the Typst fast path all work and are tested (golden fixtures, visual scores against Word PDFs, fuzzing). The Python package is on PyPI, the Node package on npm and the crates on crates.io; the Java jar is not on Maven Central yet (it is attached to each GitHub release). The API may still change before 0.1.0. What has shipped is in the [changelog](CHANGELOG.md); planned work is in the [roadmap](docs/ROADMAP.md).
 
 ## Contributing
 
