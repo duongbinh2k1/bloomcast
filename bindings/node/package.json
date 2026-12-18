@@ -1,6 +1,6 @@
 {
   "name": "@bloomcast/node",
-  "version": "0.1.0-alpha.5",
+  "version": "0.1.0-alpha.6",
   "description": "Fill JSON data into DOCX, XLSX and PPTX templates, keeping their formatting (native, Rust).",
   "license": "Apache-2.0",
   "repository": { "type": "git", "url": "git+https://github.com/duongbinh2k1/bloomcast.git", "directory": "bindings/node" },

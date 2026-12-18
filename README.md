@@ -43,7 +43,7 @@ Pick the part you need. Each one works on its own.
 | The engine in your app | `npm install @bloomcast/node@next`, `pip install --pre bloomcast` | `@next` and `--pre` while only pre-releases exist. Java: the jar attached to each release ([bindings/java](bindings/java/README.md)). Rust: a git dependency until the crates are on crates.io |
 | Everything from source | `cargo build --release -p bloomcast-cli -p bloomcast-server` | Rust 1.89+ for the engine and CLI, 1.92 for the server and the Typst backend |
 
-The current release is the pre-release `0.1.0-alpha.5`. See [Quickstart](docs/en/guide/quickstart.md) for every path.
+The current release is the pre-release `0.1.0-alpha.6`. See [Quickstart](docs/en/guide/quickstart.md) for every path.
 
 ## Quickstart
 
@@ -161,7 +161,7 @@ Also see: [architecture decisions](docs/adr/index.md), [comparison](docs/en/comp
 
 ## Status
 
-Pre-release (`0.1.0-alpha.5`). DOCX, XLSX and PPTX templates, the server, the four bindings and the Typst fast path all work and are tested (golden fixtures, visual scores against Word PDFs, fuzzing). The Python package is on PyPI and the Node package on npm; the crates and the Java jar are not on crates.io or Maven Central yet (the jar is attached to each GitHub release). The API may still change before 0.1.0. What has shipped is in the [changelog](CHANGELOG.md); planned work is in the [roadmap](docs/ROADMAP.md).
+Pre-release (`0.1.0-alpha.6`). DOCX, XLSX and PPTX templates, the server, the four bindings and the Typst fast path all work and are tested (golden fixtures, visual scores against Word PDFs, fuzzing). The Python package is on PyPI and the Node package on npm; the crates and the Java jar are not on crates.io or Maven Central yet (the jar is attached to each GitHub release). The API may still change before 0.1.0. What has shipped is in the [changelog](CHANGELOG.md); planned work is in the [roadmap](docs/ROADMAP.md).
 
 ## Contributing
 

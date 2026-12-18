@@ -100,7 +100,7 @@ Cùng một engine cho năm ngôn ngữ, cùng API và kết quả giống hệt
 Chính engine (`bloomcast-core`; chưa có trên crates.io nên dùng dependency git):
 ```toml
 [dependencies]
-bloomcast-core = { git = "https://github.com/duongbinh2k1/bloomcast", tag = "v0.1.0-alpha.5" }
+bloomcast-core = { git = "https://github.com/duongbinh2k1/bloomcast", tag = "v0.1.0-alpha.6" }
 serde_json = "1"
 ```
 ```rust

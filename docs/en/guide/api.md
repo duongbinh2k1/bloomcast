@@ -100,7 +100,7 @@ The same engine in five languages, with the same API and byte-identical output. 
 The engine itself (`bloomcast-core`; not on crates.io yet, so a git dependency):
 ```toml
 [dependencies]
-bloomcast-core = { git = "https://github.com/duongbinh2k1/bloomcast", tag = "v0.1.0-alpha.5" }
+bloomcast-core = { git = "https://github.com/duongbinh2k1/bloomcast", tag = "v0.1.0-alpha.6" }
 serde_json = "1"
 ```
 ```rust

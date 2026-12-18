@@ -7,15 +7,15 @@ Fill JSON data into Word, Excel and PowerPoint templates (DOCX, XLSX, PPTX), kee
 The jar is attached to each [GitHub release](https://github.com/duongbinh2k1/bloomcast/releases) (not on Maven Central yet). Put it in your local Maven repository:
 
 ```sh
-mvn install:install-file -Dfile=bloomcast-0.1.0-alpha.5.jar \
-  -DgroupId=io.github.duongbinh2k1 -DartifactId=bloomcast -Dversion=0.1.0-alpha.5 -Dpackaging=jar
+mvn install:install-file -Dfile=bloomcast-0.1.0-alpha.6.jar \
+  -DgroupId=io.github.duongbinh2k1 -DartifactId=bloomcast -Dversion=0.1.0-alpha.6 -Dpackaging=jar
 ```
 
 ```xml
 <dependency>
   <groupId>io.github.duongbinh2k1</groupId>
   <artifactId>bloomcast</artifactId>
-  <version>0.1.0-alpha.5</version>
+  <version>0.1.0-alpha.6</version>
 </dependency>
 ```
 
