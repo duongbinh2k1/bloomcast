@@ -90,9 +90,10 @@ pub(super) fn tokenize(text: &str) -> Result<Vec<Tok>, Unsupported> {
                 out.push(Tok::Op(c.to_string()));
                 i += 1;
             }
-            '{' | '[' | '@' => {
+            '{' => return Err(Unsupported("array constant {…}".to_string())),
+            '[' | '@' => {
                 return Err(Unsupported(
-                    "array constants and table references".to_string(),
+                    "table reference (Table[Column]) or external workbook".to_string(),
                 ));
             }
             '\'' => {

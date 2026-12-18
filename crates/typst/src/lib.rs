@@ -38,7 +38,7 @@ const EVICT_AGE: usize = 8;
 
 #[derive(Debug, thiserror::Error, Clone, PartialEq, Eq)]
 pub enum Error {
-    #[error("cannot read the DOCX package: {0}")]
+    #[error("cannot read the package: {0}")]
     Package(String),
     #[error("malformed XML in {part}: {message}")]
     Malformed { part: String, message: String },
@@ -283,6 +283,13 @@ pub fn xlsx_gaps(xlsx: &[u8], fonts: &FontSet) -> Result<BTreeSet<&'static str>,
     Ok(sheet::generate(&workbook, fonts).unsupported)
 }
 
+/// Why an XLSX's formulas are outside what the Typst backend computes: the
+/// first few distinct reasons, such as `function EDATE` or `reference to
+/// sheet Data`; empty when they all compute.
+pub fn xlsx_formula_problems(xlsx: &[u8], fonts: &FontSet) -> Result<Vec<String>, Error> {
+    Ok(sheet::read(xlsx, fonts)?.formula_problems)
+}
+
 /// Lays out Typst source.
 fn typeset(
     source: &str,
@@ -400,17 +407,23 @@ impl Converter for TypstConverter {
     fn gaps(&self, package: &[u8]) -> Vec<Gap> {
         // A package Typst cannot read at all fails the conversion the same
         // way; the lint already reports why.
-        let gaps = match kind(package) {
+        let format = kind(package);
+        let gaps = match format {
             Some(InputFormat::Xlsx) => xlsx_gaps(package, &self.fonts),
             Some(InputFormat::Pptx) => pptx_gaps(package, &self.fonts),
             _ => subset_gaps(package, &self.fonts),
         };
-        gaps.unwrap_or_default()
-            .into_iter()
+        let gaps = gaps.unwrap_or_default();
+        let formulas = (format == Some(InputFormat::Xlsx) && gaps.contains("formulas"))
+            .then(|| xlsx_formula_problems(package, &self.fonts).unwrap_or_default())
+            .filter(|p| !p.is_empty())
+            .map(|p| p.join("; "));
+        gaps.into_iter()
             .map(|feature| Gap {
                 backend: NAME,
                 feature,
                 description: describe(feature),
+                detail: (feature == "formulas").then(|| formulas.clone()).flatten(),
                 next: None,
             })
             .collect()

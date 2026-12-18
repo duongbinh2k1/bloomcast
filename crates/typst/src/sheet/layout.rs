@@ -30,6 +30,11 @@ const PAD_X: f64 = 1.5;
 const PAD_Y: f64 = 0.75;
 /// One indent level.
 const INDENT: f64 = 7.5;
+/// Most cells a workbook may print through Typst. Laying out a cell costs
+/// about 0.1 ms and 8 KB, so a 126 × 5,392 sheet (3,826 pages) took 74 s
+/// and 5.7 GB; past this the workbook is `large-sheets`, which LibreOffice
+/// prints faster.
+pub const MAX_PRINTED_CELLS: usize = 50_000;
 
 /// A length in points.
 pub fn pt(value: f64) -> String {
@@ -80,6 +85,7 @@ pub fn generate(book: &Workbook, fonts: &FontSet) -> Generated {
         unsupported: book.unsupported.clone(),
         evaluator: Evaluator::new(book),
         pages: 0,
+        printed_cells: 0,
         overlays: HashMap::new(),
     };
     g.out.push_str(
@@ -118,6 +124,8 @@ struct Gen<'a> {
     overlays: HashMap<(usize, u32, u32), Vec<Overlay>>,
     /// Blocks of pages written so far.
     pages: usize,
+    /// Cells printed so far (see [`MAX_PRINTED_CELLS`]).
+    printed_cells: usize,
 }
 
 /// What a table prints: its columns, title rows and body rows.
@@ -176,6 +184,13 @@ impl Gen<'_> {
         }
         if blocks.is_empty() {
             return;
+        }
+        self.printed_cells += blocks
+            .iter()
+            .map(|(cols, rows)| cols.len() * rows.len())
+            .sum::<usize>();
+        if self.printed_cells > MAX_PRINTED_CELLS {
+            self.unsupported.insert("large-sheets");
         }
         let scale = self.scale(sheet, &blocks, avail_w, avail_h);
         self.page_setup(sheet, scale);

@@ -18,6 +18,10 @@ use crate::xml::{self, Element};
 /// Rows and columns Excel allows.
 const MAX_ROW: u32 = 1_048_575;
 const MAX_COL: u32 = 16_383;
+/// Most text all the cells of a workbook may hold, shared strings counted
+/// once per cell: a 1 MB string shared by 12,000 cells would otherwise
+/// become 12 GB.
+pub const MAX_CELL_TEXT_BYTES: usize = 64 << 20;
 
 pub fn workbook(xlsx: &[u8], fonts: &FontSet) -> Result<Workbook, Error> {
     let package =
@@ -67,6 +71,7 @@ pub fn workbook(xlsx: &[u8], fonts: &FontSet) -> Result<Workbook, Error> {
         book.approximations.insert("pattern-fills");
     }
     let mdw = max_digit_width(&styles, fonts);
+    let mut text_bytes = 0;
     let sheet_list: Vec<&Element> = root
         .child("sheets")
         .map(|s| s.elements().filter(|e| e.name == "sheet").collect())
@@ -95,8 +100,15 @@ pub fn workbook(xlsx: &[u8], fonts: &FontSet) -> Result<Workbook, Error> {
             mdw,
             masters: HashMap::new(),
             followers: Vec::new(),
+            text_bytes: &mut text_bytes,
         };
         let mut sheet = reader.sheet(&xml, name, visible);
+        if text_bytes > MAX_CELL_TEXT_BYTES {
+            return Err(Error::Package(format!(
+                "safety limit: the cells hold more than {} MiB of text",
+                MAX_CELL_TEXT_BYTES >> 20
+            )));
+        }
         if visible && let Some(id) = xml.child("drawing").and_then(|d| d.attr("id")) {
             sheet.charts = super::drawing::read(&package, &rel.target, id, &mut book.unsupported);
         }
@@ -212,6 +224,14 @@ fn defined_names(root: &Element, book: &mut Workbook) {
     }
 }
 
+/// A reason cut to 80 characters, as it may quote a whole formula.
+fn shorten(reason: &str) -> String {
+    match reason.char_indices().nth(80) {
+        Some((at, _)) => format!("{}…", &reason[..at]),
+        None => reason.to_string(),
+    }
+}
+
 /// `'Sheet 1'!$A$1:$B$2` → `$A$1:$B$2`.
 fn strip_sheet(text: &str) -> &str {
     text.trim().rsplit_once('!').map_or(text.trim(), |(_, r)| r)
@@ -226,6 +246,9 @@ struct SheetReader<'a> {
     /// cell and text, and the cells that follow them.
     masters: HashMap<String, (u32, u32, String)>,
     followers: Vec<(String, u32, u32)>,
+    /// Text in the cells read so far, across sheets (see
+    /// [`MAX_CELL_TEXT_BYTES`]); past it, text is no longer copied.
+    text_bytes: &'a mut usize,
 }
 
 impl SheetReader<'_> {
@@ -375,7 +398,12 @@ impl SheetReader<'_> {
             Some("s") => {
                 let shared = raw
                     .and_then(|v| v.trim().parse::<usize>().ok())
-                    .and_then(|i| self.strings.get(i))
+                    .and_then(|i| self.strings.get(i));
+                *self.text_bytes = self
+                    .text_bytes
+                    .saturating_add(shared.map_or(0, |s| s.text.len()));
+                let shared = shared
+                    .filter(|_| *self.text_bytes <= MAX_CELL_TEXT_BYTES)
                     .cloned()
                     .unwrap_or_default();
                 runs = shared.runs;
@@ -431,7 +459,10 @@ impl SheetReader<'_> {
                 None
             }
             Some(Pending::Unsupported) => {
-                self.unsupported(visible, "formulas");
+                if visible {
+                    self.book
+                        .formula_problem("data table (What-If Analysis)".to_string());
+                }
                 None
             }
         };
@@ -447,11 +478,13 @@ impl SheetReader<'_> {
     /// workbook unsupported (even in a hidden sheet, which may feed a
     /// printed one).
     fn parse_shifted(&mut self, text: &str, shift: (i64, i64)) -> Option<formula::Expr> {
-        let parsed = formula::parse(text, shift).ok();
-        if parsed.is_none() {
-            self.book.unsupported.insert("formulas");
+        match formula::parse(text, shift) {
+            Ok(parsed) => Some(parsed),
+            Err(formula::Unsupported(reason)) => {
+                self.book.formula_problem(shorten(&reason));
+                None
+            }
         }
-        parsed
     }
 
     fn parse_formula(&mut self, text: &str) -> Option<formula::Expr> {
@@ -465,7 +498,8 @@ impl SheetReader<'_> {
         let followers = std::mem::take(&mut self.followers);
         for (si, row, col) in followers {
             let Some((r0, c0, text)) = masters.get(&si) else {
-                self.book.unsupported.insert("formulas");
+                self.book
+                    .formula_problem("shared formula without its first cell".to_string());
                 continue;
             };
             let shift = (

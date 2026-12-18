@@ -243,3 +243,33 @@ fn tables_without_a_style_take_the_default_one() {
             .contains("table.cell(x: 0, y: 0, fill: rgb(\"#2f5597\")")
     );
 }
+
+#[test]
+fn gradient_stops_short_of_the_ends_hold_their_colours() {
+    // Stops at 30% and 60% (and two at 100%, as PowerPoint writes after a
+    // colour is dragged to the end): Typst wants a stop at 0% and at 100%.
+    let solid = r#"<a:solidFill><a:schemeClr val="accent2"><a:alpha val="60000"/></a:schemeClr></a:solidFill>"#;
+    for stops in [
+        r#"<a:gs pos="30000"><a:srgbClr val="FF0000"/></a:gs><a:gs pos="60000"><a:srgbClr val="0000FF"/></a:gs>"#,
+        r#"<a:gs pos="100000"><a:srgbClr val="FF0000"/></a:gs><a:gs pos="100000"><a:srgbClr val="0000FF"/></a:gs>"#,
+    ] {
+        let slide = slide_one().replace(
+            solid,
+            &format!(r#"<a:gradFill><a:gsLst>{stops}</a:gsLst><a:lin ang="5400000" scaled="0"/></a:gradFill>"#),
+        );
+        let rendered =
+            convert_pptx(&deck(&slide, &slide_two()), &fonts(), Options::default()).unwrap();
+        assert!(
+            rendered
+                .source
+                .contains(r##"gradient.linear((rgb("#ff0000"), 0%)"##),
+            "{}",
+            rendered.source
+        );
+        assert!(
+            rendered
+                .source
+                .contains(r##"(rgb("#0000ff"), 100%), angle: 90deg)"##)
+        );
+    }
+}

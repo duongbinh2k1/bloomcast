@@ -244,6 +244,7 @@ impl bloomcast_convert::Converter for NoShapes {
             backend: "typst",
             feature: "shapes",
             description: "a shape",
+            detail: None,
             next: None,
         }]
     }

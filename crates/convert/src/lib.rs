@@ -99,6 +99,9 @@ pub struct Gap {
     pub feature: &'static str,
     /// What it is, for template authors.
     pub description: &'static str,
+    /// What exactly, when the backend can tell (for `formulas`: the
+    /// functions or references it cannot compute).
+    pub detail: Option<String>,
     /// With `engine=auto`, the backend tried next (set by `Router::gaps`);
     /// `None` when no other backend is configured, so the PDF fails.
     pub next: Option<&'static str>,

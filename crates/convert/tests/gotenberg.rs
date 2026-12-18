@@ -317,6 +317,7 @@ impl bloomcast_convert::Converter for Picky {
             backend: self.0,
             feature: "shapes",
             description: "a shape",
+            detail: None,
             next: None,
         }]
     }

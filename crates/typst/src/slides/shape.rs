@@ -424,6 +424,14 @@ impl<'a> Render<'a> {
             1 => return Fill::Paint(stops[0].0.markup()),
             _ => {}
         }
+        // PowerPoint holds the first colour before the first stop and the last
+        // after the last one; Typst wants stops at 0% and 100%.
+        if let Some(first) = stops.first().filter(|s| s.1 > 0.0).cloned() {
+            stops.insert(0, (first.0, 0.0));
+        }
+        if let Some(last) = stops.last().filter(|s| s.1 < 100.0).cloned() {
+            stops.push((last.0, 100.0));
+        }
         let list = stops
             .iter()
             .map(|(p, pos)| format!("({}, {}%)", p.markup(), round(*pos)))

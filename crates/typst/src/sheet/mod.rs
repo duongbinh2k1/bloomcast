@@ -206,6 +206,9 @@ pub struct Workbook {
     pub names: HashMap<(String, Option<usize>), String>,
     pub unsupported: BTreeSet<&'static str>,
     pub approximations: BTreeSet<&'static str>,
+    /// Why formulas made the workbook `formulas`: the first few distinct
+    /// reasons (a function, a reference, a formula that cannot be read).
+    pub formula_problems: Vec<String>,
 }
 
 impl Book for Workbook {
@@ -253,12 +256,25 @@ impl Book for Workbook {
     }
 }
 
+/// Distinct reasons kept in [`Workbook::formula_problems`].
+const MAX_FORMULA_PROBLEMS: usize = 8;
+
 impl Workbook {
+    /// Marks the workbook `formulas` and keeps why, once per reason.
+    pub(crate) fn formula_problem(&mut self, reason: String) {
+        self.unsupported.insert("formulas");
+        if self.formula_problems.len() < MAX_FORMULA_PROBLEMS
+            && !self.formula_problems.contains(&reason)
+        {
+            self.formula_problems.push(reason);
+        }
+    }
+
     /// Computes every formula; one the evaluator does not know makes the
-    /// workbook unsupported.
+    /// workbook unsupported, and the next ones are still tried to tell why.
     fn evaluate(&mut self) {
         let mut results = Vec::new();
-        let mut failed = false;
+        let mut problems = Vec::new();
         {
             let mut evaluator = Evaluator::new(&*self);
             'sheets: for (index, sheet) in self.sheets.iter().enumerate() {
@@ -268,16 +284,22 @@ impl Workbook {
                     }
                     match evaluator.cell(index, row, col) {
                         Ok(value) => results.push((index, row, col, value)),
-                        Err(_) => {
-                            failed = true;
-                            break 'sheets;
+                        Err(formula::Unsupported(reason)) => {
+                            if !problems.contains(&reason) {
+                                problems.push(reason);
+                            }
+                            if problems.len() >= MAX_FORMULA_PROBLEMS {
+                                break 'sheets;
+                            }
                         }
                     }
                 }
             }
         }
-        if failed {
-            self.unsupported.insert("formulas");
+        if !problems.is_empty() {
+            for reason in problems {
+                self.formula_problem(reason);
+            }
             return;
         }
         for (index, row, col, value) in results {
@@ -316,6 +338,7 @@ pub fn describe(feature: &str) -> Option<&'static str> {
         "header-variants" => "a different first-page or even-page header or footer",
         "rotated-text" => "rotated or vertical text in a cell",
         "headings" => "row and column headings printed",
+        "large-sheets" => "more than 50,000 printed cells, which LibreOffice prints faster",
         _ => return None,
     })
 }

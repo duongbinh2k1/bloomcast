@@ -49,6 +49,13 @@ fn main() {
             Ok(rendered) => last = Some(rendered),
             Err(error) => {
                 eprintln!("error: {error}");
+                if input.ends_with(".xlsx")
+                    && let Ok(problems) = bloomcast_typst::xlsx_formula_problems(&docx, &fonts)
+                {
+                    for problem in problems {
+                        eprintln!("  formula: {problem}");
+                    }
+                }
                 std::process::exit(1);
             }
         }

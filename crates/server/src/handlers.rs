@@ -380,10 +380,16 @@ fn gap(gap: &bloomcast_convert::Gap, part: &str) -> Diagnostic {
     };
     Diagnostic {
         code: "W201",
-        message: format!(
-            "the {} PDF backend cannot lay out {} ({}): {then}",
-            gap.backend, gap.description, gap.feature
-        ),
+        message: match &gap.detail {
+            Some(detail) => format!(
+                "the {} PDF backend cannot lay out {} ({}: {detail}): {then}",
+                gap.backend, gap.description, gap.feature
+            ),
+            None => format!(
+                "the {} PDF backend cannot lay out {} ({}): {then}",
+                gap.backend, gap.description, gap.feature
+            ),
+        },
         location: bloomcast_core::Location {
             part: part.to_string(),
             paragraph: 0,
