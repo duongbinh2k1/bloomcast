@@ -140,7 +140,7 @@ fn number(parts: &[Part], docs: &[PagedDocument]) -> Vec<String> {
 }
 
 /// Lays out each source, on up to `threads` threads at once.
-fn run<S: AsRef<str> + Sync>(
+pub(super) fn run<S: AsRef<str> + Sync>(
     sources: &[S],
     fonts: &Arc<FontSet>,
     threads: usize,
@@ -261,11 +261,13 @@ mod tests {
         assert!(planned.cuts.iter().all(|c| c.one_page));
         let paged = typeset_workbook(&planned, &fonts, 2).unwrap().unwrap();
         assert_eq!(paged.pages().len(), tables);
-        // Typst breaking the table itself puts the rows on as many pages.
+        // Typst breaking the table itself puts the rows on the same pages,
+        // and prints the one only rows 18–99 fall on, all empty, which the
+        // plan leaves out as Excel does.
         let whole = crate::sheet::generate(&book, &fonts, false);
         assert_eq!(whole.source.matches("#table(").count(), 1);
         let paged_whole = typeset_workbook(&whole, &fonts, 1).unwrap().unwrap();
-        assert_eq!(paged_whole.pages().len(), tables);
+        assert_eq!(paged_whole.pages().len(), tables + 1);
     }
 
     #[test]

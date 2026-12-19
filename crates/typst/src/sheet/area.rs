@@ -2,7 +2,7 @@
 //! ranges and charts cover, less hidden rows and columns.
 
 use super::formula::Value;
-use super::{Area, Sheet, Workbook, drawing};
+use super::{Area, Cell, Sheet, Workbook, drawing};
 
 /// Cells a workbook prints, on every page.
 pub fn printed_cells(book: &Workbook) -> usize {
@@ -44,14 +44,7 @@ pub(super) fn print_blocks(book: &Workbook, sheet: &Sheet) -> Vec<(Vec<u32>, Vec
 fn used_area(book: &Workbook, sheet: &Sheet) -> Option<Area> {
     let mut area: Option<Area> = None;
     for (&(row, col), cell) in &sheet.cells {
-        let format = book.styles.format(cell.style);
-        let border = format.border;
-        let visible = !matches!(cell.value, Value::Empty)
-            || format.fill.is_some()
-            || [border.left, border.right, border.top, border.bottom]
-                .iter()
-                .any(|e| e.width > 0.0);
-        if visible {
+        if shows(book, cell) {
             grow(&mut area, row, col, row, col);
         }
     }
@@ -85,4 +78,62 @@ fn grow(area: &mut Option<Area>, top: u32, left: u32, bottom: u32, right: u32) {
             right: a.right.max(right),
         },
     });
+}
+
+/// Whether a cell puts ink on the page: a value, a fill or a border.
+fn shows(book: &Workbook, cell: &Cell) -> bool {
+    let format = book.styles.format(cell.style);
+    let border = format.border;
+    !matches!(cell.value, Value::Empty)
+        || format.fill.is_some()
+        || [border.left, border.right, border.top, border.bottom]
+            .iter()
+            .any(|e| e.width > 0.0)
+}
+
+/// Whether a page of these columns and rows (both in order) prints
+/// anything: a cell that shows, a merged range drawn from one, or a chart.
+/// Excel leaves out a page that prints nothing.
+pub(super) fn prints_something(book: &Workbook, sheet: &Sheet, cols: &[u32], rows: &[u32]) -> bool {
+    let (Some(&left), Some(&right)) = (cols.first(), cols.last()) else {
+        return false;
+    };
+    let (Some(&top), Some(&bottom)) = (rows.first(), rows.last()) else {
+        return false;
+    };
+    let page = Area {
+        top,
+        left,
+        bottom,
+        right,
+    };
+    let overlaps = |area: &Area| {
+        area.top <= page.bottom
+            && area.bottom >= page.top
+            && area.left <= page.right
+            && area.right >= page.left
+    };
+    let cell_shows = rows.iter().any(|&row| {
+        sheet
+            .cells
+            .range((row, left)..=(row, right))
+            .any(|(&(_, col), cell)| cols.binary_search(&col).is_ok() && shows(book, cell))
+    });
+    cell_shows
+        || sheet.merges.iter().any(|m| {
+            overlaps(m)
+                && sheet
+                    .cells
+                    .get(&(m.top, m.left))
+                    .is_some_and(|cell| shows(book, cell))
+        })
+        || sheet.charts.iter().any(|chart| {
+            let (bottom, right) = drawing::chart_end(sheet, chart);
+            overlaps(&Area {
+                top: chart.from.row,
+                left: chart.from.col,
+                bottom,
+                right,
+            })
+        })
 }

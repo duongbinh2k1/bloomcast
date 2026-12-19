@@ -10,6 +10,7 @@
 mod area;
 mod conditional;
 pub(crate) mod drawing;
+pub(crate) mod fit;
 mod formula;
 mod hf;
 pub(crate) mod layout;
@@ -321,9 +322,10 @@ pub fn read(xlsx: &[u8], fonts: &FontSet) -> Result<Workbook, Error> {
 }
 
 /// The Typst source for a workbook.
-/// `paginate`: long tables are cut into one table a page where their rows'
+/// `paginate`: tables are cut into one table a page where their rows'
 /// heights allow it, so the pages can be laid out in parallel (see
-/// `parts`); otherwise Typst breaks them into pages.
+/// `parts`) and blank ones left out, as Excel does; otherwise Typst breaks
+/// them into pages.
 pub fn generate(workbook: &Workbook, fonts: &FontSet, paginate: bool) -> Generated {
     layout::generate(workbook, fonts, paginate)
 }

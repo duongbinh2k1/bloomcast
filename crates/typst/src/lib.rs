@@ -211,19 +211,24 @@ pub fn convert_xlsx(
     }
     let mut timings = Timings::default();
     let started = Instant::now();
-    let workbook = sheet::read(xlsx, fonts)?;
+    let mut workbook = sheet::read(xlsx, fonts)?;
     timings.parse = started.elapsed();
-    let started = Instant::now();
-    // A large workbook is laid out in parts on several threads, its long
-    // tables cut into pages ahead; its PDF is untagged, as tags would tie
-    // the parts together.
+    // Rows are fitted to their text first, so every table's page breaks
+    // are known and it is cut into pages ahead. A large workbook is laid
+    // out in parts on several threads; its PDF is untagged, as tags would
+    // tie the parts together.
     let tagged = sheet::printed_cells(&workbook) <= MAX_TAGGED_CELLS;
     let threads = if tagged {
         1
     } else {
         std::thread::available_parallelism().map_or(1, |n| n.get())
     };
-    let mut generated = sheet::generate(&workbook, fonts, threads > 1);
+    let started = Instant::now();
+    sheet::fit::fit_rows(&mut workbook, fonts, threads)?;
+    // Measuring rows is laying out text: it counts as layout.
+    let fitting = started.elapsed();
+    let started = Instant::now();
+    let mut generated = sheet::generate(&workbook, fonts, true);
     timings.generate = started.elapsed();
     if options.mode == Mode::Strict && !generated.unsupported.is_empty() {
         return Err(Error::Unsupported(
@@ -234,14 +239,14 @@ pub fn convert_xlsx(
     let paged = match sheet::parts::typeset_workbook(&generated, fonts, threads)? {
         Some(paged) => paged,
         None => {
-            // A page planned ahead overflowed (rows grew taller than
-            // estimated): Typst breaks the tables into pages instead.
+            // A page planned ahead overflowed (rows came out taller than
+            // stored): Typst breaks the tables into pages instead.
             generated = sheet::generate(&workbook, fonts, false);
             sheet::parts::typeset_workbook(&generated, fonts, threads)?
                 .ok_or_else(|| Error::Typeset("pages were not planned".to_string()))?
         }
     };
-    timings.layout = started.elapsed();
+    timings.layout = fitting + started.elapsed();
     let started = Instant::now();
     let pdf = export(&paged, options, tagged)?;
     timings.export = started.elapsed();

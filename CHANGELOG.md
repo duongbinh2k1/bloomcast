@@ -10,7 +10,7 @@ All notable changes to this project. The format follows
 - The six crates are on crates.io from 0.1.0-alpha.6; the release workflow publishes them on each tag by trusted publishing (job `crates-io`), like PyPI and npm.
 
 ### Changed
-- Typst backend, XLSX: large workbooks (over 20,000 printed cells) are laid out on several threads, long tables of fixed-height rows cut into pages ahead, and get an untagged PDF: a 3,826-page sheet went from 74 s and 165 MB to ~10 s and 5 MB. Rows never break across pages, as in Excel; rows whose text cannot grow keep their stored height without Typst measuring them. Cells may hold 64 MiB of text in all.
+- Typst backend, XLSX: rows are fitted to their text before layout, so every table is cut into pages ahead; large workbooks (over 20,000 printed cells) are laid out on several threads and get an untagged PDF: a 3,826-page sheet went from 74 s and 165 MB to ~10.3 s and 5 MB (LibreOffice ~6.5 s). Rows never break across pages, as in Excel; rows whose text cannot grow keep their stored height without Typst measuring them. Cells may hold 64 MiB of text in all.
 - W201 for `formulas` names the first few reasons (functions, array constants, table references, formulas that cannot be read); `bloomcast_typst::xlsx_formula_problems` and `Gap::detail` carry them.
 
 ### Fixed
@@ -18,6 +18,8 @@ All notable changes to this project. The format follows
 - Typst backend, XLSX: a shared string repeated in many cells was copied into each, so a shared-strings bomb ran for minutes; it is now refused.
 - Typst backend: package errors said "DOCX package" for XLSX and PPTX too.
 - Typst backend, XLSX: text in a row that keeps its height is aligned as its format says (bottom by default); it was centred.
+- Typst backend, XLSX: pages that print nothing are left out, as Excel and LibreOffice leave them out; a mostly empty sheet printed 953 pages instead of 388.
+- Typst backend, XLSX: a row sized to its text is as tall on every page of a sheet too wide for one page, as in Excel; each page sized it from its own columns, so a row of short values beside a long wrapped one printed short. Rows are now fitted before layout, leaving merged cells out as Excel's AutoFit does.
 - Playground: the JSON box scrolls as one frame; its own horizontal scrollbar floated over the last lines.
 
 ## [0.1.0-alpha.6] — 2026-12-18

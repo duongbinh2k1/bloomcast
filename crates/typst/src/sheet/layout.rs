@@ -5,17 +5,17 @@
 //! fills, borders, alignment, fonts and number formats; text that does not
 //! wrap runs over empty neighbours and is clipped by full ones.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
 
-use super::area::print_blocks;
+use super::area::{print_blocks, prints_something};
 use super::formula::{Evaluator, Value};
 use super::hf::HeaderFooter;
 use super::numfmt;
 use super::style::{
     self, Dash, Dxf, Edge, Font, Format, Horizontal, Rgb, Script, Underline, Vertical,
 };
-use super::{Area, Sheet, Workbook, conditional, drawing, pages};
+use super::{Area, Cell, Sheet, Workbook, conditional, drawing, pages};
 use crate::fonts::FontSet;
 
 pub struct Generated {
@@ -55,10 +55,6 @@ pub const PREAMBLE: &str = "#set text(top-edge: \"ascender\", bottom-edge: \"des
 /// Markup for the number of the last page, written in headers and footers;
 /// a part laid out on its own has it replaced by the number.
 pub const LAST_PAGE: &str = "#context counter(page).final().first()";
-
-/// Rows of a long table with fixed heights are cut into page-sized tables
-/// past this many, so its pages can be laid out in parallel.
-const PAGINATE_ROWS: usize = 200;
 
 /// Space between a cell's border and its text, points.
 const PAD_X: f64 = 1.5;
@@ -110,26 +106,10 @@ fn colour(rgb: Rgb) -> String {
     format!("rgb(\"{}\")", rgb.hex())
 }
 
-/// `paginate`: cut long tables into a table a page where row heights
-/// allow (see `Gen::plan_pages`).
+/// `paginate`: cut tables into a table a page where row heights allow
+/// (see `Gen::plan_pages`), leaving out pages that print nothing.
 pub fn generate(book: &Workbook, fonts: &FontSet, paginate: bool) -> Generated {
-    let mut g = Gen {
-        book,
-        fonts,
-        paginate,
-        out: String::new(),
-        substitutions: BTreeSet::new(),
-        approximations: book.approximations.clone(),
-        unsupported: book.unsupported.clone(),
-        evaluator: Evaluator::new(book),
-        pages: 0,
-        line_heights: HashMap::new(),
-        cuts: Vec::new(),
-        setup: String::new(),
-        sheet_start: None,
-        page_numbers: false,
-        overlays: HashMap::new(),
-    };
+    let mut g = Gen::new(book, fonts, paginate);
     g.out.push_str(PREAMBLE);
     for index in 0..book.sheets.len() {
         g.sheet(index);
@@ -146,6 +126,52 @@ pub fn generate(book: &Workbook, fonts: &FontSet, paginate: bool) -> Generated {
         cuts: g.cuts,
         page_numbers: g.page_numbers,
     }
+}
+
+/// Rows to fit to their text, as Excel does when it opens a workbook: rows
+/// it did not size by hand whose text may need more than their height.
+pub struct FitRows {
+    /// Each row's page of the measuring document, in order: its cells that
+    /// may grow side by side, each at its column's width, on a page as tall
+    /// as the tallest (see `sheet::fit`).
+    pub pages: Vec<String>,
+    /// Sheet index, row and the sheet's scale, for each page.
+    pub rows: Vec<(usize, u32, f64)>,
+}
+
+/// The rows of a workbook to fit and how to measure them. Merged cells are
+/// left out, as Excel's AutoFit leaves them out.
+pub fn fit_rows(book: &Workbook, fonts: &FontSet) -> FitRows {
+    let mut g = Gen::new(book, fonts, false);
+    let mut fit = FitRows {
+        pages: Vec::new(),
+        rows: Vec::new(),
+    };
+    for (index, sheet) in book.sheets.iter().enumerate() {
+        let blocks = print_blocks(book, sheet);
+        if blocks.is_empty() {
+            continue;
+        }
+        let scale = g.sheet_scale(sheet, &blocks);
+        // A row printed in two areas is measured with the columns of both.
+        let mut rows: BTreeMap<u32, BTreeSet<u32>> = BTreeMap::new();
+        for (cols, block_rows) in &blocks {
+            for row in block_rows {
+                rows.entry(*row).or_default().extend(cols.iter().copied());
+            }
+        }
+        for (row, cols) in rows {
+            let cols: Vec<u32> = cols.into_iter().collect();
+            if sheet.row(row).custom || !g.row_may_grow(sheet, &cols, row) {
+                continue;
+            }
+            let boxes = g.fit_boxes(index, sheet, &cols, row, scale);
+            fit.pages
+                .push(format!("#stack(dir: ltr, {})\n", boxes.join(", ")));
+            fit.rows.push((index, row, scale));
+        }
+    }
+    fit
 }
 
 /// Something drawn over a cell: its offset (scaled points) and markup.
@@ -166,7 +192,8 @@ struct Gen<'a> {
     /// Blocks of pages written so far.
     pages: usize,
     /// Height of one line of text per font name, in em.
-    line_heights: HashMap<Option<String>, f64>,
+    /// (By font name, "" for the default.)
+    line_heights: HashMap<String, f64>,
     cuts: Vec<Cut>,
     /// The current `#set page(…)` line.
     setup: String,
@@ -181,6 +208,8 @@ struct Block<'s> {
     index: usize,
     sheet: &'s Sheet,
     cols: Vec<u32>,
+    /// Every row keeps its stored height (see `Gen::keeps_heights`).
+    fixed: bool,
     header: Vec<u32>,
     /// `header` then the body rows: the table's rows by position.
     all_rows: Vec<u32>,
@@ -197,7 +226,78 @@ struct Text {
     number: bool,
 }
 
-impl Gen<'_> {
+impl<'a> Gen<'a> {
+    fn new(book: &'a Workbook, fonts: &'a FontSet, paginate: bool) -> Self {
+        Gen {
+            book,
+            fonts,
+            paginate,
+            out: String::new(),
+            substitutions: BTreeSet::new(),
+            approximations: book.approximations.clone(),
+            unsupported: book.unsupported.clone(),
+            evaluator: Evaluator::new(book),
+            pages: 0,
+            line_heights: HashMap::new(),
+            cuts: Vec::new(),
+            setup: String::new(),
+            sheet_start: None,
+            page_numbers: false,
+            overlays: HashMap::new(),
+        }
+    }
+
+    /// A row's cells that may make it grow, outside merged ranges, each as
+    /// a box of its text at its column's width with the cell's padding: as
+    /// tall as the text makes the cell in the table.
+    fn fit_boxes(
+        &mut self,
+        index: usize,
+        sheet: &Sheet,
+        cols: &[u32],
+        row: u32,
+        s: f64,
+    ) -> Vec<String> {
+        let mut boxes = Vec::new();
+        for &col in cols {
+            let Some(cell) = sheet.cells.get(&(row, col)) else {
+                continue;
+            };
+            let room = row_height(sheet, row) - 2.0 * PAD_Y;
+            if !self.cell_may_grow(cell, room) || sheet.merges.iter().any(|m| m.contains(row, col))
+            {
+                continue;
+            }
+            let format = self.book.styles.format(cell.style).clone();
+            let dxf = conditional::formats(self.book, &mut self.evaluator, index, row, col)
+                .ok()
+                .flatten();
+            let Some(text) = self.text(cell, &format, dxf.as_ref()) else {
+                continue;
+            };
+            let indent = f64::from(format.indent) * INDENT * s;
+            let avail = (sheet.col(col).width * s - 2.0 * PAD_X * s - indent).max(0.0);
+            let mut body = self.runs(&text.runs, text.colour, s, !format.wrap);
+            if format.horizontal == Horizontal::Justify {
+                body = format!("#par(justify: true)[{body}]");
+            }
+            boxes.push(format!(
+                "box(width: {}, inset: (y: {}))[{body}]",
+                pt(avail),
+                pt(PAD_Y * s)
+            ));
+        }
+        boxes
+    }
+
+    /// The scale a sheet prints at: its own, or what fits it to its pages.
+    fn sheet_scale(&self, sheet: &Sheet, blocks: &[(Vec<u32>, Vec<u32>)]) -> f64 {
+        let page = sheet.page;
+        let avail_w = (page.width - page.left - page.right).max(36.0);
+        let avail_h = (page.height - page.top - page.bottom).max(36.0);
+        self.scale(sheet, blocks, avail_w, avail_h)
+    }
+
     fn family(&mut self, name: Option<&str>) -> String {
         let (family, substituted) = self.fonts.resolve(name);
         if substituted && let Some(name) = name {
@@ -210,14 +310,13 @@ impl Gen<'_> {
         let sheet = &self.book.sheets[index];
         let page = sheet.page;
         let avail_w = (page.width - page.left - page.right).max(36.0);
-        let avail_h = (page.height - page.top - page.bottom).max(36.0);
         // The page's body as Typst gets it, from the rounded page setup.
         let body_h = round_pt(page.height) - round_pt(page.top) - round_pt(page.bottom);
         let blocks = print_blocks(self.book, sheet);
         if blocks.is_empty() {
             return;
         }
-        let scale = self.scale(sheet, &blocks, avail_w, avail_h);
+        let scale = self.sheet_scale(sheet, &blocks);
         let start = self.out.len();
         self.page_setup(sheet, scale);
         self.sheet_start = Some((start, page.first_page_number.is_some()));
@@ -229,13 +328,24 @@ impl Gen<'_> {
             if page.over_then_down && groups.len() > 1 {
                 self.approximations.insert("page-order");
             }
-            let chunks = row_chunks(sheet, &rows);
+            // Rows are as tall on every column group's pages, so each run of
+            // rows between manual breaks is cut into the same pages for all.
+            let chunks: Vec<(Vec<Vec<u32>>, bool)> = row_chunks(sheet, &rows)
+                .iter()
+                .map(|chunk| {
+                    let fixed = self.keeps_heights(sheet, &cols, chunk);
+                    (self.plan_pages(sheet, chunk, scale, body_h, fixed), fixed)
+                })
+                .collect();
             for group in &groups {
-                for chunk in &chunks {
-                    let pages = self.plan_pages(sheet, group, chunk, scale, body_h);
+                for (pages, fixed) in &chunks {
                     let planned = pages.len() > 1;
                     for page in pages {
-                        self.block(index, sheet, group, &page, scale);
+                        if !prints_something(self.book, sheet, group, page) {
+                            continue;
+                        }
+                        let block = (group.as_slice(), page.as_slice(), *fixed);
+                        self.block(index, sheet, block, scale);
                         if let Some(cut) = self.cuts.last_mut() {
                             cut.one_page = planned;
                         }
@@ -437,7 +547,15 @@ impl Gen<'_> {
         }
     }
 
-    fn block(&mut self, index: usize, sheet: &Sheet, cols: &[u32], rows: &[u32], scale: f64) {
+    /// `(cols, rows, fixed)`: the page's columns and rows, and whether its
+    /// rows keep their heights (see `keeps_heights`).
+    fn block(
+        &mut self,
+        index: usize,
+        sheet: &Sheet,
+        (cols, rows, fixed): (&[u32], &[u32], bool),
+        scale: f64,
+    ) {
         let cut = match self.sheet_start.take() {
             Some((at, resets)) => Cut {
                 at,
@@ -488,6 +606,7 @@ impl Gen<'_> {
                 index,
                 sheet,
                 cols: cols.to_vec(),
+                fixed,
                 header: Vec::new(),
                 all_rows: before,
                 scale,
@@ -499,6 +618,7 @@ impl Gen<'_> {
                 index,
                 sheet,
                 cols: cols.to_vec(),
+                fixed,
                 all_rows: header.iter().chain(&body).copied().collect(),
                 header,
                 scale,
@@ -532,7 +652,9 @@ impl Gen<'_> {
         // Typst measuring it (a third of the layout time of a long sheet).
         let auto_rows: Vec<bool> = all_rows
             .iter()
-            .map(|r| !sheet.row(*r).custom && self.row_may_grow(sheet, &block.cols, *r))
+            .map(|r| {
+                !block.fixed && !sheet.row(*r).custom && self.row_may_grow(sheet, &block.cols, *r)
+            })
             .collect();
         let heights: Vec<String> = all_rows
             .iter()
@@ -709,12 +831,13 @@ impl Gen<'_> {
         if rowspan > 1 {
             let _ = write!(attrs, ", rowspan: {rowspan}");
         }
+        let mut look = Vec::new();
         if let Some(fill) = fill {
-            let _ = write!(attrs, ", fill: {}", colour(fill));
+            look.push(format!("fill: {}", colour(fill)));
         }
         let strokes = strokes(&border, s);
         if !strokes.is_empty() {
-            let _ = write!(attrs, ", stroke: ({strokes})");
+            look.push(format!("stroke: ({strokes})"));
         }
         let mut content = String::new();
         // The text's inset moves what the cell holds; charts undo it.
@@ -743,13 +866,12 @@ impl Gen<'_> {
                 "right" => (PAD_X * s, PAD_X * s + indent),
                 _ => (PAD_X * s, PAD_X * s),
             };
-            let _ = write!(
-                attrs,
-                ", align: {horizontal} + {vertical}, inset: (left: {}, right: {}, y: {})",
+            look.push(format!(
+                "align: {horizontal} + {vertical}, inset: (left: {}, right: {}, y: {})",
                 pt(pad_left),
                 pt(pad_right),
                 pt(PAD_Y * s)
-            );
+            ));
             inset = (pad_left, PAD_Y * s);
             let avail = (width - pad_left - pad_right).max(0.0);
             content = self.content(
@@ -777,6 +899,9 @@ impl Gen<'_> {
                     pt(h - 2.0 * PAD_Y * s)
                 )
             };
+        }
+        for part in look {
+            let _ = write!(attrs, ", {part}");
         }
         Some(format!("table.cell({attrs})[{content}]"))
     }
@@ -936,79 +1061,89 @@ impl Gen<'_> {
         (left * block.scale, right * block.scale)
     }
 
-    /// A table's rows cut into pages ahead (see `pages`), when there are
-    /// many and every row, title rows included, keeps its stored height:
-    /// then each page is laid out on its own. Otherwise one table.
-    fn plan_pages(
-        &mut self,
-        sheet: &Sheet,
-        cols: &[u32],
-        rows: &[u32],
-        scale: f64,
-        body_height: f64,
-    ) -> Vec<Vec<u32>> {
-        let whole = || vec![rows.to_vec()];
-        if !self.paginate || rows.len() <= PAGINATE_ROWS {
-            return whole();
-        }
-        let titles: Vec<u32> = sheet
-            .title_rows
-            .map(|(t0, t1)| (t0..=t1).filter(|r| !sheet.row(*r).hidden).collect())
-            .unwrap_or_default();
-        if rows
+    /// Whether rows, and the sheet's title rows, all keep their stored
+    /// heights in these columns (in order): sized by hand, or text that
+    /// fits.
+    fn keeps_heights(&mut self, sheet: &Sheet, cols: &[u32], rows: &[u32]) -> bool {
+        let titles = title_rows(sheet);
+        !rows
             .iter()
             .chain(&titles)
             .any(|r| !sheet.row(*r).custom && self.row_may_grow(sheet, cols, *r))
-        {
+    }
+
+    /// A table's rows cut into pages ahead (see `pages`), when they are
+    /// `fixed` (see `keeps_heights`): then each page can be laid out on its
+    /// own, and one that prints nothing left out. Otherwise one table, which
+    /// Typst breaks into pages.
+    fn plan_pages(
+        &self,
+        sheet: &Sheet,
+        rows: &[u32],
+        scale: f64,
+        body_height: f64,
+        fixed: bool,
+    ) -> Vec<Vec<u32>> {
+        let whole = || vec![rows.to_vec()];
+        if !self.paginate || !fixed {
             return whole();
         }
+        let titles = title_rows(sheet);
         // Heights as the markup writes them, so the sums match Typst's.
         let height = |row: u32| round_pt(row_height(sheet, row) * scale);
         pages::plan(rows, &titles, height, body_height, &sheet.merges).unwrap_or_else(whole)
     }
 
-    /// Whether a row's text may need more than its stored height: wrapped
-    /// or rotated text, or a font taller than the row.
+    /// Whether a row's text may need more than its stored height.
+    /// `cols` in order; only the row's own cells are looked at, as a wide
+    /// sheet has far more columns than cells in a row.
     fn row_may_grow(&mut self, sheet: &Sheet, cols: &[u32], row: u32) -> bool {
+        let (Some(&first), Some(&last)) = (cols.first(), cols.last()) else {
+            return false;
+        };
         let room = row_height(sheet, row) - 2.0 * PAD_Y;
-        for col in cols {
-            let Some(cell) = sheet.cells.get(&(row, *col)) else {
-                continue;
-            };
-            if matches!(&cell.value, Value::Empty) || cell.value == Value::Text(String::new()) {
-                continue;
-            }
-            let format = self.book.styles.format(cell.style);
-            if format.wrap || format.rotation != 0 {
-                return true;
-            }
-            let run_sizes = cell.runs.iter().flatten().filter_map(|run| {
-                run.props
-                    .as_ref()?
-                    .child("sz")?
-                    .attr("val")?
-                    .parse::<f64>()
-                    .ok()
-            });
-            let size = run_sizes.fold(format.font.size, f64::max);
-            let name = format.font.name.clone();
-            if self.line_height(name) * size > room + 0.01 {
-                return true;
-            }
+        sheet
+            .cells
+            .range((row, first)..=(row, last))
+            .any(|(&(_, col), cell)| {
+                cols.binary_search(&col).is_ok() && self.cell_may_grow(cell, room)
+            })
+    }
+
+    /// Whether a cell's text may need more than `room` (its row's stored
+    /// height less padding, points): wrapped or rotated text, or a font
+    /// taller than that.
+    fn cell_may_grow(&mut self, cell: &Cell, room: f64) -> bool {
+        if matches!(&cell.value, Value::Empty) || cell.value == Value::Text(String::new()) {
+            return false;
         }
-        false
+        let format = self.book.styles.format(cell.style);
+        if format.wrap || format.rotation != 0 {
+            return true;
+        }
+        let run_sizes = cell.runs.iter().flatten().filter_map(|run| {
+            run.props
+                .as_ref()?
+                .child("sz")?
+                .attr("val")?
+                .parse::<f64>()
+                .ok()
+        });
+        let size = run_sizes.fold(format.font.size, f64::max);
+        self.line_height(format.font.name.as_deref()) * size > room + 0.01
     }
 
     /// Height of one line of text of a font, in em, as Typst sets it
     /// (ascender to descender).
-    fn line_height(&mut self, name: Option<String>) -> f64 {
-        if let Some(line) = self.line_heights.get(&name) {
+    fn line_height(&mut self, name: Option<&str>) -> f64 {
+        if let Some(line) = self.line_heights.get(name.unwrap_or_default()) {
             return *line;
         }
-        let (family, _) = self.fonts.resolve(name.as_deref());
+        let (family, _) = self.fonts.resolve(name);
         let metrics = self.fonts.line_metrics(&family);
         let line = metrics.ascent + metrics.descent;
-        self.line_heights.insert(name, line);
+        self.line_heights
+            .insert(name.unwrap_or_default().to_string(), line);
         line
     }
 
@@ -1043,8 +1178,8 @@ impl Gen<'_> {
             };
             let family = self.family(font.name.as_deref());
             let fill = colour.or(font.colour);
-            let mut piece = format!(
-                "#text(font: \"{}\", size: {}{}{}{})[{}]",
+            let style = format!(
+                "text(font: \"{}\", size: {}{}{}{})",
                 family.replace('"', ""),
                 pt(font.size * scale),
                 if font.bold { ", weight: \"bold\"" } else { "" },
@@ -1055,8 +1190,8 @@ impl Gen<'_> {
                 },
                 fill.map(|c| format!(", fill: {}", colour_markup(c)))
                     .unwrap_or_default(),
-                literal(&text),
             );
+            let mut piece = format!("#{style}[{}]", literal(&text));
             match font.underline {
                 Underline::None => {}
                 Underline::Single => piece = format!("#underline[{piece}]"),
@@ -1115,6 +1250,14 @@ fn stroke(edge: Edge, scale: f64) -> String {
         Dash::Dotted => format!("(paint: {paint}, thickness: {thickness}, dash: \"dotted\")"),
         Dash::Mixed => format!("(paint: {paint}, thickness: {thickness}, dash: \"dash-dotted\")"),
     }
+}
+
+/// The sheet's title rows that are not hidden.
+fn title_rows(sheet: &Sheet) -> Vec<u32> {
+    sheet
+        .title_rows
+        .map(|(t0, t1)| (t0..=t1).filter(|r| !sheet.row(*r).hidden).collect())
+        .unwrap_or_default()
 }
 
 /// Height of a row as Excel stores it, points.
