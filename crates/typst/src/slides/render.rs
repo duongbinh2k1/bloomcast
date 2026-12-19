@@ -5,7 +5,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write;
 
 use super::shape::Transform;
-use super::{Deck, Features, Files, Layer, Slide};
+use super::{Deck, Features, Files, Layer, Parts, Slide, Styles};
 use crate::drawingml::{Palette, colour};
 use crate::fonts::FontSet;
 use crate::markup::{pt, string};
@@ -22,9 +22,25 @@ pub struct Generated {
     pub unsupported: Features,
 }
 
+/// Why a picture cannot be drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum ImageError {
+    /// Its relationship or part is missing from the package.
+    Missing,
+    /// A format Typst cannot draw, or a metafile that cannot be converted.
+    Unreadable,
+}
+
+use ImageError::{Missing, Unreadable};
+
 pub(super) struct Render<'a> {
-    pub deck: &'a Deck,
+    pub parts: &'a dyn Parts,
+    pub styles: &'a Styles,
     pub fonts: &'a FontSet,
+    /// Text size where none is given: 18 pt on a slide, 11 pt on a sheet.
+    pub text_size: f64,
+    /// Before the virtual paths of the pictures it registers.
+    media_prefix: &'a str,
     pub out: String,
     pub files: Files,
     /// Image part → virtual path.
@@ -43,17 +59,19 @@ pub(super) struct Ctx<'a> {
     pub palette: &'a Palette,
 }
 
+impl<'a> Ctx<'a> {
+    /// For a style of the theme (a fill or background a shape refers to
+    /// by index): its pictures are the theme part's.
+    pub fn theme(self) -> Self {
+        match self.slide.theme.as_deref() {
+            Some(layer) => Ctx { layer, ..self },
+            None => self,
+        }
+    }
+}
+
 pub fn generate(deck: &Deck, fonts: &FontSet) -> Generated {
-    let mut r = Render {
-        deck,
-        fonts,
-        out: String::new(),
-        files: Files::new(),
-        media: HashMap::new(),
-        substitutions: BTreeSet::new(),
-        approximations: Features::new(),
-        unsupported: Features::new(),
-    };
+    let mut r = Render::new(&deck.package, &deck.styles, fonts, 18.0, "");
     let _ = writeln!(
         r.out,
         "#set page(width: {}, height: {}, margin: 0pt)\n\
@@ -64,23 +82,50 @@ pub fn generate(deck: &Deck, fonts: &FontSet) -> Generated {
         pt(deck.height)
     );
     for slide in &deck.slides {
-        r.slide(slide);
+        r.slide(slide, (deck.width, deck.height));
     }
     if deck.slides.is_empty() {
         // Nothing to print: one blank page, as a PDF needs a page.
         r.out.push_str("#box()\n");
     }
-    Generated {
-        source: r.out,
-        files: r.files,
-        substitutions: r.substitutions,
-        approximations: r.approximations,
-        unsupported: r.unsupported,
-    }
+    r.finish()
 }
 
 impl<'a> Render<'a> {
-    fn slide(&mut self, slide: &'a Slide) {
+    pub fn new(
+        parts: &'a dyn Parts,
+        styles: &'a Styles,
+        fonts: &'a FontSet,
+        text_size: f64,
+        media_prefix: &'a str,
+    ) -> Self {
+        Render {
+            parts,
+            styles,
+            fonts,
+            text_size,
+            media_prefix,
+            out: String::new(),
+            files: Files::new(),
+            media: HashMap::new(),
+            substitutions: BTreeSet::new(),
+            approximations: Features::new(),
+            unsupported: Features::new(),
+        }
+    }
+
+    /// The source written and what was found writing it.
+    pub fn finish(self) -> Generated {
+        Generated {
+            source: self.out,
+            files: self.files,
+            substitutions: self.substitutions,
+            approximations: self.approximations,
+            unsupported: self.unsupported,
+        }
+    }
+
+    fn slide(&mut self, slide: &'a Slide, (width, height): (f64, f64)) {
         let palette = &slide.palette;
         let layers: Vec<&Layer> = [
             Some(&slide.layer),
@@ -118,8 +163,8 @@ impl<'a> Render<'a> {
                 self.out,
                 "#place(top + left, image({}, width: {}, height: {}, fit: \"stretch\"))",
                 string(&path),
-                pt(self.deck.width),
-                pt(self.deck.height)
+                pt(width),
+                pt(height)
             );
         }
         let shows_layout = slide.layer.shows_master_shapes();
@@ -165,26 +210,60 @@ impl<'a> Render<'a> {
         family
     }
 
-    /// The virtual path of the picture a relationship of `layer` points
-    /// at, registering its bytes on first use; `None` for a missing part
-    /// or a format Typst cannot draw.
-    pub fn image(&mut self, layer: &Layer, id: &str) -> Option<String> {
-        let part = layer.rels.get(id)?;
-        if let Some(path) = self.media.get(part) {
-            return Some(path.clone());
+    /// The picture of a `blipFill`-like element (its `a:blip`), reported
+    /// when it cannot be drawn: one the package lacks (a broken file, shown
+    /// by no application) is left out as an approximation; a linked one or
+    /// one in a format Typst cannot draw is outside the subset.
+    pub fn blip(&mut self, ctx: Ctx<'a>, fill: &Element) -> Option<String> {
+        let blip = fill.child("blip");
+        let Some(id) = blip.and_then(|b| b.attr("embed")) else {
+            if blip.is_some_and(|b| b.attr("link").is_some()) {
+                self.unsupported.insert("images");
+            } else {
+                self.approximations.insert("missing-pictures");
+            }
+            return None;
+        };
+        match self.image(ctx.layer, id) {
+            Ok(path) => Some(path),
+            Err(Missing) => {
+                self.approximations.insert("missing-pictures");
+                None
+            }
+            Err(Unreadable) => {
+                self.unsupported.insert("images");
+                None
+            }
         }
-        let mut extension = part.rsplit_once('.')?.1.to_ascii_lowercase();
-        let mut bytes = self.deck.package.part(part)?.to_vec();
+    }
+
+    /// The virtual path of the picture a relationship of `layer` points
+    /// at, registering its bytes on first use.
+    pub fn image(&mut self, layer: &Layer, id: &str) -> Result<String, ImageError> {
+        let part = layer.rels.get(id).ok_or(Missing)?;
+        if let Some(path) = self.media.get(part) {
+            return Ok(path.clone());
+        }
+        let mut bytes = self.parts.part(part).ok_or(Missing)?.to_vec();
+        let mut extension = part
+            .rsplit_once('.')
+            .ok_or(Unreadable)?
+            .1
+            .to_ascii_lowercase();
         if METAFILE_FORMATS.contains(&extension.as_str()) {
-            bytes = metafile_svg(&bytes)?;
+            bytes = metafile_svg(&bytes).ok_or(Unreadable)?;
             extension = "svg".to_string();
         } else if !IMAGE_FORMATS.contains(&extension.as_str()) {
-            return None;
+            return Err(Unreadable);
         }
-        let path = format!("media/{}.{extension}", self.files.len() + 1);
+        let path = format!(
+            "{}media/{}.{extension}",
+            self.media_prefix,
+            self.files.len() + 1
+        );
         self.files.insert(path.clone(), bytes);
         self.media.insert(part.clone(), path.clone());
-        Some(path)
+        Ok(path)
     }
 
     /// A chart's markup at the frame's size; `Err` names what cannot be drawn.
@@ -197,14 +276,14 @@ impl<'a> Render<'a> {
         let part = crate::chart::relationship(data)
             .and_then(|id| ctx.layer.rels.get(id))
             .ok_or("charts")?;
-        let xml = self.deck.package.part(part).ok_or("charts")?;
+        let xml = self.parts.part(part).ok_or("charts")?;
         let design = &ctx.slide.design;
         let host = crate::chart::Host {
             fonts: self.fonts,
             palette: ctx.palette,
             major: design.major.as_deref(),
             minor: design.minor.as_deref(),
-            size: 18.0,
+            size: self.text_size,
             cells: None,
         };
         crate::chart::markup(part, xml, frame.w, frame.h, &host)

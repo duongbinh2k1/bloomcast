@@ -37,7 +37,7 @@ impl Gen<'_> {
             "none".to_string()
         };
         let merges = self.merges(block);
-        self.chart_overlays(block, &merges.spans);
+        self.drawing_overlays(block, &merges.spans);
         let (header_cells, body_cells) = self.table_cells(block, &merges, &auto_rows);
         let _ = writeln!(
             self.out,

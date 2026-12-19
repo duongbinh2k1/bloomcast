@@ -184,8 +184,8 @@ pub struct Sheet {
     pub col_breaks: BTreeSet<u32>,
     pub header: Option<String>,
     pub footer: Option<String>,
-    /// Charts anchored to the sheet's cells.
-    pub charts: Vec<drawing::SheetChart>,
+    /// Charts, pictures and shapes anchored to the sheet's cells.
+    pub drawings: Vec<drawing::SheetDrawing>,
 }
 
 impl Sheet {
@@ -206,6 +206,8 @@ pub struct Workbook {
     pub sheets: Vec<Sheet>,
     pub styles: Styles,
     pub theme: Theme,
+    /// The theme as shapes use it (fonts, line and fill styles).
+    pub design: std::sync::Arc<crate::drawingml::Design>,
     pub date1904: bool,
     /// Defined names: (name lowercased, local sheet) → formula text.
     pub names: HashMap<(String, Option<usize>), String>,
@@ -339,7 +341,9 @@ pub fn printed_cells(workbook: &Workbook) -> usize {
 /// What a spreadsheet feature name means, for template authors.
 pub fn describe(feature: &str) -> Option<&'static str> {
     Some(match feature {
-        "drawings" => "a picture or shape on a worksheet",
+        "drawings" => {
+            "a chart sheet, or a drawing on a worksheet that is not a picture, shape or chart"
+        }
         "formulas" => "a formula with a function or reference the Typst backend cannot compute",
         "number-formats" => {
             "a number format the Typst backend cannot show (fractions, other calendars)"

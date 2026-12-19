@@ -12,7 +12,7 @@
 
 mod breaks;
 mod cell;
-mod charts;
+mod drawings;
 mod fit;
 mod page_setup;
 mod table;
@@ -29,6 +29,8 @@ use crate::fonts::FontSet;
 
 pub struct Generated {
     pub source: String,
+    /// Pictures the markup uses, by virtual path.
+    pub files: crate::slides::Files,
     /// Fonts replaced by another family (`from → to`).
     pub substitutions: BTreeSet<String>,
     pub approximations: BTreeSet<&'static str>,
@@ -86,6 +88,7 @@ pub fn generate(book: &Workbook, fonts: &FontSet, paginate: bool) -> Generated {
     }
     Generated {
         source: g.out,
+        files: g.files,
         substitutions: g.substitutions,
         approximations: g.approximations,
         unsupported: g.unsupported,
@@ -102,12 +105,14 @@ struct Gen<'a> {
     paginate: bool,
     fonts: &'a FontSet,
     out: String,
+    /// Pictures drawings use, by virtual path.
+    files: crate::slides::Files,
     substitutions: BTreeSet<String>,
     approximations: BTreeSet<&'static str>,
     unsupported: BTreeSet<&'static str>,
     evaluator: Evaluator<'a, Workbook>,
-    /// Charts to draw from a cell: (sheet, row, column) of the table cell
-    /// they start in → their offset from it, size and the chart part.
+    /// Drawings to draw from a cell: (sheet, row, column) of the table
+    /// cell they start in → their offset from it and markup.
     overlays: HashMap<(usize, u32, u32), Vec<Overlay>>,
     /// Blocks of pages written so far.
     pages: usize,
@@ -162,6 +167,7 @@ impl<'a> Gen<'a> {
             fonts,
             paginate,
             out: String::new(),
+            files: crate::slides::Files::new(),
             substitutions: BTreeSet::new(),
             approximations: book.approximations.clone(),
             unsupported: book.unsupported.clone(),

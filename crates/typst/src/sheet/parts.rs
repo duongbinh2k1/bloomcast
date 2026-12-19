@@ -36,10 +36,10 @@ pub fn typeset_workbook(
     // Parts of pages planned ahead are numbered before they are laid out.
     let known = parts.iter().all(|p| p.planned().is_some());
     let mut docs = if numbered && known {
-        typeset_all(&number(&parts, None), fonts, threads)?
+        typeset_all(&number(&parts, None), fonts, &generated.files, threads)?
     } else {
         let sources: Vec<&str> = parts.iter().map(|p| p.source.as_ref()).collect();
-        typeset_all(&sources, fonts, threads)?
+        typeset_all(&sources, fonts, &generated.files, threads)?
     };
     let overflowed = parts
         .iter()
@@ -52,7 +52,12 @@ pub fn typeset_workbook(
         return Ok(docs.pop());
     }
     if numbered && !known {
-        docs = typeset_all(&number(&parts, Some(&docs)), fonts, threads)?;
+        docs = typeset_all(
+            &number(&parts, Some(&docs)),
+            fonts,
+            &generated.files,
+            threads,
+        )?;
     }
     let info = docs[0].info().clone();
     let pages = docs
@@ -276,6 +281,7 @@ mod tests {
         };
         let generated = Generated {
             source,
+            files: Default::default(),
             substitutions: Default::default(),
             approximations: Default::default(),
             unsupported: Default::default(),

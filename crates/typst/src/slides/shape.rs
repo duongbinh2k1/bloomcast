@@ -6,7 +6,7 @@
 use std::fmt::Write;
 
 use super::emu;
-use super::geometry::dash;
+use super::geometry::{Geometry, dash};
 use super::render::{Ctx, Render};
 use super::text::TextStyle;
 use crate::drawingml::Paint;
@@ -38,6 +38,11 @@ impl Transform {
             h: self.sy * frame.h,
             ..frame
         }
+    }
+
+    /// Points scaled by `sx`, `sy` then moved by `dx`, `dy`.
+    pub fn new(dx: f64, dy: f64, sx: f64, sy: f64) -> Self {
+        Transform { dx, dy, sx, sy }
     }
 
     /// Then `inner` inside this one.
@@ -154,7 +159,13 @@ impl<'a> Render<'a> {
         }
     }
 
-    fn element(&mut self, ctx: Ctx<'a>, element: &'a Element, transform: Transform, master: bool) {
+    pub(super) fn element(
+        &mut self,
+        ctx: Ctx<'a>,
+        element: &'a Element,
+        transform: Transform,
+        master: bool,
+    ) {
         // A master's or layout's placeholders are prompts, not drawn.
         if master && placeholder(element).is_some() {
             return;
@@ -217,15 +228,8 @@ impl<'a> Render<'a> {
         let geometry = props
             .iter()
             .rev()
-            .find_map(|p| p.child("prstGeom").and_then(|g| g.attr("prst")))
-            .map(str::to_string)
-            .or_else(|| {
-                props
-                    .iter()
-                    .any(|p| p.child("custGeom").is_some())
-                    .then(|| "custom".to_string())
-            })
-            .unwrap_or_else(|| "rect".to_string());
+            .find_map(|p| Geometry::of(p))
+            .unwrap_or(Geometry::RECT);
         let fill = self.fill(ctx, &props, style);
         let stroke = self.stroke(ctx, props.iter().rev().find_map(|p| p.child("ln")), style);
         let mut body = String::new();
@@ -266,7 +270,7 @@ impl<'a> Render<'a> {
                     _ => styles.and_then(|s| s.child("bodyStyle")),
                 },
                 None => self
-                    .deck
+                    .styles
                     .default_style
                     .as_ref()
                     .or_else(|| styles.and_then(|s| s.child("otherStyle"))),
@@ -325,6 +329,35 @@ impl<'a> Render<'a> {
         );
     }
 
+    /// A picture recoloured in two colours (`a:duotone`), which Typst
+    /// cannot do: painted the colour halfway between them instead, closer
+    /// to what Office shows than the picture's own colours.
+    fn duotone(
+        &mut self,
+        ctx: Ctx<'a>,
+        fill: &Element,
+        placeholder: Option<Paint>,
+    ) -> Option<Paint> {
+        let duotone = fill.child("blip")?.child("duotone")?;
+        let colours: Vec<Paint> = duotone
+            .elements()
+            .filter_map(|c| crate::drawingml::colour::colour(c, ctx.palette, placeholder))
+            .collect();
+        let [a, b] = colours.as_slice() else {
+            return None;
+        };
+        self.approximations.insert("picture-effects");
+        let mid = |x: u8, y: u8| ((u16::from(x) + u16::from(y)) / 2) as u8;
+        Some(Paint {
+            rgb: crate::drawingml::Rgb(
+                mid(a.rgb.0, b.rgb.0),
+                mid(a.rgb.1, b.rgb.1),
+                mid(a.rgb.2, b.rgb.2),
+            ),
+            alpha: (a.alpha + b.alpha) / 2.0,
+        })
+    }
+
     /// A shape's fill: its own properties, then the placeholders' it
     /// inherits, then its style's fill reference.
     pub(super) fn fill(
@@ -355,7 +388,7 @@ impl<'a> Render<'a> {
             _ => design.backgrounds.get(idx - 1001),
         };
         match theme_fill {
-            Some(element) => self.fill_element(ctx, element, colour),
+            Some(element) => self.fill_element(ctx.theme(), element, colour),
             None => Fill::None,
         }
     }
@@ -384,19 +417,15 @@ impl<'a> Render<'a> {
                 }
             }
             "blipFill" => {
+                if let Some(paint) = self.duotone(ctx, element, placeholder) {
+                    return Fill::Paint(paint.markup());
+                }
                 if element.child("tile").is_some() {
                     self.approximations.insert("tiled-pictures");
                 }
-                match element
-                    .child("blip")
-                    .and_then(|b| b.attr("embed"))
-                    .and_then(|id| self.image(ctx.layer, id))
-                {
+                match self.blip(ctx, element) {
                     Some(path) => Fill::Image(path),
-                    None => {
-                        self.unsupported.insert("images");
-                        Fill::None
-                    }
+                    None => Fill::None,
                 }
             }
             "grpFill" => {
@@ -538,12 +567,7 @@ impl<'a> Render<'a> {
         let Some(fill) = pic.child("blipFill") else {
             return;
         };
-        let Some(path) = fill
-            .child("blip")
-            .and_then(|b| b.attr("embed"))
-            .and_then(|id| self.image(ctx.layer, id))
-        else {
-            self.unsupported.insert("images");
+        let Some(path) = self.blip(ctx, fill) else {
             return;
         };
         let crop = |key: &str| {
@@ -704,7 +728,7 @@ impl<'a> Render<'a> {
             _ => None,
         };
         match (theme, colour) {
-            (Some(element), _) => self.fill_element(ctx, element, colour),
+            (Some(element), _) => self.fill_element(ctx.theme(), element, colour),
             (None, Some(c)) => Fill::Paint(c.markup()),
             (None, None) => Fill::None,
         }

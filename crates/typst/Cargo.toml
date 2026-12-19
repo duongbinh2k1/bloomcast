@@ -25,6 +25,8 @@ comemo = "0.5"
 ttf-parser = "0.25"
 # EMF/WMF pictures to SVG; pinned (young crate, reads untrusted bytes).
 metafile = "=1.0.1"
+# Inflates the preset shape definitions; already in the tree through typst.
+flate2 = "1.1.11"
 
 [dev-dependencies]
 criterion.workspace = true

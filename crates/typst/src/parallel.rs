@@ -43,15 +43,16 @@ where
     results.into_iter().map(|(_, r)| r).collect()
 }
 
-/// Lays out each Typst source, on up to `threads` threads at once.
+/// Lays out each Typst source with the files they use (pictures, by
+/// virtual path), on up to `threads` threads at once.
 pub(crate) fn typeset_all<S: AsRef<str> + Sync>(
     sources: &[S],
     fonts: &Arc<FontSet>,
+    files: &BTreeMap<String, Vec<u8>>,
     threads: usize,
 ) -> Result<Vec<PagedDocument>, Error> {
-    let files = BTreeMap::new();
     map(sources, threads, |source| {
-        crate::typeset(source.as_ref(), fonts, &files)
+        crate::typeset(source.as_ref(), fonts, files)
     })
     .into_iter()
     .collect()

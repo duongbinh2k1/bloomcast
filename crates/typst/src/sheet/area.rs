@@ -56,8 +56,8 @@ fn used_area(book: &Workbook, sheet: &Sheet) -> Option<Area> {
         }
     }
     // Charts print with the cells under them.
-    for chart in &sheet.charts {
-        let (bottom, right) = drawing::chart_end(sheet, chart);
+    for chart in &sheet.drawings {
+        let (bottom, right) = drawing::end_of(sheet, chart);
         grow(&mut area, chart.from.row, chart.from.col, bottom, right);
     }
     area
@@ -127,8 +127,8 @@ pub(super) fn prints_something(book: &Workbook, sheet: &Sheet, cols: &[u32], row
                     .get(&(m.top, m.left))
                     .is_some_and(|cell| shows(book, cell))
         })
-        || sheet.charts.iter().any(|chart| {
-            let (bottom, right) = drawing::chart_end(sheet, chart);
+        || sheet.drawings.iter().any(|chart| {
+            let (bottom, right) = drawing::end_of(sheet, chart);
             overlaps(&Area {
                 top: chart.from.row,
                 left: chart.from.col,

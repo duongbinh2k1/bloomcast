@@ -3,14 +3,17 @@
 //! them (master and layout shapes beneath the slide's own), with text in
 //! the styles the placeholders inherit from the layout and master.
 //!
-//! The subset: rectangles, rounded rectangles, ellipses and lines with
-//! solid fills and outlines, text boxes and placeholders (paragraph
-//! alignment, indents, spacing, bullets and numbering, fonts, colours,
-//! autofit scale, columns), pictures (cropped, rotated), tables with
-//! their styles, groups and solid or picture backgrounds. Other shapes,
-//! charts, SmartArt, embedded objects, vertical text and media are
-//! reported, so `engine=auto` can pass the deck to LibreOffice.
+//! The subset: shapes of any preset or custom geometry with solid fills
+//! and outlines, text boxes and placeholders (paragraph alignment,
+//! indents, spacing, bullets and numbering, fonts, colours, autofit scale,
+//! columns), pictures (cropped, rotated), tables with their styles, groups
+//! and solid or picture backgrounds. Charts are drawn when their kind is
+//! in the chart subset. SmartArt, embedded objects, vertical text, linked
+//! pictures and media are reported, so `engine=auto` can pass the deck to
+//! LibreOffice. The same renderer draws a worksheet's pictures and shapes
+//! (`anchored`).
 
+pub(crate) mod anchored;
 mod geometry;
 mod render;
 mod shape;
@@ -19,11 +22,12 @@ mod text;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use bloomcast_ooxml::{Limits, Package, TargetMode};
 
 use crate::Error;
-use crate::drawingml::{Palette, Theme};
+use crate::drawingml::{Design, Palette};
 use crate::fonts::FontSet;
 use crate::xml::{self, Element};
 
@@ -46,6 +50,17 @@ pub struct Layer {
 }
 
 impl Layer {
+    /// A part read elsewhere (a worksheet's drawing), with its internal
+    /// relationships.
+    pub fn new(part: String, root: Element, rels: HashMap<String, String>) -> Self {
+        Layer {
+            part,
+            root,
+            rels,
+            kinds: Vec::new(),
+        }
+    }
+
     /// The shape tree (`p:cSld/p:spTree`).
     pub fn tree(&self) -> Option<&Element> {
         self.root.child("cSld")?.child("spTree")
@@ -57,24 +72,14 @@ impl Layer {
     }
 }
 
-/// What a master's theme gives its slides.
-#[derive(Debug)]
-pub struct Design {
-    pub palette: Palette,
-    pub major: Option<String>,
-    pub minor: Option<String>,
-    /// Theme line, fill and background fill styles (`fmtScheme`).
-    pub lines: Vec<Element>,
-    pub fills: Vec<Element>,
-    pub backgrounds: Vec<Element>,
-}
-
 #[derive(Debug)]
 pub struct Slide {
     pub layer: Layer,
     pub layout: Option<Rc<Layer>>,
     pub master: Option<Rc<Layer>>,
-    pub design: Rc<Design>,
+    /// The master's theme part, whose relationships its picture fills use.
+    pub theme: Option<Rc<Layer>>,
+    pub design: Arc<Design>,
     /// The master's colours with the slide's own colour map, if any.
     pub palette: Palette,
     /// The number PowerPoint prints for it (hidden slides counted).
@@ -86,12 +91,36 @@ pub struct Deck {
     pub width: f64,
     pub height: f64,
     pub slides: Vec<Slide>,
+    pub styles: Styles,
+}
+
+/// Text and table styles of a presentation; none for shapes drawn
+/// elsewhere (a worksheet's drawings).
+#[derive(Debug, Default)]
+pub struct Styles {
     /// `p:defaultTextStyle` of the presentation: text outside placeholders.
     pub default_style: Option<Element>,
     /// Table styles by id (`ppt/tableStyles.xml`).
     pub table_styles: HashMap<String, Element>,
     /// The style of tables that name none (`tblStyleLst/@def`).
     pub default_table_style: Option<String>,
+}
+
+/// Where the parts shapes refer to (pictures, charts) are read from.
+pub(crate) trait Parts {
+    fn part(&self, name: &str) -> Option<&[u8]>;
+}
+
+impl Parts for Package {
+    fn part(&self, name: &str) -> Option<&[u8]> {
+        Package::part(self, name)
+    }
+}
+
+impl Parts for BTreeMap<String, std::sync::Arc<[u8]>> {
+    fn part(&self, name: &str) -> Option<&[u8]> {
+        self.get(name).map(|bytes| &bytes[..])
+    }
 }
 
 pub use render::Generated;
@@ -136,7 +165,7 @@ pub fn read(pptx: &[u8]) -> Result<Deck, Error> {
         .unwrap_or_default();
 
     let mut layouts: HashMap<String, Rc<Layer>> = HashMap::new();
-    let mut masters: HashMap<String, (Rc<Layer>, Rc<Design>)> = HashMap::new();
+    let mut masters: HashMap<String, Master> = HashMap::new();
     let mut slides = Vec::new();
     // `r:id` and `id` share a local name: the relationship is the one
     // with a value of the form `rIdN`, or the second `id` attribute.
@@ -173,19 +202,31 @@ pub fn read(pptx: &[u8]) -> Result<Deck, Error> {
             None => None,
         };
         let master_part = layout.as_ref().and_then(|l| related(l, "/slideMaster"));
-        let (master, design) = match master_part {
+        let (master, theme, design) = match master_part {
             Some(part) => match masters.get(&part) {
-                Some((m, d)) => (Some(Rc::clone(m)), Rc::clone(d)),
+                Some(m) => (
+                    Some(Rc::clone(&m.layer)),
+                    m.theme.clone(),
+                    Arc::clone(&m.design),
+                ),
                 None => {
                     let master = load(&package, &part)?.map(Rc::new);
-                    let design = Rc::new(design(&package, master.as_deref())?);
+                    let (theme, design) = design(&package, master.as_deref())?;
+                    let (theme, design) = (theme.map(Rc::new), Arc::new(design));
                     if let Some(m) = &master {
-                        masters.insert(part, (Rc::clone(m), Rc::clone(&design)));
+                        masters.insert(
+                            part,
+                            Master {
+                                layer: Rc::clone(m),
+                                theme: theme.clone(),
+                                design: Arc::clone(&design),
+                            },
+                        );
                     }
-                    (master, design)
+                    (master, theme, design)
                 }
             },
-            None => (None, Rc::new(design(&package, None)?)),
+            None => (None, None, Arc::new(design(&package, None)?.1)),
         };
         let palette = design.palette.with_override(
             layer
@@ -198,6 +239,7 @@ pub fn read(pptx: &[u8]) -> Result<Deck, Error> {
             layer,
             layout,
             master,
+            theme,
             design,
             number: first + index,
         });
@@ -208,9 +250,11 @@ pub fn read(pptx: &[u8]) -> Result<Deck, Error> {
         width,
         height,
         slides,
-        default_style,
-        table_styles,
-        default_table_style,
+        styles: Styles {
+            default_style,
+            table_styles,
+            default_table_style,
+        },
     })
 }
 
@@ -258,44 +302,24 @@ fn related(layer: &Layer, kind: &str) -> Option<String> {
         .map(|(_, p)| p.clone())
 }
 
-fn design(package: &Package, master: Option<&Layer>) -> Result<Design, Error> {
+/// A slide master with its theme, read once for all its slides.
+struct Master {
+    layer: Rc<Layer>,
+    theme: Option<Rc<Layer>>,
+    design: Arc<Design>,
+}
+
+/// A master's theme part and what it gives the master's slides.
+fn design(package: &Package, master: Option<&Layer>) -> Result<(Option<Layer>, Design), Error> {
     let theme = match master.and_then(|m| related(m, "/theme")) {
         Some(part) => load(package, &part)?,
         None => None,
     };
-    let root = theme.as_ref().map(|t| &t.root);
-    let palette = Palette::new(
-        Theme::read(root),
+    let design = Design::read(
+        theme.as_ref().map(|t| &t.root),
         master.and_then(|m| m.root.child("clrMap")),
     );
-    let fonts = root
-        .and_then(|t| t.child("themeElements"))
-        .and_then(|e| e.child("fontScheme"));
-    let face = |kind: &str| {
-        fonts
-            .and_then(|f| f.child(kind))
-            .and_then(|f| f.child("latin"))
-            .and_then(|l| l.attr("typeface"))
-            .filter(|t| !t.is_empty())
-            .map(str::to_string)
-    };
-    let format = root
-        .and_then(|t| t.child("themeElements"))
-        .and_then(|e| e.child("fmtScheme"));
-    let list = |name: &str| {
-        format
-            .and_then(|f| f.child(name))
-            .map(|l| l.elements().cloned().collect())
-            .unwrap_or_default()
-    };
-    Ok(Design {
-        palette,
-        major: face("majorFont"),
-        minor: face("minorFont"),
-        lines: list("lnStyleLst"),
-        fills: list("fillStyleLst"),
-        backgrounds: list("bgFillStyleLst"),
-    })
+    Ok((theme, design))
 }
 
 /// Reads and lays out a deck: the Typst source and the pictures it uses.
@@ -306,7 +330,7 @@ pub fn generate(deck: &Deck, fonts: &FontSet) -> Generated {
 /// What a feature name reported for a presentation means.
 pub fn describe(feature: &str) -> Option<&'static str> {
     Some(match feature {
-        "shapes" => "a shape other than a rectangle, rounded rectangle, ellipse or line",
+        "shapes" => "a custom shape geometry too large to draw",
         "charts" => crate::chart::DESCRIPTION,
         "diagrams" => "a SmartArt diagram",
         "ole-objects" => "an embedded object without a picture",

@@ -200,7 +200,8 @@ fn placeholders_inherit_layout_and_master() {
     // table style's header fill and bands, the picture cropped.
     assert!(source.contains("#page(fill: gradient.linear("));
     assert!(source.contains("dx: 36pt, dy: 23.62pt, box(width: 70.87pt, height: 39.37pt)"));
-    assert!(source.contains("polygon("));
+    // A preset other than a rectangle or ellipse, from its definition.
+    assert!(source.contains("curve(fill: "));
     assert!(source.contains("table.cell(x: 0, y: 0, fill: rgb(\"#2f5597\")"));
     assert!(source.contains("weight: \"bold\", fill: rgb(\"#ffffff\"))[#\"Miền\"]"));
     assert!(source.contains("rotate(10deg"));
@@ -271,5 +272,48 @@ fn gradient_stops_short_of_the_ends_hold_their_colours() {
                 .source
                 .contains(r##"(rgb("#0000ff"), 100%), angle: 90deg)"##)
         );
+    }
+}
+
+#[test]
+fn any_preset_and_custom_geometry_is_drawn() {
+    let shapes = slide_one().replace(
+        "</p:spTree>",
+        r#"<p:sp><p:nvSpPr><p:cNvPr id="10" name="Star"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1270000" cy="1270000"/></a:xfrm><a:prstGeom prst="star5"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="FFC000"/></a:solidFill></p:spPr></p:sp>
+<p:sp><p:nvSpPr><p:cNvPr id="11" name="Brace"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="0" y="1270000"/><a:ext cx="635000" cy="1270000"/></a:xfrm><a:prstGeom prst="leftBrace"><a:avLst/></a:prstGeom><a:ln w="12700"><a:solidFill><a:srgbClr val="7030A0"/></a:solidFill></a:ln></p:spPr></p:sp>
+<p:sp><p:nvSpPr><p:cNvPr id="12" name="Cloud"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="1270000" y="0"/><a:ext cx="1270000" cy="635000"/></a:xfrm><a:custGeom><a:avLst/><a:gdLst/><a:pathLst><a:path w="2" h="2"><a:moveTo><a:pt x="0" y="1"/></a:moveTo><a:arcTo wR="1" hR="1" stAng="10800000" swAng="10800000"/><a:close/></a:path></a:pathLst></a:custGeom><a:solidFill><a:srgbClr val="00B050"/></a:solidFill></p:spPr></p:sp>
+</p:spTree>"#,
+    );
+    let rendered =
+        convert_pptx(&deck(&shapes, &slide_two()), &fonts(), Options::default()).unwrap();
+    let source = &rendered.source;
+    // A star from the standard's definition: ten corners.
+    let star = source.split("rgb(\"#ffc000\")").nth(1).unwrap();
+    let star = &star[..star.find("curve.close").unwrap()];
+    assert_eq!(star.matches("curve.line").count(), 9, "{star}");
+    // A brace is only stroked: its fill path has no outline and vice versa.
+    assert!(source.contains("stroke: 1pt + rgb(\"#7030a0\"), curve.move("));
+    // A custom half circle, 100 × 50 pt: an arc as Bézier pieces.
+    let cloud = source.split("rgb(\"#00b050\")").nth(1).unwrap();
+    assert!(cloud.contains("curve.move((0pt, 25pt))"), "{cloud}");
+    assert!(cloud.contains("curve.cubic("));
+}
+
+#[test]
+fn pictures_missing_from_the_package_are_left_out() {
+    let broken = slide_one().replace(
+        "</p:spTree>",
+        r#"<p:pic><p:nvPicPr><p:cNvPr id="13" name="Gone"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rIdNowhere"/></p:blipFill><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="100" cy="100"/></a:xfrm></p:spPr></p:pic></p:spTree>"#,
+    );
+    let rendered =
+        convert_pptx(&deck(&broken, &slide_two()), &fonts(), Options::default()).unwrap();
+    assert!(rendered.approximations.contains("missing-pictures"));
+    let linked = slide_one().replace(
+        "</p:spTree>",
+        r#"<p:pic><p:nvPicPr><p:cNvPr id="13" name="Linked"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:link="rIdOutside"/></p:blipFill><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="100" cy="100"/></a:xfrm></p:spPr></p:pic></p:spTree>"#,
+    );
+    match convert_pptx(&deck(&linked, &slide_two()), &fonts(), Options::default()) {
+        Err(Error::Unsupported(features)) => assert_eq!(features, vec!["images"]),
+        other => panic!("expected unsupported, got {:?}", other.map(|r| r.pages)),
     }
 }

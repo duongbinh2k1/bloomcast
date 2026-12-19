@@ -1,10 +1,11 @@
-//! Charts on a worksheet: the anchors of its drawing part (`xdr:wsDr`)
-//! read into [`SheetChart`]s, their place and size in points from the
-//! columns and rows they span, and the cells their series refer to, read
-//! after the workbook's formulas are computed (a rendered workbook's chart
-//! caches are stale).
+//! A worksheet's drawing part (`xdr:wsDr`): its anchors read into
+//! [`SheetDrawing`]s (charts, and pictures, shapes, groups and connectors
+//! drawn by the DrawingML shape renderer of `slides`), their place and size
+//! in points from the columns and rows they span, and the cells chart
+//! series refer to, read after the workbook's formulas are computed (a
+//! rendered workbook's chart caches are stale).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use bloomcast_ooxml::{Package, TargetMode};
@@ -12,6 +13,8 @@ use bloomcast_ooxml::{Package, TargetMode};
 use super::formula::{Value, cell_ref};
 use super::{Sheet, Workbook, numfmt};
 use crate::chart::Cell;
+use crate::parse::media::{IMAGE_FORMATS, METAFILE_FORMATS};
+use crate::slides::Layer;
 use crate::xml::Element;
 
 /// English Metric Units per point.
@@ -26,7 +29,7 @@ pub struct Marker {
     pub dy: f64,
 }
 
-/// Where a chart's frame ends.
+/// Where a drawing's frame ends.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Extent {
     /// `xdr:to`: another cell corner.
@@ -35,23 +38,51 @@ pub enum Extent {
     Size(f64, f64),
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub struct SheetChart {
+/// Something drawn over a sheet's cells.
+#[derive(Debug, Clone)]
+pub struct SheetDrawing {
     pub from: Marker,
     pub extent: Extent,
-    pub part: String,
-    pub xml: Arc<[u8]>,
+    pub content: Content,
 }
 
-/// The charts of the drawing `rel_id` of sheet part `sheet_part`; other
-/// drawings (pictures, shapes, charts this backend cannot draw) go to
-/// `unsupported`.
+#[derive(Debug, Clone)]
+pub enum Content {
+    Chart {
+        part: String,
+        xml: Arc<[u8]>,
+    },
+    /// Anchor `anchor` of the drawing part: a picture, shape, group or
+    /// connector.
+    Objects {
+        part: Arc<DrawingPart>,
+        anchor: usize,
+    },
+}
+
+/// A drawing part with its relationships and the pictures they point at.
+#[derive(Debug)]
+pub struct DrawingPart {
+    pub layer: Layer,
+    pub media: BTreeMap<String, Arc<[u8]>>,
+}
+
+impl DrawingPart {
+    /// The anchor element `index` of the part.
+    pub fn anchor(&self, index: usize) -> Option<&Element> {
+        self.layer.root.elements().nth(index)
+    }
+}
+
+/// The drawings of the drawing `rel_id` of sheet part `sheet_part`; what
+/// this backend cannot draw goes to `unsupported`.
 pub fn read(
     package: &Package,
+    sheet: &Sheet,
     sheet_part: &str,
     rel_id: &str,
     unsupported: &mut BTreeSet<&'static str>,
-) -> Vec<SheetChart> {
+) -> Vec<SheetDrawing> {
     let rels = internal_rels(package, sheet_part);
     let Some(drawing_part) = rels
         .iter()
@@ -68,8 +99,9 @@ pub fn read(
         return Vec::new();
     };
     let drawing_rels = internal_rels(package, &drawing_part);
-    let mut charts = Vec::new();
-    for anchor in root.elements() {
+    let mut drawings = Vec::new();
+    let mut objects = Vec::new();
+    for (index, anchor) in root.elements().enumerate() {
         let (from, extent) = match anchor.name.as_str() {
             "twoCellAnchor" => match (
                 anchor.child("from").and_then(marker),
@@ -82,20 +114,29 @@ pub fn read(
                 (Some(from), Some((w, h))) => (from, Extent::Size(w, h)),
                 _ => continue,
             },
-            // Positioned from the sheet's corner, not by a cell.
-            "absoluteAnchor" => {
-                unsupported.insert("drawings");
-                continue;
-            }
+            // Placed from the sheet's corner: found among the cells.
+            "absoluteAnchor" => match (anchor.child("pos"), size(anchor)) {
+                (Some(pos), Some((w, h))) => (
+                    locate(sheet, emu(pos.attr("x")), emu(pos.attr("y"))),
+                    Extent::Size(w, h),
+                ),
+                _ => continue,
+            },
             _ => continue,
         };
+        // Not printed (`Print object` turned off).
+        if anchor
+            .child("clientData")
+            .is_some_and(|c| matches!(c.attr("fPrintsWithSheet"), Some("0" | "false")))
+        {
+            continue;
+        }
         let Some(frame) = anchor.child("graphicFrame") else {
-            // Pictures, shapes, groups and connectors.
             if anchor
                 .elements()
                 .any(|e| matches!(e.name.as_str(), "pic" | "sp" | "grpSp" | "cxnSp"))
             {
-                unsupported.insert("drawings");
+                objects.push((from, extent, index));
             }
             continue;
         };
@@ -118,14 +159,62 @@ pub fn read(
             unsupported.insert(feature);
             continue;
         }
-        charts.push(SheetChart {
+        drawings.push(SheetDrawing {
             from,
             extent,
-            xml: xml.into(),
-            part,
+            content: Content::Chart {
+                xml: xml.into(),
+                part,
+            },
         });
     }
-    charts
+    if !objects.is_empty() {
+        // The pictures the part's relationships point at.
+        let media = drawing_rels
+            .iter()
+            .filter(|(_, target)| {
+                target.rsplit_once('.').is_some_and(|(_, ext)| {
+                    let ext = ext.to_ascii_lowercase();
+                    IMAGE_FORMATS.contains(&ext.as_str())
+                        || METAFILE_FORMATS.contains(&ext.as_str())
+                })
+            })
+            .filter_map(|(_, target)| Some((target.clone(), package.part(target)?.into())))
+            .collect();
+        let part = Arc::new(DrawingPart {
+            layer: Layer::new(drawing_part, root, drawing_rels.into_iter().collect()),
+            media,
+        });
+        drawings.extend(
+            objects
+                .into_iter()
+                .map(|(from, extent, anchor)| SheetDrawing {
+                    from,
+                    extent,
+                    content: Content::Objects {
+                        part: Arc::clone(&part),
+                        anchor,
+                    },
+                }),
+        );
+    }
+    drawings
+}
+
+/// The cell corner `x`, `y` points from the sheet's top-left corner falls
+/// in, and the offset from it.
+fn locate(sheet: &Sheet, x: f64, y: f64) -> Marker {
+    let walk = |length: f64, size: &dyn Fn(u32) -> f64| {
+        let (mut at, mut left) = (0, length);
+        while left >= size(at) && at < MAX_SPAN {
+            left -= size(at);
+            at += 1;
+        }
+        (at, left.max(0.0))
+    };
+    let (col, dx) = walk(x, &|c| col_width(sheet, c));
+    let (row, dy) = walk(y, &|r| row_height(sheet, r));
+    Marker { row, col, dx, dy }
 }
 
 fn internal_rels(package: &Package, part: &str) -> Vec<(String, String)> {
@@ -160,11 +249,11 @@ fn emu(value: Option<&str>) -> f64 {
         .map_or(0.0, |v| (v / EMU_PER_POINT).clamp(0.0, 1e6))
 }
 
-/// Charts spanning more cells than this are not a printed sheet's.
+/// Drawings spanning more cells than this are not a printed sheet's.
 const MAX_SPAN: u32 = 10_000;
 
-/// The width and height of a chart in points, unscaled.
-pub fn chart_size(sheet: &Sheet, chart: &SheetChart) -> (f64, f64) {
+/// The width and height of a drawing in points, unscaled.
+pub fn size_of(sheet: &Sheet, chart: &SheetDrawing) -> (f64, f64) {
     match chart.extent {
         Extent::Size(w, h) => (w, h),
         Extent::To(to) => {
@@ -175,8 +264,8 @@ pub fn chart_size(sheet: &Sheet, chart: &SheetChart) -> (f64, f64) {
     }
 }
 
-/// The last row and column a chart covers.
-pub fn chart_end(sheet: &Sheet, chart: &SheetChart) -> (u32, u32) {
+/// The last row and column a drawing covers.
+pub fn end_of(sheet: &Sheet, chart: &SheetDrawing) -> (u32, u32) {
     match chart.extent {
         Extent::To(to) => (to.row, to.col),
         Extent::Size(w, h) => {

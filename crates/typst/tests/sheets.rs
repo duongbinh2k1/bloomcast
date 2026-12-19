@@ -129,3 +129,108 @@ fn hidden_rows_and_columns_are_not_printed() {
     let rendered = convert_xlsx(&xlsx, &fonts(), Options::default()).unwrap();
     assert!(!rendered.source.contains("AD-200"));
 }
+
+/// The report fixture with a drawing: a picture, a preset arrow with text,
+/// a custom outline, and a shape not printed.
+fn report_with_drawing() -> Vec<u8> {
+    const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/";
+    let mut package = bloomcast_ooxml::Package::read(&report(), &Default::default()).unwrap();
+    let sheet = "xl/worksheets/sheet1.xml";
+    let xml = String::from_utf8(package.part(sheet).unwrap().to_vec()).unwrap();
+    let xml = xml.replacen(
+        "</worksheet>",
+        r#"<drawing r:id="rIdDrawing1"/></worksheet>"#,
+        1,
+    );
+    package.set_part(sheet, xml.into_bytes()).unwrap();
+    let anchor = |from: (u32, u32), to: (u32, u32), body: &str, data: &str| {
+        format!(
+            "<xdr:twoCellAnchor><xdr:from><xdr:col>{}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>{}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>{}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>{}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>{body}<xdr:clientData{data}/></xdr:twoCellAnchor>",
+            from.1, from.0, to.1, to.0
+        )
+    };
+    // Frames in EMU that the anchors stretch: 1,270,000 EMU = 100 pt.
+    let xfrm =
+        r#"<a:xfrm><a:off x="1270000" y="1270000"/><a:ext cx="1270000" cy="635000"/></a:xfrm>"#;
+    let picture = format!(
+        r#"<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="Logo"/><xdr:cNvPicPr/></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rIdImage1"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr>{xfrm}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic>"#
+    );
+    let arrow = format!(
+        r#"<xdr:sp><xdr:nvSpPr><xdr:cNvPr id="3" name="Arrow"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr>{xfrm}<a:prstGeom prst="notchedRightArrow"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="4472C4"/></a:solidFill></xdr:spPr><xdr:txBody><a:bodyPr anchor="ctr"/><a:p><a:pPr algn="ctr"/><a:r><a:t>Tăng trưởng</a:t></a:r></a:p></xdr:txBody></xdr:sp>"#
+    );
+    let custom = format!(
+        r#"<xdr:sp><xdr:nvSpPr><xdr:cNvPr id="4" name="Wave"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr>{xfrm}<a:custGeom><a:avLst/><a:gdLst/><a:pathLst><a:path w="100" h="50"><a:moveTo><a:pt x="0" y="25"/></a:moveTo><a:cubicBezTo><a:pt x="25" y="0"/><a:pt x="75" y="50"/><a:pt x="100" y="25"/></a:cubicBezTo></a:path></a:pathLst></a:custGeom><a:noFill/><a:ln w="19050"><a:solidFill><a:srgbClr val="C00000"/></a:solidFill></a:ln></xdr:spPr></xdr:sp>"#
+    );
+    let unprinted = format!(
+        r#"<xdr:sp><xdr:nvSpPr><xdr:cNvPr id="5" name="Note"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr>{xfrm}<a:prstGeom prst="star5"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="ABCDEF"/></a:solidFill></xdr:spPr></xdr:sp>"#
+    );
+    let drawing = format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">{}{}{}{}</xdr:wsDr>"#,
+        anchor((11, 1), (14, 2), &picture, ""),
+        anchor((11, 3), (14, 5), &arrow, ""),
+        anchor((15, 1), (18, 3), &custom, ""),
+        anchor((15, 3), (18, 5), &unprinted, r#" fPrintsWithSheet="0""#),
+    );
+    package
+        .set_part("xl/drawings/drawing1.xml", drawing.into_bytes())
+        .unwrap();
+    package
+        .ensure_override_content_type(
+            "/xl/drawings/drawing1.xml",
+            "application/vnd.openxmlformats-officedocument.drawing+xml",
+        )
+        .unwrap();
+    package
+        .add_relationship(
+            sheet,
+            "rIdDrawing1",
+            &format!("{REL}drawing"),
+            "../drawings/drawing1.xml",
+        )
+        .unwrap();
+    let png = std::fs::read(format!(
+        "{}/../../fixtures/images/src/media/sample.png",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .unwrap();
+    package.set_part("xl/media/image1.png", png).unwrap();
+    package
+        .ensure_default_content_type("png", "image/png")
+        .unwrap();
+    package
+        .add_relationship(
+            "xl/drawings/drawing1.xml",
+            "rIdImage1",
+            &format!("{REL}image"),
+            "../media/image1.png",
+        )
+        .unwrap();
+    package.write().unwrap()
+}
+
+#[test]
+fn pictures_and_shapes_are_drawn_over_the_cells() {
+    let rendered = convert_xlsx(&report_with_drawing(), &fonts(), Options::default()).unwrap();
+    let source = &rendered.source;
+    assert!(
+        rendered.unsupported.is_empty(),
+        "{:?}",
+        rendered.unsupported
+    );
+    // The picture, from the drawing's relationships.
+    assert!(
+        source.contains("image(\"sheet0-drawing0/media/1.png\""),
+        "{source}"
+    );
+    // A preset outside the hand-drawn few, from the standard's definition,
+    // with its text in Excel's default size.
+    assert!(source.contains("curve(fill: rgb(\"#4472c4\")"), "{source}");
+    assert!(source.contains("size: 11pt"));
+    assert!(source.contains("Tăng trưởng"));
+    // The custom outline: a stroked curve, unfilled.
+    assert!(source.contains("curve(fill: none, stroke: 1.5pt + rgb(\"#c00000\"), curve.move("));
+    assert!(source.contains("curve.cubic("));
+    // Not printed.
+    assert!(!source.contains("#abcdef"));
+}

@@ -12,7 +12,7 @@ use super::{
     Area, Cell, ColProps, Conditional, Page, RowProps, Rule, RuleKind, Run, Sheet, Workbook,
 };
 use crate::Error;
-use crate::drawingml::Theme;
+use crate::drawingml::{Design, Theme};
 use crate::fonts::FontSet;
 use crate::xml::{self, Element};
 
@@ -49,12 +49,18 @@ pub fn workbook(xlsx: &[u8], fonts: &FontSet) -> Result<Workbook, Error> {
         Some(t) => part(&package, &t)?,
         None => None,
     };
+    let design = Design::read(theme.as_ref(), None);
     let theme = Theme::read(theme.as_ref());
     let styles = match target("/styles") {
         Some(t) => part(&package, &t)?,
         None => None,
     };
     let styles = Styles::read(styles.as_ref(), &theme);
+    // Shapes take the theme's fonts; without a theme, the workbook's.
+    let mut design = design;
+    let default_font = styles.default_font().name.clone();
+    design.major = design.major.or_else(|| default_font.clone());
+    design.minor = design.minor.or(default_font);
     let strings = match target("/sharedStrings") {
         Some(t) => part(&package, &t)?
             .map(|root| shared_strings(&root))
@@ -111,12 +117,14 @@ pub fn workbook(xlsx: &[u8], fonts: &FontSet) -> Result<Workbook, Error> {
             )));
         }
         if visible && let Some(id) = xml.child("drawing").and_then(|d| d.attr("id")) {
-            sheet.charts = super::drawing::read(&package, &rel.target, id, &mut book.unsupported);
+            sheet.drawings =
+                super::drawing::read(&package, &sheet, &rel.target, id, &mut book.unsupported);
         }
         book.sheets.push(sheet);
     }
     book.styles = styles;
     book.theme = theme;
+    book.design = std::sync::Arc::new(design);
     defined_names(&root, &mut book);
     Ok(book)
 }

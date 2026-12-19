@@ -381,6 +381,7 @@ dependencies = [
  "bloomcast-ooxml",
  "comemo",
  "criterion",
+ "flate2",
  "metafile",
  "mimalloc",
  "quick-xml 0.42.0",

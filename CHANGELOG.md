@@ -15,6 +15,10 @@ All notable changes to this project. The format follows
 ### Project
 - The six crates are on crates.io from 0.1.0-alpha.6; the release workflow publishes them on each tag by trusted publishing (job `crates-io`), like PyPI and npm.
 
+### Added
+- Typst backend, XLSX: pictures, shapes, groups and connectors on a sheet are drawn (they sent the workbook to LibreOffice), through the presentation renderer, stretched to their anchors; objects not printed are left out; absolute anchors are placed among the cells. 21 more workbooks of the Apache POI corpus print with Typst (207 → 228).
+- Typst backend, PPTX (and sheets): every preset shape of ECMA-376 (187) and custom geometries (`a:custGeom`) are drawn from their guide formulas, adjust values and paths (`drawingml/geometry/`); only rectangles, ellipses, lines and 12 polygons were drawn before. The definitions ship compact and deflated (24 KB).
+
 ### Changed
 - Typst backend, XLSX: rows are fitted to their text before layout, so every table is cut into pages ahead; large workbooks (over 20,000 printed cells) are laid out on several threads and get an untagged PDF: a 3,826-page sheet went from 74 s and 165 MB to ~10.3 s and 5 MB (LibreOffice ~6.5 s). Rows never break across pages, as in Excel; rows whose text cannot grow keep their stored height without Typst measuring them. Cells may hold 64 MiB of text in all.
 - Server: stored templates record their `kind` (`document`/`spreadsheet`/`presentation`) in version metadata; `GET /v1/templates/{id}/file` uses it (or the package's main part for older versions) for the content type and extension.
@@ -23,6 +27,7 @@ All notable changes to this project. The format follows
 - W201 for `formulas` names the first few reasons (functions, array constants, table references, formulas that cannot be read); `bloomcast_typst::xlsx_formula_problems` and `Gap::detail` carry them.
 
 ### Fixed
+- Typst backend, PPTX: a fill or background a shape takes from the theme (`fillRef`/`bgRef`) with a picture read the picture from the slide's relationships instead of the theme's, so the deck fell back; a duotone picture fill is painted its middle colour (`picture-effects`). A picture missing from the package is left out (`missing-pictures`) rather than sending the deck to LibreOffice, which cannot show it either.
 - Typst backend, PPTX: gradients whose stops do not reach 0% or 100% failed to typeset; the end colours are now held to the edges, as PowerPoint draws them.
 - Typst backend, XLSX: a shared string repeated in many cells was copied into each, so a shared-strings bomb ran for minutes; it is now refused.
 - Typst backend: package errors said "DOCX package" for XLSX and PPTX too.

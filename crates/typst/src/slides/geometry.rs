@@ -1,15 +1,65 @@
-//! Preset geometry: the outlines PowerPoint draws for a shape, with their
-//! fill and stroke, and its dash patterns.
+//! Shape geometry: rectangles, ellipses and lines drawn as such, any other
+//! preset or custom geometry from its definition (`drawingml::geometry`),
+//! with the shape's fill and stroke; and dash patterns.
 
 use super::render::Render;
 use super::shape::{Fill, Frame};
+use crate::drawingml::geometry::{Definition, FillMode};
 use crate::markup::{pt, string};
+use crate::xml::Element;
+
+/// A shape's geometry: a preset by name with the shape's own adjust
+/// values, or a custom one.
+pub(crate) enum Geometry<'e> {
+    Preset {
+        name: &'e str,
+        adjust: Vec<(String, String)>,
+    },
+    Custom(&'e Element),
+}
+
+impl<'e> Geometry<'e> {
+    /// The geometry `spPr` gives (`a:prstGeom` or `a:custGeom`); `None`
+    /// when it gives none.
+    pub(crate) fn of(properties: &'e Element) -> Option<Self> {
+        if let Some(preset) = properties.child("prstGeom") {
+            let adjust = preset
+                .child("avLst")
+                .map(|list| {
+                    list.elements()
+                        .filter_map(|g| {
+                            Some((g.attr("name")?.to_string(), g.attr("fmla")?.to_string()))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            return Some(Geometry::Preset {
+                name: preset.attr("prst").unwrap_or("rect"),
+                adjust,
+            });
+        }
+        properties.child("custGeom").map(Geometry::Custom)
+    }
+
+    /// A plain rectangle.
+    pub(crate) const RECT: Geometry<'static> = Geometry::Preset {
+        name: "rect",
+        adjust: Vec::new(),
+    };
+
+    fn name(&self) -> &str {
+        match self {
+            Geometry::Preset { name, .. } => name,
+            Geometry::Custom(_) => "custom",
+        }
+    }
+}
 
 impl Render<'_> {
     /// The shape's outline geometry with its fill and stroke, at 0,0.
     pub(super) fn geometry(
         &mut self,
-        geometry: &str,
+        geometry: &Geometry<'_>,
         frame: &Frame,
         fill: &Fill,
         stroke: Option<&str>,
@@ -23,57 +73,49 @@ impl Render<'_> {
             return None;
         }
         let (w, h) = (pt(frame.w), pt(frame.h));
-        let fill_arg = paint.map(|p| format!(", fill: {p}")).unwrap_or_default();
+        let fill_arg = paint
+            .as_ref()
+            .map(|p| format!(", fill: {p}"))
+            .unwrap_or_default();
         let stroke_arg = stroke.map(|s| format!(", stroke: {s}")).unwrap_or_default();
-        let mut drawn = match geometry {
-            "rect" | "flowChartProcess" | "snip1Rect" | "frame" => {
-                format!("rect(width: {w}, height: {h}{fill_arg}{stroke_arg})")
-            }
-            "roundRect" | "flowChartAlternateProcess" => format!(
-                "rect(width: {w}, height: {h}, radius: {}{fill_arg}{stroke_arg})",
-                pt(frame.w.min(frame.h) * 0.166_67)
-            ),
-            "ellipse" | "flowChartConnector" => {
-                format!("ellipse(width: {w}, height: {h}{fill_arg}{stroke_arg})")
-            }
-            "line" | "straightConnector1" => {
-                let stroke = stroke?;
-                let (start, end) = if frame.flip_h != frame.flip_v {
-                    (format!("(0pt, {h})"), format!("({w}, 0pt)"))
-                } else {
-                    ("(0pt, 0pt)".to_string(), format!("({w}, {h})"))
-                };
-                return Some(format!(
-                    "line(start: {start}, end: {end}, stroke: {stroke})"
-                ));
-            }
-            "triangle" | "rtTriangle" | "diamond" | "parallelogram" | "trapezoid" | "pentagon"
-            | "hexagon" | "rightArrow" | "leftArrow" | "chevron" | "homePlate" => {
-                let points = polygon(geometry, frame.w, frame.h);
-                format!(
-                    "polygon({}{fill_arg}{stroke_arg})",
-                    points
-                        .iter()
-                        .map(|(x, y)| format!("({}, {})", pt(*x), pt(*y)))
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                )
-            }
-            _ => {
-                self.unsupported.insert("shapes");
-                return None;
-            }
-        };
-        if let Fill::Image(path) = fill {
-            drawn = format!(
-                "box(width: {w}, height: {h}, clip: true{stroke_arg}, image({}, width: {w}, height: {h}, fit: \"stretch\"))",
-                string(path)
-            );
-            if geometry != "rect" {
+        let plain = matches!(geometry, Geometry::Preset { adjust, .. } if adjust.is_empty());
+        let name = geometry.name();
+        // A picture fills the shape's box, clipped to it.
+        let mut drawn = if let Fill::Image(path) = fill {
+            if name != "rect" {
                 self.approximations.insert("picture-fills");
             }
-        }
-        if (frame.flip_h || frame.flip_v) && !matches!(geometry, "rect" | "roundRect" | "ellipse") {
+            format!(
+                "box(width: {w}, height: {h}, clip: true{stroke_arg}, image({}, width: {w}, height: {h}, fit: \"stretch\"))",
+                string(path)
+            )
+        } else {
+            match name {
+                "rect" | "flowChartProcess" => {
+                    format!("rect(width: {w}, height: {h}{fill_arg}{stroke_arg})")
+                }
+                "roundRect" | "flowChartAlternateProcess" if plain => format!(
+                    "rect(width: {w}, height: {h}, radius: {}{fill_arg}{stroke_arg})",
+                    pt(frame.w.min(frame.h) * 0.166_67)
+                ),
+                "ellipse" | "flowChartConnector" => {
+                    format!("ellipse(width: {w}, height: {h}{fill_arg}{stroke_arg})")
+                }
+                "line" | "straightConnector1" => {
+                    let stroke = stroke?;
+                    let (start, end) = if frame.flip_h != frame.flip_v {
+                        (format!("(0pt, {h})"), format!("({w}, 0pt)"))
+                    } else {
+                        ("(0pt, 0pt)".to_string(), format!("({w}, {h})"))
+                    };
+                    return Some(format!(
+                        "line(start: {start}, end: {end}, stroke: {stroke})"
+                    ));
+                }
+                _ => self.outline(geometry, frame, paint.as_deref(), stroke)?,
+            }
+        };
+        if (frame.flip_h || frame.flip_v) && !matches!(name, "rect" | "roundRect" | "ellipse") {
             drawn = format!(
                 "scale(x: {}%, y: {}%, origin: center + horizon, reflow: false, {drawn})",
                 if frame.flip_h { -100 } else { 100 },
@@ -82,6 +124,74 @@ impl Render<'_> {
         }
         Some(drawn)
     }
+
+    /// Any other geometry, from its definition: a `curve` per path in a
+    /// box of the shape's size. Reported when it cannot be drawn.
+    fn outline(
+        &mut self,
+        geometry: &Geometry<'_>,
+        frame: &Frame,
+        paint: Option<&str>,
+        stroke: Option<&str>,
+    ) -> Option<String> {
+        let custom;
+        let (definition, adjust) = match geometry {
+            Geometry::Preset { name, adjust } => (Definition::preset(name), adjust.as_slice()),
+            Geometry::Custom(element) => {
+                custom = Definition::custom(element);
+                (custom.as_ref(), [].as_slice())
+            }
+        };
+        let Some(definition) = definition else {
+            self.unsupported.insert("shapes");
+            return None;
+        };
+        let curves: Vec<String> = definition
+            .outlines(frame.w, frame.h, adjust)
+            .into_iter()
+            .filter_map(|outline| {
+                let fill = paint.and_then(|p| shade(p, outline.fill));
+                let stroke = stroke.filter(|_| outline.stroke);
+                (fill.is_some() || stroke.is_some()).then(|| {
+                    format!(
+                        "place(top + left, curve(fill: {}, stroke: {}, {}))",
+                        fill.as_deref().unwrap_or("none"),
+                        stroke.unwrap_or("none"),
+                        outline.elements.join(", ")
+                    )
+                })
+            })
+            .collect();
+        (!curves.is_empty()).then(|| {
+            format!(
+                "box(width: {}, height: {}, {{ {} }})",
+                pt(frame.w),
+                pt(frame.h),
+                curves.join("; ")
+            )
+        })
+    }
+}
+
+/// A path's fill from the shape's: as is, none, or lighter or darker, as
+/// Office shades the faces of 3-D-looking presets.
+fn shade(paint: &str, mode: FillMode) -> Option<String> {
+    let by = |method: &str, amount: u8| {
+        // Only a colour can be lightened; a gradient is left as it is.
+        if paint.starts_with("rgb(") {
+            format!("{paint}.{method}({amount}%)")
+        } else {
+            paint.to_string()
+        }
+    };
+    Some(match mode {
+        FillMode::Norm => paint.to_string(),
+        FillMode::None => return None,
+        FillMode::Lighten => by("lighten", 40),
+        FillMode::LightenLess => by("lighten", 20),
+        FillMode::Darken => by("darken", 40),
+        FillMode::DarkenLess => by("darken", 20),
+    })
 }
 
 /// DrawingML preset dashes → Typst dash patterns (`None` for solid).
@@ -93,80 +203,4 @@ pub(super) fn dash(value: &str) -> Option<&'static str> {
         "lgDash" => "loosely-dashed",
         _ => "dash-dotted",
     })
-}
-
-/// Corners of the simple preset polygons, at their default adjustments.
-fn polygon(geometry: &str, w: f64, h: f64) -> Vec<(f64, f64)> {
-    let short = w.min(h);
-    match geometry {
-        "triangle" => vec![(w / 2.0, 0.0), (w, h), (0.0, h)],
-        "rtTriangle" => vec![(0.0, 0.0), (w, h), (0.0, h)],
-        "diamond" => vec![(w / 2.0, 0.0), (w, h / 2.0), (w / 2.0, h), (0.0, h / 2.0)],
-        "parallelogram" => {
-            let a = short * 0.25;
-            vec![(a, 0.0), (w, 0.0), (w - a, h), (0.0, h)]
-        }
-        "trapezoid" => {
-            let a = short * 0.25;
-            vec![(a, 0.0), (w - a, 0.0), (w, h), (0.0, h)]
-        }
-        "pentagon" => vec![
-            (w / 2.0, 0.0),
-            (w, h * 0.382),
-            (w * 0.809, h),
-            (w * 0.191, h),
-            (0.0, h * 0.382),
-        ],
-        "hexagon" => {
-            let a = short * 0.25;
-            vec![
-                (a, 0.0),
-                (w - a, 0.0),
-                (w, h / 2.0),
-                (w - a, h),
-                (a, h),
-                (0.0, h / 2.0),
-            ]
-        }
-        "rightArrow" => {
-            let head = (short * 0.5).min(w);
-            vec![
-                (0.0, h * 0.25),
-                (w - head, h * 0.25),
-                (w - head, 0.0),
-                (w, h / 2.0),
-                (w - head, h),
-                (w - head, h * 0.75),
-                (0.0, h * 0.75),
-            ]
-        }
-        "leftArrow" => {
-            let head = (short * 0.5).min(w);
-            vec![
-                (w, h * 0.25),
-                (head, h * 0.25),
-                (head, 0.0),
-                (0.0, h / 2.0),
-                (head, h),
-                (head, h * 0.75),
-                (w, h * 0.75),
-            ]
-        }
-        "chevron" => {
-            let a = (short * 0.5).min(w / 2.0);
-            vec![
-                (0.0, 0.0),
-                (w - a, 0.0),
-                (w, h / 2.0),
-                (w - a, h),
-                (0.0, h),
-                (a, h / 2.0),
-            ]
-        }
-        // homePlate
-        _ => {
-            let a = (short * 0.5).min(w);
-            vec![(0.0, 0.0), (w - a, 0.0), (w, h / 2.0), (w - a, h), (0.0, h)]
-        }
-    }
 }

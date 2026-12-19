@@ -415,7 +415,7 @@ impl<'a> Render<'a> {
         let family = self.family(name.as_deref());
         let size = attr(chain, "sz")
             .and_then(|s| s.parse::<f64>().ok())
-            .map_or(18.0, |s| s / 100.0)
+            .map_or(self.text_size, |s| s / 100.0)
             * scale;
         let fills = ["solidFill", "noFill", "gradFill"];
         let fill = group(above, &fills).or_else(|| {

@@ -51,11 +51,11 @@ impl<'a> Render<'a> {
         let style_id = props
             .and_then(|p| p.child("tableStyleId"))
             .map(|s| s.text().trim().to_string())
-            .or_else(|| self.deck.default_table_style.clone());
+            .or_else(|| self.styles.default_table_style.clone());
         let style: Option<&'a Element> = match style_id.as_deref() {
             None => None,
             Some(id) if PLAIN_STYLES.contains(&id) => None,
-            Some(id) => match self.deck.table_styles.get(id) {
+            Some(id) => match self.styles.table_styles.get(id) {
                 Some(s) => Some(s),
                 None if id == GRID_STYLE => None,
                 None => {
@@ -66,7 +66,7 @@ impl<'a> Render<'a> {
         };
         let grid = style_id.as_deref() == Some(GRID_STYLE);
         let (last_row, last_col) = (rows.len() - 1, widths.len() - 1);
-        let base_lists: Vec<&'a Element> = self.deck.default_style.iter().collect();
+        let base_lists: Vec<&'a Element> = self.styles.default_style.iter().collect();
         let mut cells = String::new();
         for (y, row) in rows.iter().enumerate() {
             let height = emu(row.attr("h")).unwrap_or(0.0);

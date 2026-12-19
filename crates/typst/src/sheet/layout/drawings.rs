@@ -1,28 +1,35 @@
-//! Charts drawn over a sheet's cells, cut to the table they fall in.
+//! Charts, pictures and shapes drawn over a sheet's cells, cut to the
+//! table they fall in.
 
 use super::table::Spans;
 use super::{Block, Gen};
 use crate::drawingml::Palette;
 use crate::markup::pt;
-use crate::sheet::drawing::{self, SheetChart};
+use crate::sheet::drawing::{self, Content, DrawingPart, SheetDrawing};
+use crate::slides::anchored;
 
 impl Gen<'_> {
-    /// The part of each chart that falls in this table's columns and rows,
-    /// drawn from the first of its cells there (a merged range's first
-    /// cell) and clipped at the table's last column, as Excel cuts a chart
-    /// at a page's edge.
-    pub(super) fn chart_overlays(&mut self, block: &Block<'_>, spans: &Spans) {
+    /// The part of each drawing that falls in this table's columns and
+    /// rows, drawn from the first of its cells there (a merged range's
+    /// first cell) and clipped at the table's last column, as Excel cuts a
+    /// drawing at a page's edge.
+    pub(super) fn drawing_overlays(&mut self, block: &Block<'_>, spans: &Spans) {
         let sheet = block.sheet;
         let s = block.scale;
-        for (n, chart) in sheet.charts.iter().enumerate() {
-            let Some(anchor) = anchor(block, spans, chart) else {
+        for (n, item) in sheet.drawings.iter().enumerate() {
+            let Some(anchor) = anchor(block, spans, item) else {
                 continue;
             };
-            let (w, h) = drawing::chart_size(sheet, chart);
+            let (w, h) = drawing::size_of(sheet, item);
             // Visible from the cell to the table's right edge.
             let last = block.cols.last().copied().unwrap_or(anchor.col);
             let clip = drawing::span(anchor.col, last + 1, |c| drawing::col_width(sheet, c));
-            let mut markup = self.chart_markup(block.index, n, w, h);
+            let mut markup = match &item.content {
+                Content::Chart { .. } => self.chart_markup(block.index, n, w, h),
+                Content::Objects { part, anchor } => {
+                    self.objects_markup(block.index, part, *anchor, w, h)
+                }
+            };
             if (s - 1.0).abs() > 1e-6 {
                 markup = format!(
                     "scale({}%, origin: top + left, reflow: true, {markup})",
@@ -46,7 +53,9 @@ impl Gen<'_> {
     /// workbook's theme and default font and its cells' current values.
     fn chart_markup(&mut self, index: usize, n: usize, w: f64, h: f64) -> String {
         let book = self.book;
-        let chart = &book.sheets[index].charts[n];
+        let Content::Chart { part, xml } = &book.sheets[index].drawings[n].content else {
+            return format!("box(width: {}, height: {})", pt(w), pt(h));
+        };
         let palette = Palette::new(book.theme.clone(), None);
         let default_font = book.styles.default_font();
         let lookup = |reference: &str| drawing::cells(book, index, reference);
@@ -58,7 +67,7 @@ impl Gen<'_> {
             size: 10.0,
             cells: Some(&lookup),
         };
-        match crate::chart::markup(&chart.part, &chart.xml, w, h, &host) {
+        match crate::chart::markup(part, xml, w, h, &host) {
             Ok(markup) => markup,
             Err(feature) => {
                 self.unsupported.insert(feature);
@@ -68,7 +77,38 @@ impl Gen<'_> {
     }
 }
 
-/// The table cell a chart is drawn from, and the chart's corner from the
+impl Gen<'_> {
+    /// The picture, shape, group or connector of anchor `anchor` drawn
+    /// `w` × `h` points, its pictures added to the workbook's files.
+    fn objects_markup(
+        &mut self,
+        index: usize,
+        part: &DrawingPart,
+        anchor: usize,
+        w: f64,
+        h: f64,
+    ) -> String {
+        let Some(element) = part.anchor(anchor) else {
+            return format!("box(width: {}, height: {})", pt(w), pt(h));
+        };
+        let prefix = format!("sheet{index}-drawing{anchor}/");
+        let source = anchored::Source {
+            parts: &part.media,
+            layer: &part.layer,
+            design: &self.book.design,
+            fonts: self.fonts,
+            media_prefix: &prefix,
+        };
+        let drawn = anchored::draw(&source, element, (w, h));
+        self.files.extend(drawn.files);
+        self.substitutions.extend(drawn.substitutions);
+        self.approximations.extend(drawn.approximations);
+        self.unsupported.extend(drawn.unsupported);
+        drawn.markup
+    }
+}
+
+/// The table cell a drawing is drawn from, and the chart's corner from the
 /// cell's (points, unscaled).
 struct Anchor {
     row: u32,
@@ -79,9 +119,9 @@ struct Anchor {
 
 /// Where a chart is drawn from in a table: the first of its cells there
 /// (a merged range's first cell); `None` when none of them is in it.
-fn anchor(block: &Block<'_>, spans: &Spans, chart: &SheetChart) -> Option<Anchor> {
+fn anchor(block: &Block<'_>, spans: &Spans, chart: &SheetDrawing) -> Option<Anchor> {
     let sheet = block.sheet;
-    let (end_row, end_col) = drawing::chart_end(sheet, chart);
+    let (end_row, end_col) = drawing::end_of(sheet, chart);
     let col = block
         .cols
         .iter()

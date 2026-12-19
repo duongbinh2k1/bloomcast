@@ -42,7 +42,7 @@ pub fn fit_rows(book: &mut Workbook, fonts: &Arc<FontSet>, threads: usize) -> Re
             )
         })
         .collect();
-    let docs = typeset_all(&sources, fonts, threads)?;
+    let docs = typeset_all(&sources, fonts, &Default::default(), threads)?;
     let heights: Vec<f64> = docs
         .iter()
         .flat_map(|doc| doc.pages().iter().map(|page| page.frame.height().to_pt()))
