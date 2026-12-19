@@ -14,8 +14,8 @@
 use std::sync::Arc;
 
 use super::Workbook;
-use super::layout::{self, PREAMBLE};
-use super::parts;
+use super::layout::{self, FitRow, PREAMBLE};
+use super::parts::{self, PARTS_PER_THREAD};
 use crate::{Error, FontSet};
 
 /// Pages to measure in one go: enough to share the work between threads,
@@ -25,11 +25,11 @@ const PAGES_PER_PART: usize = 500;
 /// Fits the rows of a workbook to their text, measuring on up to
 /// `threads` threads; afterwards those rows have fixed heights.
 pub fn fit_rows(book: &mut Workbook, fonts: &Arc<FontSet>, threads: usize) -> Result<(), Error> {
-    let fit = layout::fit_rows(book, fonts);
+    let fit = layout::rows_to_fit(book, fonts);
     if fit.rows.is_empty() {
         return Ok(());
     }
-    let parts = threads.max(1) * 4;
+    let parts = threads.max(1) * PARTS_PER_THREAD;
     let per_part = fit.pages.len().div_ceil(parts).clamp(1, PAGES_PER_PART);
     let sources: Vec<String> = fit
         .pages
@@ -53,10 +53,11 @@ pub fn fit_rows(book: &mut Workbook, fonts: &Arc<FontSet>, threads: usize) -> Re
             heights.len()
         )));
     }
-    for ((index, row, scale), height) in fit.rows.into_iter().zip(heights) {
-        let sheet = &mut book.sheets[index];
+    for (FitRow { sheet, row, scale }, height) in fit.rows.into_iter().zip(heights) {
+        let sheet = &mut book.sheets[sheet];
         let stored = sheet.row(row).height.unwrap_or(sheet.default_row);
         let props = sheet.rows.entry(row).or_default();
+        // Never shorter than stored: a taller row is kept, as Excel keeps it.
         props.height = Some(stored.max(height / scale));
         props.custom = true;
     }

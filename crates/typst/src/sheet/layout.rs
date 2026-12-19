@@ -5,7 +5,7 @@
 //! fills, borders, alignment, fonts and number formats; text that does not
 //! wrap runs over empty neighbours and is clipped by full ones.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write;
 
 use super::area::{print_blocks, prints_something};
@@ -39,10 +39,11 @@ pub struct Cut {
     /// Page set-up the part needs ahead of it: `None` when it starts a
     /// sheet, whose set-up it holds.
     pub setup: Option<String>,
-    /// The part resets the page number (a sheet's first page number).
-    pub resets: bool,
-    /// The part is a table planned to fill one page.
-    pub one_page: bool,
+    /// The page number the part starts its sheet at, when the sheet sets
+    /// its first page number.
+    pub first_number: Option<i64>,
+    /// The part is a page planned ahead: it takes exactly one page.
+    pub planned: bool,
 }
 
 /// The preamble every part of a workbook's source starts with. Rows never
@@ -135,13 +136,23 @@ pub struct FitRows {
     /// may grow side by side, each at its column's width, on a page as tall
     /// as the tallest (see `sheet::fit`).
     pub pages: Vec<String>,
-    /// Sheet index, row and the sheet's scale, for each page.
-    pub rows: Vec<(usize, u32, f64)>,
+    /// The row each page measures.
+    pub rows: Vec<FitRow>,
 }
 
-/// The rows of a workbook to fit and how to measure them. Merged cells are
-/// left out, as Excel's AutoFit leaves them out.
-pub fn fit_rows(book: &Workbook, fonts: &FontSet) -> FitRows {
+/// A row to fit to its text.
+pub struct FitRow {
+    /// Its sheet's index.
+    pub sheet: usize,
+    pub row: u32,
+    /// The scale its sheet prints at, which the page was measured at.
+    pub scale: f64,
+}
+
+/// The rows of a workbook to fit and how to measure them. A row is measured
+/// across every column its sheet prints; merged cells are left out, as
+/// Excel's AutoFit leaves them out.
+pub fn rows_to_fit(book: &Workbook, fonts: &FontSet) -> FitRows {
     let mut g = Gen::new(book, fonts, false);
     let mut fit = FitRows {
         pages: Vec::new(),
@@ -153,22 +164,26 @@ pub fn fit_rows(book: &Workbook, fonts: &FontSet) -> FitRows {
             continue;
         }
         let scale = g.sheet_scale(sheet, &blocks);
-        // A row printed in two areas is measured with the columns of both.
-        let mut rows: BTreeMap<u32, BTreeSet<u32>> = BTreeMap::new();
-        for (cols, block_rows) in &blocks {
-            for row in block_rows {
-                rows.entry(*row).or_default().extend(cols.iter().copied());
-            }
-        }
-        for (row, cols) in rows {
-            let cols: Vec<u32> = cols.into_iter().collect();
+        let (cols, rows) = if let [(cols, rows)] = blocks.as_slice() {
+            (cols.clone(), rows.clone())
+        } else {
+            // Several print areas: every column and row any of them prints.
+            let cols: BTreeSet<u32> = blocks.iter().flat_map(|(c, _)| c.iter().copied()).collect();
+            let rows: BTreeSet<u32> = blocks.iter().flat_map(|(_, r)| r.iter().copied()).collect();
+            (cols.into_iter().collect(), rows.into_iter().collect())
+        };
+        for row in rows {
             if sheet.row(row).custom || !g.row_may_grow(sheet, &cols, row) {
                 continue;
             }
             let boxes = g.fit_boxes(index, sheet, &cols, row, scale);
             fit.pages
                 .push(format!("#stack(dir: ltr, {})\n", boxes.join(", ")));
-            fit.rows.push((index, row, scale));
+            fit.rows.push(FitRow {
+                sheet: index,
+                row,
+                scale,
+            });
         }
     }
     fit
@@ -198,9 +213,20 @@ struct Gen<'a> {
     /// The current `#set page(…)` line.
     setup: String,
     /// Where the sheet being written starts, until its first table, and
-    /// whether it resets the page number.
-    sheet_start: Option<(usize, bool)>,
+    /// the page number it starts at, if it sets one.
+    sheet_start: Option<(usize, Option<i64>)>,
     page_numbers: bool,
+}
+
+/// What one block of a sheet prints: a page planned ahead, or a table
+/// Typst breaks into pages.
+struct Page<'p> {
+    cols: &'p [u32],
+    rows: &'p [u32],
+    /// Every row keeps its stored height (see `Gen::keeps_heights`).
+    fixed: bool,
+    /// The rows were planned to fill one page (see `Gen::plan_pages`).
+    planned: bool,
 }
 
 /// What a table prints: its columns, title rows and body rows.
@@ -319,7 +345,7 @@ impl<'a> Gen<'a> {
         let scale = self.sheet_scale(sheet, &blocks);
         let start = self.out.len();
         self.page_setup(sheet, scale);
-        self.sheet_start = Some((start, page.first_page_number.is_some()));
+        self.sheet_start = Some((start, page.first_page_number));
         if page.center_vertically {
             self.approximations.insert("vertical-centring");
         }
@@ -330,25 +356,27 @@ impl<'a> Gen<'a> {
             }
             // Rows are as tall on every column group's pages, so each run of
             // rows between manual breaks is cut into the same pages for all.
-            let chunks: Vec<(Vec<Vec<u32>>, bool)> = row_chunks(sheet, &rows)
+            let chunks: Vec<(Vec<Vec<u32>>, bool, bool)> = row_chunks(sheet, &rows)
                 .iter()
                 .map(|chunk| {
                     let fixed = self.keeps_heights(sheet, &cols, chunk);
-                    (self.plan_pages(sheet, chunk, scale, body_h, fixed), fixed)
+                    let (pages, planned) = self.plan_pages(sheet, chunk, scale, body_h, fixed);
+                    (pages, fixed, planned)
                 })
                 .collect();
             for group in &groups {
-                for (pages, fixed) in &chunks {
-                    let planned = pages.len() > 1;
-                    for page in pages {
-                        if !prints_something(self.book, sheet, group, page) {
+                for (pages, fixed, planned) in &chunks {
+                    for rows in pages {
+                        if !prints_something(self.book, sheet, group, rows) {
                             continue;
                         }
-                        let block = (group.as_slice(), page.as_slice(), *fixed);
-                        self.block(index, sheet, block, scale);
-                        if let Some(cut) = self.cuts.last_mut() {
-                            cut.one_page = planned;
-                        }
+                        let page = Page {
+                            cols: group,
+                            rows,
+                            fixed: *fixed,
+                            planned: *planned,
+                        };
+                        self.block(index, sheet, &page, scale);
                     }
                 }
             }
@@ -547,27 +575,20 @@ impl<'a> Gen<'a> {
         }
     }
 
-    /// `(cols, rows, fixed)`: the page's columns and rows, and whether its
-    /// rows keep their heights (see `keeps_heights`).
-    fn block(
-        &mut self,
-        index: usize,
-        sheet: &Sheet,
-        (cols, rows, fixed): (&[u32], &[u32], bool),
-        scale: f64,
-    ) {
+    fn block(&mut self, index: usize, sheet: &Sheet, page: &Page<'_>, scale: f64) {
+        let (cols, rows, fixed) = (page.cols, page.rows, page.fixed);
         let cut = match self.sheet_start.take() {
-            Some((at, resets)) => Cut {
+            Some((at, first_number)) => Cut {
                 at,
                 setup: None,
-                resets,
-                one_page: false,
+                first_number,
+                planned: page.planned,
             },
             None => Cut {
                 at: self.out.len(),
                 setup: Some(self.setup.clone()),
-                resets: false,
-                one_page: false,
+                first_number: None,
+                planned: page.planned,
             },
         };
         self.cuts.push(cut);
@@ -578,7 +599,7 @@ impl<'a> Gen<'a> {
         // Title rows: printed at the top of every page of the block.
         let (before, header, body) = match sheet.title_rows {
             Some((t0, t1)) => {
-                let titles: Vec<u32> = (t0..=t1).filter(|r| !sheet.row(*r).hidden).collect();
+                let titles = title_rows(sheet);
                 let first = rows.first().copied().unwrap_or(0);
                 if titles.is_empty() || first > t1 {
                     (Vec::new(), titles, rows.to_vec())
@@ -1074,8 +1095,8 @@ impl<'a> Gen<'a> {
 
     /// A table's rows cut into pages ahead (see `pages`), when they are
     /// `fixed` (see `keeps_heights`): then each page can be laid out on its
-    /// own, and one that prints nothing left out. Otherwise one table, which
-    /// Typst breaks into pages.
+    /// own, and one that prints nothing left out; with `true`. Otherwise
+    /// one table, which Typst breaks into pages, with `false`.
     fn plan_pages(
         &self,
         sheet: &Sheet,
@@ -1083,15 +1104,18 @@ impl<'a> Gen<'a> {
         scale: f64,
         body_height: f64,
         fixed: bool,
-    ) -> Vec<Vec<u32>> {
-        let whole = || vec![rows.to_vec()];
+    ) -> (Vec<Vec<u32>>, bool) {
+        let whole = || (vec![rows.to_vec()], false);
         if !self.paginate || !fixed {
             return whole();
         }
         let titles = title_rows(sheet);
         // Heights as the markup writes them, so the sums match Typst's.
         let height = |row: u32| round_pt(row_height(sheet, row) * scale);
-        pages::plan(rows, &titles, height, body_height, &sheet.merges).unwrap_or_else(whole)
+        match pages::plan(rows, &titles, height, body_height, &sheet.merges) {
+            Some(pages) => (pages, true),
+            None => whole(),
+        }
     }
 
     /// Whether a row's text may need more than its stored height.

@@ -33,7 +33,7 @@
 Loop helper variables: `{{@index}}` (from 0), `{{@number}}` (from 1), `{{@first}}`, `{{@last}}`, `{{@length}}`.
 Accessing the outer scope: `{{../company}}` or `{{@root.company}}`.
 Empty array: `{{#each items}}...{{else}}No data{{/each}}` (`{{else if}}` is not allowed inside `#each`).
-Blocks nest at most 32 levels deep (E007).
+Blocks nest at most 32 levels deep (E007), and the loops of one part go through at most 1,000,000 items in all, nested loops counted each time (E007 when rendering). One tag holds at most 256 operators (`and`, `not`, `+`, `??`, `sum`…) and 32 parentheses one inside another (E001).
 
 ### Loop scope rules — important
 The engine determines the **unit that gets repeated** from the positions of the opening/closing tags:

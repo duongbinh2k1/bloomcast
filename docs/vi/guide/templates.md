@@ -33,7 +33,7 @@
 Biến phụ trong vòng lặp: `{{@index}}` (từ 0), `{{@number}}` (từ 1), `{{@first}}`, `{{@last}}`, `{{@length}}`.
 Truy cập phạm vi ngoài: `{{../cong_ty}}` hoặc `{{@root.cong_ty}}`.
 Mảng rỗng: `{{#each items}}...{{else}}Không có dữ liệu{{/each}}` (không dùng `{{else if}}` trong `#each`).
-Khối lồng nhau tối đa 32 cấp (E007).
+Khối lồng nhau tối đa 32 cấp (E007), và các vòng lặp trong một part đi qua tối đa 1.000.000 phần tử tổng cộng, vòng lồng nhau tính mỗi lần (E007 khi render). Một thẻ có tối đa 256 toán tử (`and`, `not`, `+`, `??`, `sum`…) và 32 cặp ngoặc lồng nhau (E001).
 
 ### Quy tắc phạm vi lặp (scope) — quan trọng
 Engine xác định **đơn vị được nhân bản** dựa vào vị trí tag mở/đóng:

@@ -2,13 +2,13 @@
 //!
 //! Typst lays out one document on one thread, about 5 ms a page for a
 //! sheet of cells. The workbook's source can be cut where a new page starts
-//! (`Generated::cuts`: each table, and each page of a long table whose rows
-//! keep their heights); the parts are laid out at once and their pages put
-//! back together. Page numbers in headers and footers need where each part
-//! starts, known only once every part is laid out: those parts are laid out
-//! a second time, numbered. A part of pages planned ahead that takes more
-//! pages than planned makes the whole layout fail over (`None`), for the
-//! caller to lay the tables out whole.
+//! (`Generated::cuts`: each table, and each page planned ahead); the parts
+//! are laid out at once and their pages put back together. Page numbers in
+//! headers and footers need where each part starts: for parts of planned
+//! pages that is known before layout, one page a cut; otherwise the parts
+//! are laid out unnumbered, then numbered and laid out again. A part of
+//! planned pages that takes more pages than planned makes the whole layout
+//! fail over (`None`), for the caller to lay the tables out whole.
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -23,7 +23,7 @@ use crate::{Error, FontSet};
 
 /// Parts per thread: more than one, so a thread left with a short part
 /// takes another.
-const PARTS_PER_THREAD: usize = 4;
+pub(super) const PARTS_PER_THREAD: usize = 4;
 
 /// Lays out a workbook's source on up to `threads` threads; `None` when a
 /// page planned ahead overflowed.
@@ -33,21 +33,27 @@ pub fn typeset_workbook(
     threads: usize,
 ) -> Result<Option<PagedDocument>, Error> {
     let parts = parts(generated, threads * PARTS_PER_THREAD);
-    let sources: Vec<&str> = parts.iter().map(|p| p.source.as_ref()).collect();
-    let mut docs = run(&sources, fonts, threads)?;
+    let numbered = generated.page_numbers && parts.len() > 1;
+    // Parts of pages planned ahead are numbered before they are laid out.
+    let known = parts.iter().all(|p| p.planned().is_some());
+    let mut docs = if numbered && known {
+        run(&number(&parts, None), fonts, threads)?
+    } else {
+        let sources: Vec<&str> = parts.iter().map(|p| p.source.as_ref()).collect();
+        run(&sources, fonts, threads)?
+    };
     let overflowed = parts
         .iter()
         .zip(&docs)
-        .any(|(part, doc)| part.planned.is_some_and(|n| doc.pages().len() > n));
+        .any(|(part, doc)| part.planned().is_some_and(|n| doc.pages().len() > n));
     if overflowed {
         return Ok(None);
     }
     if parts.len() == 1 {
         return Ok(docs.pop());
     }
-    if generated.page_numbers {
-        let numbered = number(&parts, &docs);
-        docs = run(&numbered, fonts, threads)?;
+    if numbered && !known {
+        docs = run(&number(&parts, Some(&docs)), fonts, threads)?;
     }
     let info = docs[0].info().clone();
     let pages = docs
@@ -60,15 +66,35 @@ pub fn typeset_workbook(
 struct Part<'a> {
     /// The whole source when there is one part.
     source: Cow<'a, str>,
-    /// The part sets the page number itself (a sheet's first page number).
-    resets: bool,
-    /// Pages planned for it, when each of its tables is planned as a page.
-    planned: Option<usize>,
+    /// The places the part's source starts at, in order.
+    cuts: &'a [Cut],
 }
 
-/// Pages planned for a part's cuts: one each, when all are planned.
-fn planned(cuts: &[Cut]) -> Option<usize> {
-    (!cuts.is_empty() && cuts.iter().all(|c| c.one_page)).then_some(cuts.len())
+impl Part<'_> {
+    /// Pages planned for the part: one a cut, when every cut is planned.
+    fn planned(&self) -> Option<usize> {
+        (!self.cuts.is_empty() && self.cuts.iter().all(|c| c.planned)).then_some(self.cuts.len())
+    }
+
+    /// The number of the part's last page, given that of its first page:
+    /// from the pages it was laid out on, or from its plan.
+    fn last_number(&self, first: i64, laid_out: Option<&PagedDocument>) -> i64 {
+        match laid_out {
+            // Laid out unnumbered: its pages count from 1, or from where a
+            // sheet in it sets the number.
+            Some(doc) => match doc.pages().last() {
+                Some(page) if self.cuts.iter().any(|c| c.first_number.is_some()) => {
+                    i64::try_from(page.number).unwrap_or(i64::MAX)
+                }
+                Some(_) => first + doc.pages().len() as i64 - 1,
+                None => first - 1,
+            },
+            // A page a cut, from where a sheet sets the number.
+            None => self.cuts.iter().fold(first - 1, |number, cut| {
+                cut.first_number.unwrap_or(number + 1)
+            }),
+        }
+    }
 }
 
 /// The source cut into at most `count` parts of similar length; one part
@@ -79,8 +105,7 @@ fn parts(generated: &Generated, count: usize) -> Vec<Part<'_>> {
     if cuts.len() < 2 || count < 2 {
         return vec![Part {
             source: Cow::Borrowed(source),
-            resets: false,
-            planned: planned(cuts),
+            cuts,
         }];
     }
     let target = source.len() / count;
@@ -98,11 +123,9 @@ fn parts(generated: &Generated, count: usize) -> Vec<Part<'_>> {
             text.push_str(setup);
         }
         text.push_str(&source[start..end]);
-        let cuts = &cuts[first..last];
         parts.push(Part {
             source: Cow::Owned(text),
-            resets: cuts.iter().any(|c| c.resets),
-            planned: planned(cuts),
+            cuts: &cuts[first..last],
         });
         first = last;
     }
@@ -110,20 +133,14 @@ fn parts(generated: &Generated, count: usize) -> Vec<Part<'_>> {
 }
 
 /// Each part with its first page number set and the last page's number
-/// written in, from the pages each part took unnumbered.
-fn number(parts: &[Part], docs: &[PagedDocument]) -> Vec<String> {
+/// written in: from the pages each part took laid out unnumbered
+/// (`laid_out`), or from their plan.
+fn number(parts: &[Part], laid_out: Option<&[PagedDocument]>) -> Vec<String> {
     let mut starts = Vec::with_capacity(parts.len());
     let mut next = 1;
-    for (part, doc) in parts.iter().zip(docs) {
+    for (i, part) in parts.iter().enumerate() {
         starts.push(next);
-        let pages = doc.pages();
-        let last = match pages.last() {
-            // A part that resets the number knows its own last number.
-            Some(page) if part.resets => page.number,
-            Some(_) => next + pages.len() as u64 - 1,
-            None => next - 1,
-        };
-        next = last + 1;
+        next = part.last_number(next, laid_out.map(|docs| &docs[i])) + 1;
     }
     let total = next - 1;
     parts
@@ -258,7 +275,7 @@ mod tests {
         let planned = crate::sheet::generate(&book, &fonts, true);
         let tables = planned.source.matches("#table(").count();
         assert!(tables > 5, "{tables} tables");
-        assert!(planned.cuts.iter().all(|c| c.one_page));
+        assert!(planned.cuts.iter().all(|c| c.planned));
         let paged = typeset_workbook(&planned, &fonts, 2).unwrap().unwrap();
         assert_eq!(paged.pages().len(), tables);
         // Typst breaking the table itself puts the rows on the same pages,
@@ -290,8 +307,8 @@ mod tests {
         let cut = |at, setup: Option<&str>| Cut {
             at,
             setup: setup.map(str::to_string),
-            resets: false,
-            one_page: true,
+            first_number: None,
+            planned: true,
         };
         let generated = Generated {
             source,
@@ -351,13 +368,18 @@ mod tests {
             (Some(7), ["Page 7 of 9", "Page 8 of 9", "Page 9 of 9"]),
         ] {
             let book = crate::sheet::read(&workbook(first), &fonts).unwrap();
-            let generated = crate::sheet::generate(&book, &fonts, true);
-            assert!(generated.page_numbers);
-            assert_eq!(generated.cuts.len(), 3);
-            let whole = typeset_workbook(&generated, &fonts, 1).unwrap().unwrap();
-            let parts = typeset_workbook(&generated, &fonts, 2).unwrap().unwrap();
-            assert_eq!(footers(&whole), expected);
-            assert_eq!(footers(&parts), expected);
+            // Planned pages are numbered before they are laid out; tables
+            // Typst breaks are laid out, then numbered and laid out again.
+            for paginate in [true, false] {
+                let generated = crate::sheet::generate(&book, &fonts, paginate);
+                assert!(generated.page_numbers);
+                assert_eq!(generated.cuts.len(), 3);
+                assert!(generated.cuts.iter().all(|c| c.planned == paginate));
+                let whole = typeset_workbook(&generated, &fonts, 1).unwrap().unwrap();
+                let parts = typeset_workbook(&generated, &fonts, 2).unwrap().unwrap();
+                assert_eq!(footers(&whole), expected);
+                assert_eq!(footers(&parts), expected);
+            }
         }
     }
 

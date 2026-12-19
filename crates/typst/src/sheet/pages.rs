@@ -22,13 +22,12 @@ pub(super) fn plan(
     let mut pages: Vec<Vec<u32>> = Vec::new();
     let mut page: Vec<u32> = Vec::new();
     let mut used = 0.0;
+    // The title rows are on the page as rows: they are not repeated on it.
+    let mut holds_titles = false;
     for &row in rows {
         let row_height = height(row);
-        let repeated = if titles.contains(&row) || page.iter().any(|r| titles.contains(r)) {
-            0.0
-        } else {
-            title_height
-        };
+        holds_titles |= titles.contains(&row);
+        let repeated = if holds_titles { 0.0 } else { title_height };
         if !page.is_empty() && used + row_height + repeated > room {
             // Back up to a row no merged range runs past.
             let next = |split: usize| page.get(split).copied().unwrap_or(row);
@@ -42,6 +41,7 @@ pub(super) fn plan(
             let rest = page.split_off(split);
             pages.push(std::mem::replace(&mut page, rest));
             used = page.iter().map(|r| height(*r)).sum();
+            holds_titles = page.iter().chain([&row]).any(|r| titles.contains(r));
         }
         page.push(row);
         used += row_height;

@@ -21,7 +21,6 @@ flowchart TB
   subgraph Convert["bloomcast-convert (Converter trait)"]
     T[Typst<br/>safe subset, fast]
     LO[LibreOffice / Gotenberg<br/>fallback]
-    G[Graph / Aspose<br/>plugin]
   end
   B --> Core
   S --> Core
@@ -44,13 +43,14 @@ Requirements: no side effects, no file/network reads (images are passed in as by
 |---|---|---|
 | Node | napi-rs | npm package with prebuilt binaries |
 | Python | PyO3 + maturin | Wheels for the main platforms |
-| WASM | wasm-bindgen | Browser (client-side preview), and Java via a pure-Java WASM runtime (e.g. Chicory) |
+| WASM | wasm-bindgen | Browser (client-side preview) and Node without native code |
+| Java | JNI (ADR 0008) | Same API as the others |
 | CLI | clap | For tests and scripts |
 
 Bindings only output Office files. For PDF → call the server or run a converter yourself.
 
 ### 3. bloomcast-convert
-The `Converter` trait + backends (details in `guide/pdf.md`). The router picks the backend named by `engine=`; `auto` tries the backends in `BLOOMCAST_AUTO_ORDER` (default Typst, then LibreOffice) and moves on when one answers `ConvertError::Unsupported`.
+The `Converter` trait + backends (details in `guide/pdf.md`). The router picks the backend named by `engine=`; `auto` tries the backends in `BLOOMCAST_AUTO_ORDER` (default Typst, then LibreOffice) and moves on when one fails: outside its subset (`ConvertError::Unsupported`, the usual case), timed out or erroring. Each fallback is logged and counted in `GET /v1/stats`.
 
 ### 4. bloomcast-server (Rust + axum)
 - REST API (see `guide/api.md`): render, lint, schema, versioned template management.
@@ -119,14 +119,15 @@ Proposed defaults, configurable; exceeding a limit → a clear error, never a pa
 | Entry paths | Reject `..` and absolute paths | Zip slip |
 | XML | No DTD/external entities (quick-xml does not resolve external entities; reject `<!DOCTYPE`) | XXE, billion laughs |
 | Block nesting depth | 32 | Parser stack overflow |
-| Total iterations during render | 1,000,000 nodes | Abnormally large data |
+| Expression size | 256 operators, 32 nested parentheses per tag (E001) | Stack overflow walking a deep expression |
+| Loop items during render | 1,000,000 per part, nested loops counted each time (E007) | Loops multiplying the work |
 | Render time | Timeout in the server (not in core) | DoS |
 
 ## Performance principles
 1. Compile once, render many times (IR cache).
 2. Streaming XML, never hold the whole DOM.
 3. The PDF step is the bottleneck → prefer the fast path, pool LibreOffice, scale horizontally, queue.
-4. Cache results by input hash.
+4. Cache compiled templates by `sha256(template)` + engine version + options; rendered results are not cached.
 
 ## DOCX structure to handle
 A DOCX is a zip file containing XML parts:

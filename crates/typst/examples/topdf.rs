@@ -38,6 +38,7 @@ fn main() {
         },
         pdf_a: args.iter().any(|a| a == "--pdfa"),
         created: args.iter().any(|a| a == "--pdfa").then_some(1_797_064_215),
+        threads: flag("--threads").and_then(|n| n.parse().ok()).unwrap_or(0),
     };
     let repeat: usize = flag("--repeat").and_then(|n| n.parse().ok()).unwrap_or(1);
     let mut last = None;

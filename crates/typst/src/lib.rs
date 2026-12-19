@@ -75,6 +75,8 @@ pub struct Options {
     /// (UTC). PDF/A requires one; without it the output has no date and is
     /// byte-identical for the same input.
     pub created: Option<i64>,
+    /// Threads a large workbook may be laid out on; 0 for every CPU.
+    pub threads: usize,
 }
 
 /// Time spent in each phase.
@@ -218,11 +220,18 @@ pub fn convert_xlsx(
     // out in parts on several threads; its PDF is untagged, as tags would
     // tie the parts together.
     let tagged = sheet::printed_cells(&workbook) <= MAX_TAGGED_CELLS;
-    let threads = if tagged {
-        1
-    } else {
-        std::thread::available_parallelism().map_or(1, |n| n.get())
+    let threads = match options.threads {
+        _ if tagged => 1,
+        0 => std::thread::available_parallelism().map_or(1, |n| n.get()),
+        n => n,
     };
+    // What reading found outside the subset fails strict mode before the
+    // rows are measured; the rest is found while generating.
+    if options.mode == Mode::Strict && !workbook.unsupported.is_empty() {
+        return Err(Error::Unsupported(
+            workbook.unsupported.iter().copied().collect(),
+        ));
+    }
     let started = Instant::now();
     sheet::fit::fit_rows(&mut workbook, fonts, threads)?;
     // Measuring rows is laying out text: it counts as layout.
@@ -414,6 +423,8 @@ fn utc(seconds: i64) -> Option<typst::foundations::Datetime> {
 pub struct TypstConverter {
     fonts: Arc<FontSet>,
     running: Arc<tokio::sync::Semaphore>,
+    /// Conversions allowed at once.
+    limit: usize,
 }
 
 impl TypstConverter {
@@ -424,9 +435,11 @@ impl TypstConverter {
 
     /// At most `limit` conversions at once (at least one).
     pub fn with_concurrency(fonts: FontSet, limit: usize) -> Self {
+        let limit = limit.max(1);
         Self {
             fonts: Arc::new(fonts),
-            running: Arc::new(tokio::sync::Semaphore::new(limit.max(1))),
+            running: Arc::new(tokio::sync::Semaphore::new(limit)),
+            limit,
         }
     }
 }
@@ -464,8 +477,11 @@ impl Converter for TypstConverter {
     fn convert(&self, input: Vec<u8>, request: ConvertRequest) -> ConvertFuture<'_> {
         let fonts = Arc::clone(&self.fonts);
         let running = Arc::clone(&self.running);
+        let limit = self.limit;
         Box::pin(async move {
-            let _permit = running
+            // Held by the layout itself, which runs to its end even when
+            // the request waiting for it is dropped.
+            let permit = Arc::clone(&running)
                 .acquire_owned()
                 .await
                 .map_err(|e| backend_error(e.to_string()))?;
@@ -473,16 +489,24 @@ impl Converter for TypstConverter {
                 .duration_since(std::time::UNIX_EPOCH)
                 .ok()
                 .and_then(|d| i64::try_from(d.as_secs()).ok());
+            // The CPUs are shared between the conversions running now: a
+            // large workbook alone uses them all, not each of many.
+            let busy = limit - running.available_permits();
+            let cpus = std::thread::available_parallelism().map_or(1, |n| n.get());
             let options = Options {
                 mode: Mode::Strict,
                 pdf_a: request.output == OutputFormat::PdfA2b,
                 created,
+                threads: (cpus / busy.max(1)).max(1),
             };
             let format = request.input;
-            let result = tokio::task::spawn_blocking(move || match format {
-                InputFormat::Xlsx => convert_xlsx(&input, &fonts, options),
-                InputFormat::Pptx => convert_pptx(&input, &fonts, options),
-                _ => convert(&input, &fonts, options),
+            let result = tokio::task::spawn_blocking(move || {
+                let _permit = permit;
+                match format {
+                    InputFormat::Xlsx => convert_xlsx(&input, &fonts, options),
+                    InputFormat::Pptx => convert_pptx(&input, &fonts, options),
+                    _ => convert(&input, &fonts, options),
+                }
             })
             .await
             .map_err(|e| backend_error(e.to_string()))?;

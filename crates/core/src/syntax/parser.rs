@@ -68,9 +68,20 @@ fn partial(chars: &[char], from: usize) -> Result<Tag, SyntaxError> {
     Ok(Tag::Partial(name.to_string()))
 }
 
+/// Operators (`and`, `+`, `not`, `sum`…) one tag may hold. Each makes the
+/// expression a level deeper, and walking it (evaluating, printing,
+/// dropping) recurses once a level: a template must not overflow the stack.
+const MAX_OPERATORS: usize = 256;
+/// Parentheses one inside another.
+const MAX_PARENS: usize = 32;
+
 struct Parser {
     tokens: Vec<Spanned>,
     at: usize,
+    /// Operators met so far (see `MAX_OPERATORS`).
+    operators: usize,
+    /// Parentheses open at this point (see `MAX_PARENS`).
+    parens: usize,
 }
 
 impl Parser {
@@ -78,6 +89,8 @@ impl Parser {
         Ok(Self {
             tokens: tokenize(chars, from)?,
             at: 0,
+            operators: 0,
+            parens: 0,
         })
     }
 
@@ -348,10 +361,22 @@ impl Parser {
 
     // ---------- expressions: or < and < not < comparison < ?? < primary ----------
 
+    /// Counts an operator, failing past `MAX_OPERATORS`.
+    fn operator(&mut self) -> Result<(), SyntaxError> {
+        self.operators += 1;
+        if self.operators > MAX_OPERATORS {
+            return self.fail(format!(
+                "expression has more than {MAX_OPERATORS} operators"
+            ));
+        }
+        Ok(())
+    }
+
     fn expr(&mut self) -> Result<Expr, SyntaxError> {
         let mut left = self.and()?;
         while self.is_word("or") {
             self.bump();
+            self.operator()?;
             left = Expr::Or(Box::new(left), Box::new(self.and()?));
         }
         Ok(left)
@@ -361,6 +386,7 @@ impl Parser {
         let mut left = self.not()?;
         while self.is_word("and") {
             self.bump();
+            self.operator()?;
             left = Expr::And(Box::new(left), Box::new(self.not()?));
         }
         Ok(left)
@@ -369,6 +395,7 @@ impl Parser {
     fn not(&mut self) -> Result<Expr, SyntaxError> {
         if self.is_word("not") {
             self.bump();
+            self.operator()?;
             return Ok(Expr::Not(Box::new(self.not()?)));
         }
         self.comparison()
@@ -378,6 +405,7 @@ impl Parser {
         let left = self.coalesce()?;
         if let Token::Op(op) = *self.peek() {
             self.bump();
+            self.operator()?;
             return Ok(Expr::Compare(
                 Box::new(left),
                 op,
@@ -391,6 +419,7 @@ impl Parser {
         let mut left = self.additive()?;
         while *self.peek() == Token::Coalesce {
             self.bump();
+            self.operator()?;
             left = Expr::Coalesce(Box::new(left), Box::new(self.additive()?));
         }
         Ok(left)
@@ -400,6 +429,7 @@ impl Parser {
         let mut left = self.multiplicative()?;
         while let Token::Arith(op @ (ArithOp::Add | ArithOp::Sub)) = *self.peek() {
             self.bump();
+            self.operator()?;
             left = Expr::Arith(Box::new(left), op, Box::new(self.multiplicative()?));
         }
         Ok(left)
@@ -409,6 +439,7 @@ impl Parser {
         let mut left = self.primary()?;
         while let Token::Arith(op @ (ArithOp::Mul | ArithOp::Div | ArithOp::Rem)) = *self.peek() {
             self.bump();
+            self.operator()?;
             left = Expr::Arith(Box::new(left), op, Box::new(self.primary()?));
         }
         Ok(left)
@@ -431,6 +462,7 @@ impl Parser {
             return Ok(None);
         }
         self.bump();
+        self.operator()?;
         let list = self.primary()?;
         let field = match self.peek().clone() {
             Token::Str(field) => {
@@ -468,7 +500,14 @@ impl Parser {
         match self.peek() {
             Token::LParen => {
                 self.bump();
+                if self.parens == MAX_PARENS {
+                    return self.fail(format!(
+                        "more than {MAX_PARENS} parentheses one inside another"
+                    ));
+                }
+                self.parens += 1;
                 let inner = self.expr()?;
+                self.parens -= 1;
                 self.expect(&Token::RParen, "\")\"")?;
                 Ok(inner)
             }

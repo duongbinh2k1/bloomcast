@@ -34,9 +34,26 @@ pub(crate) async fn render(
     State(state): State<Arc<AppState>>,
     request: Request,
 ) -> Result<Response, ApiError> {
-    tokio::time::timeout(state.config.timeout, render_job(&state, request))
-        .await
-        .map_err(|_| ApiError::timeout())?
+    let work = Arc::clone(&state);
+    deadline(state.config.timeout, async move {
+        render_job(&work, request).await
+    })
+    .await
+}
+
+/// Runs a request's work as its own task, answering 504 past the timeout.
+/// The work cannot be stopped midway (rendering and layout run on blocking
+/// threads): it keeps its render permit until it ends, so a request that
+/// timed out still counts against `max_concurrent_renders`.
+pub(crate) async fn deadline<T: Send + 'static>(
+    timeout: std::time::Duration,
+    work: impl Future<Output = Result<T, ApiError>> + Send + 'static,
+) -> Result<T, ApiError> {
+    let task = tokio::spawn(work);
+    match tokio::time::timeout(timeout, task).await {
+        Ok(joined) => joined.map_err(ApiError::internal)?,
+        Err(_) => Err(ApiError::timeout()),
+    }
 }
 
 /// A template's bytes, wherever they came from.
@@ -292,7 +309,9 @@ pub(crate) async fn lint(
     State(state): State<Arc<AppState>>,
     request: Request,
 ) -> Result<Json<Value>, ApiError> {
-    tokio::time::timeout(state.config.timeout, async {
+    let work = Arc::clone(&state);
+    deadline(state.config.timeout, async move {
+        let state = work;
         let job = Job::read(request).await?;
         let engine = Engine::new(options(&job.options));
         let loaded = load(&state, job.template).await?;
@@ -300,7 +319,6 @@ pub(crate) async fn lint(
         Ok(Json(lint_report(&state, &engine, &loaded, job.data).await?))
     })
     .await
-    .map_err(|_| ApiError::timeout())?
 }
 
 /// `{"ok", "errors", "warnings"}`: template errors and warnings, the
@@ -358,7 +376,9 @@ pub(crate) async fn schema(
     State(state): State<Arc<AppState>>,
     request: Request,
 ) -> Result<Json<Value>, ApiError> {
-    tokio::time::timeout(state.config.timeout, async {
+    let work = Arc::clone(&state);
+    deadline(state.config.timeout, async move {
+        let state = work;
         let job = Job::read(request).await?;
         let engine = Engine::new(options(&job.options));
         let loaded = load(&state, job.template).await?;
@@ -366,7 +386,6 @@ pub(crate) async fn schema(
         Ok(Json(compile(&state, &engine, &loaded).await?.schema()))
     })
     .await
-    .map_err(|_| ApiError::timeout())?
 }
 
 /// W201 for one feature a PDF backend cannot lay out.
@@ -415,4 +434,30 @@ const MAX_FALLBACK_HEADER: usize = 300;
 
 fn header_value(text: &str) -> HeaderValue {
     HeaderValue::from_str(text).unwrap_or_else(|_| HeaderValue::from_static(""))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use tokio::sync::Semaphore;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn work_past_the_deadline_keeps_its_permit_until_it_ends() {
+        let renders = Arc::new(Semaphore::new(1));
+        let held = Arc::clone(&renders);
+        let answer = deadline(Duration::from_millis(20), async move {
+            let _permit = held.acquire().await.map_err(ApiError::internal)?;
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            Ok(())
+        })
+        .await;
+        assert!(answer.is_err());
+        // Answered, but the work still runs and counts as a render.
+        assert_eq!(renders.available_permits(), 0);
+        tokio::time::sleep(Duration::from_millis(600)).await;
+        assert_eq!(renders.available_permits(), 1);
+    }
 }

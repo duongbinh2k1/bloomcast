@@ -12,7 +12,7 @@ use bloomcast_core::{Engine, Options};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::handlers::{Loaded, compile, lint_report};
+use crate::handlers::{Loaded, compile, deadline, lint_report};
 use crate::request::decode_base64;
 use crate::store::{Added, Mode, VersionInfo, check_id, sha256_hex};
 use crate::{ApiError, AppState};
@@ -97,7 +97,9 @@ pub(crate) async fn create(
     State(state): State<Arc<AppState>>,
     request: Request,
 ) -> Result<Response, ApiError> {
-    timed(&state, async {
+    let work = Arc::clone(&state);
+    deadline(state.config.timeout, async move {
+        let state = work;
         let upload = Upload::read(request).await?;
         let id = match upload.id {
             Some(id) => id,
@@ -115,7 +117,9 @@ pub(crate) async fn update(
     Path(id): Path<String>,
     request: Request,
 ) -> Result<Response, ApiError> {
-    timed(&state, async {
+    let work = Arc::clone(&state);
+    deadline(state.config.timeout, async move {
+        let state = work;
         let upload = Upload::read(request).await?;
         if upload.id.as_ref().is_some_and(|given| *given != id) {
             return Err(ApiError::bad_request(
@@ -199,7 +203,9 @@ pub(crate) async fn schema(
     Path(id): Path<String>,
     Query(query): Query<VersionQuery>,
 ) -> Result<Json<Value>, ApiError> {
-    timed(&state, async {
+    let work = Arc::clone(&state);
+    deadline(state.config.timeout, async move {
+        let state = work;
         let loaded = crate::handlers::load(
             &state,
             crate::request::Source::Stored {
@@ -278,13 +284,4 @@ async fn blocking<T: Send + 'static>(
     tokio::task::spawn_blocking(move || work(&state))
         .await
         .map_err(ApiError::internal)?
-}
-
-async fn timed<T>(
-    state: &AppState,
-    work: impl Future<Output = Result<T, ApiError>>,
-) -> Result<T, ApiError> {
-    tokio::time::timeout(state.config.timeout, work)
-        .await
-        .map_err(|_| ApiError::timeout())?
 }

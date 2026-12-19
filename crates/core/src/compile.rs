@@ -101,11 +101,40 @@ pub struct CompiledPart {
     pub nodes: Vec<Node>,
 }
 
+/// What a template is, from its package's main part.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DocumentKind {
+    /// A Word document (DOCX).
+    #[default]
+    Document,
+    /// A spreadsheet (XLSX).
+    Spreadsheet,
+    /// A presentation (PPTX).
+    Presentation,
+}
+
+impl DocumentKind {
+    fn of(package: &Package) -> Result<Self, CoreError> {
+        let main = package.main_document()?;
+        Ok(if main.starts_with("xl/") {
+            Self::Spreadsheet
+        } else if main.starts_with("ppt/") {
+            Self::Presentation
+        } else {
+            Self::Document
+        })
+    }
+}
+
 /// A template ready to render many times. Serializable, to cache it by
 /// `sha256(template) + engine version + options`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CompiledTemplate {
     pub engine_version: String,
+    /// What the template is, whether or not it has tags.
+    #[serde(default)]
+    pub kind: DocumentKind,
     /// The original package; parts without tags are copied from it when rendering.
     pub template: Vec<u8>,
     pub parts: Vec<CompiledPart>,
@@ -140,12 +169,12 @@ impl CompiledTemplate {
 
     /// Whether the template is a presentation (PPTX).
     pub fn is_presentation(&self) -> bool {
-        self.parts.iter().any(|p| p.name.starts_with("ppt/"))
+        self.kind == DocumentKind::Presentation
     }
 
     /// Whether the template is a spreadsheet (XLSX).
     pub fn is_spreadsheet(&self) -> bool {
-        !self.sheets.is_empty()
+        self.kind == DocumentKind::Spreadsheet
     }
 }
 
@@ -261,6 +290,7 @@ impl Engine {
         }
         Ok(CompiledTemplate {
             engine_version: ENGINE_VERSION.to_string(),
+            kind: DocumentKind::of(&package)?,
             template: template.to_vec(),
             parts,
             diagnostics: warnings,
@@ -287,6 +317,7 @@ impl Engine {
         }
         Ok(CompiledTemplate {
             engine_version: ENGINE_VERSION.to_string(),
+            kind: DocumentKind::Spreadsheet,
             template: template.to_vec(),
             parts: Vec::new(),
             diagnostics: warnings,

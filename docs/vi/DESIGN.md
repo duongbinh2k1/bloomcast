@@ -21,7 +21,6 @@ flowchart TB
   subgraph Convert["bloomcast-convert (trait Converter)"]
     T[Typst<br/>safe subset, nhanh]
     LO[LibreOffice / Gotenberg<br/>dự phòng]
-    G[Graph / Aspose<br/>plugin]
   end
   B --> Core
   S --> Core
@@ -44,13 +43,14 @@ Yêu cầu: không có tác dụng phụ, không đọc file/mạng (ảnh đư�
 |---|---|---|
 | Node | napi-rs | Gói npm có prebuilt binary |
 | Python | PyO3 + maturin | Wheel cho các nền tảng chính |
-| WASM | wasm-bindgen | Browser (preview phía client), và Java qua runtime WASM thuần Java (vd. Chicory) |
+| WASM | wasm-bindgen | Browser (preview phía client) và Node không cần mã native |
+| Java | JNI (ADR 0008) | Cùng API với các binding khác |
 | CLI | clap | Dùng cho test và script |
 
 Binding chỉ ra được file Office. Muốn PDF → gọi server hoặc tự chạy converter.
 
 ### 3. bloomcast-convert
-Trait `Converter` + các backend (chi tiết ở `guide/pdf.md`). Bộ chọn (router) dùng backend được nêu trong `engine=`; `auto` thử lần lượt các backend trong `BLOOMCAST_AUTO_ORDER` (mặc định Typst rồi LibreOffice) và chuyển sang backend sau khi gặp `ConvertError::Unsupported`.
+Trait `Converter` + các backend (chi tiết ở `guide/pdf.md`). Bộ chọn (router) dùng backend được nêu trong `engine=`; `auto` thử lần lượt các backend trong `BLOOMCAST_AUTO_ORDER` (mặc định Typst rồi LibreOffice) và chuyển sang backend sau khi backend trước thất bại: ngoài phạm vi hỗ trợ (`ConvertError::Unsupported`, trường hợp thường gặp), hết thời gian hoặc lỗi. Mỗi lần chuyển được ghi log và đếm trong `GET /v1/stats`.
 
 ### 4. bloomcast-server (Rust + axum)
 - REST API (xem `guide/api.md`): render, lint, schema, quản lý template có version.
@@ -119,14 +119,15 @@ Giá trị mặc định đề xuất, cấu hình được; vượt ngưỡng �
 | Đường dẫn entry | Từ chối `..`, đường dẫn tuyệt đối | Zip slip |
 | XML | Không xử lý DTD/entity ngoài (quick-xml không resolve entity ngoài; từ chối `<!DOCTYPE`) | XXE, billion laughs |
 | Độ sâu lồng khối tag | 32 | Stack overflow trong parser |
-| Số lần lặp tổng khi render | 1.000.000 node | Dữ liệu lớn bất thường |
+| Kích thước biểu thức | 256 toán tử, 32 cặp ngoặc lồng nhau mỗi thẻ (E001) | Tràn stack khi duyệt biểu thức sâu |
+| Số phần tử lặp khi render | 1.000.000 mỗi part, vòng lồng nhau tính mỗi lần (E007) | Vòng lặp nhân khối lượng công việc |
 | Thời gian render | Timeout ở server (không ở core) | DoS |
 
 ## Nguyên tắc hiệu năng
 1. Compile một lần, render nhiều lần (cache IR).
 2. XML streaming, không giữ DOM toàn bộ.
 3. Bước PDF là nút cổ chai → ưu tiên fast path, pool LibreOffice, scale ngang, hàng đợi.
-4. Cache kết quả theo hash đầu vào.
+4. Cache template đã compile theo `sha256(template)` + phiên bản engine + tùy chọn; không cache kết quả render.
 
 ## Cấu trúc DOCX cần xử lý
 DOCX là file zip chứa các part XML:

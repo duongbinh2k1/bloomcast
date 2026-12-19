@@ -517,3 +517,29 @@ fn compile_errors(body: &str) -> Vec<String> {
         .map(|_| Vec::new())
         .unwrap_or_else(|e| e.iter().map(ToString::to_string).collect())
 }
+
+#[test]
+fn loops_stop_past_a_million_items() {
+    // Three loops over the same 200 items would go through 8 million.
+    let body = p("{{#each a}}{{#each ../a}}{{#each ../../a}}.{{/each}}{{/each}}{{/each}}");
+    let data = json!({ "a": vec![0; 200] });
+    let errors = try_render(&body, &data, false)
+        .err()
+        .expect("stopped with an error");
+    assert!(
+        errors
+            .iter()
+            .any(|e| e.contains("E007") && e.contains("1000000 items")),
+        "{errors:?}"
+    );
+    // A loop within the budget is untouched.
+    let data = json!({ "a": vec![0; 20] });
+    assert_eq!(
+        try_render(&body, &data, false)
+            .unwrap()
+            .body
+            .matches('.')
+            .count(),
+        8000
+    );
+}

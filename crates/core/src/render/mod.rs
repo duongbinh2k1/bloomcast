@@ -99,6 +99,9 @@ pub(crate) fn render_slide_copies(
             let items = renderer.list(list);
             renderer.flush_problems(false);
             for (i, value) in items.iter().enumerate() {
+                if !renderer.iteration() {
+                    break;
+                }
                 renderer.scope.frames.push(Frame {
                     item: value,
                     alias: item.as_deref(),
@@ -162,6 +165,11 @@ pub(crate) fn data_diagnostic(part: &str, code: &'static str, message: String) -
     }
 }
 
+/// Loop items one render may go through, nested loops counted each time:
+/// a template's loops, one inside another over the same list, would
+/// otherwise multiply the work without bound.
+pub const MAX_ITERATIONS: usize = 1_000_000;
+
 struct Renderer<'a, 'd> {
     part: &'a str,
     strict: bool,
@@ -175,6 +183,8 @@ struct Renderer<'a, 'd> {
     reported: HashSet<String>,
     /// Values are written as plain text (spreadsheet cells), not Word runs.
     plain: bool,
+    /// Loop items gone through so far (see `MAX_ITERATIONS`).
+    iterations: usize,
 }
 
 impl<'a, 'd> Renderer<'a, 'd> {
@@ -200,7 +210,22 @@ impl<'a, 'd> Renderer<'a, 'd> {
             diagnostics: Vec::new(),
             reported: HashSet::new(),
             plain: false,
+            iterations: 0,
         }
+    }
+
+    /// Counts a loop item; `false`, with E007 once, past `MAX_ITERATIONS`:
+    /// the loop stops there.
+    fn iteration(&mut self) -> bool {
+        if self.iterations == MAX_ITERATIONS {
+            let message = format!(
+                "the loops would go through more than {MAX_ITERATIONS} items; rendering stopped"
+            );
+            self.report("E007", message);
+            return false;
+        }
+        self.iterations += 1;
+        true
     }
 
     fn nodes(&mut self, nodes: &'d [Node]) {
@@ -229,6 +254,9 @@ impl<'a, 'd> Renderer<'a, 'd> {
                 }
                 let mut copies = Vec::new();
                 for (i, value) in items.iter().enumerate() {
+                    if !self.iteration() {
+                        break;
+                    }
                     self.scope.frames.push(Frame {
                         item: value,
                         alias: item.as_deref(),

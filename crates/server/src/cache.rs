@@ -87,6 +87,7 @@ mod tests {
     fn compiled(size: usize) -> Arc<CompiledTemplate> {
         Arc::new(CompiledTemplate {
             engine_version: String::new(),
+            kind: Default::default(),
             template: vec![0; size],
             parts: Vec::new(),
             diagnostics: Vec::new(),

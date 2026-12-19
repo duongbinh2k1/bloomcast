@@ -11,6 +11,7 @@ All notable changes to this project. The format follows
 
 ### Changed
 - Typst backend, XLSX: rows are fitted to their text before layout, so every table is cut into pages ahead; large workbooks (over 20,000 printed cells) are laid out on several threads and get an untagged PDF: a 3,826-page sheet went from 74 s and 165 MB to ~10.3 s and 5 MB (LibreOffice ~6.5 s). Rows never break across pages, as in Excel; rows whose text cannot grow keep their stored height without Typst measuring them. Cells may hold 64 MiB of text in all.
+- Typst backend, XLSX: pages planned ahead are numbered before layout, so a workbook with page numbers in headers or footers is laid out once instead of twice.
 - W201 for `formulas` names the first few reasons (functions, array constants, table references, formulas that cannot be read); `bloomcast_typst::xlsx_formula_problems` and `Gap::detail` carry them.
 
 ### Fixed
@@ -21,6 +22,11 @@ All notable changes to this project. The format follows
 - Typst backend, XLSX: pages that print nothing are left out, as Excel and LibreOffice leave them out; a mostly empty sheet printed 953 pages instead of 388.
 - Typst backend, XLSX: a row sized to its text is as tall on every page of a sheet too wide for one page, as in Excel; each page sized it from its own columns, so a row of short values beside a long wrapped one printed short. Rows are now fitted before layout, leaving merged cells out as Excel's AutoFit does.
 - Playground: the JSON box scrolls as one frame; its own horizontal scrollbar floated over the last lines.
+- Core: a tag with tens of thousands of nested parentheses, `not`s or chained operators overflowed the stack and aborted the process (server included); a tag now holds at most 256 operators and 32 nested parentheses (E001).
+- Core: loops are limited to 1,000,000 items a part, nested loops counted each time (E007), as the design said; loops one inside another over the same list could multiply the work without bound.
+- Core: a spreadsheet or presentation template without tags was taken for a Word document (`CompiledTemplate::is_spreadsheet`), so the server sent it as DOCX to the PDF backends; `CompiledTemplate::kind` now records what it is at compile time.
+- Server: a request that timed out gave back its render permit while its render went on, so slow requests could run past the concurrency limit; the work now keeps the permit until it ends. The Typst backend likewise holds its own permit until layout ends.
+- Typst backend, XLSX: a large workbook took every CPU for each conversion; the server's conversions running at once now share them (`Options::threads`).
 
 ## [0.1.0-alpha.6] — 2026-12-18
 

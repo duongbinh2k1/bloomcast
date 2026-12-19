@@ -21,7 +21,7 @@ pub(crate) use store::Jobs;
 use store::{Item, Job, Made};
 pub(crate) use webhook::TIMEOUT as WEBHOOK_TIMEOUT;
 
-use crate::handlers::{check_engine, compile, load, options, produce};
+use crate::handlers::{check_engine, compile, deadline, load, options, produce};
 use crate::request::{Output, RenderOptions, TemplateRef};
 use crate::{ApiError, AppState};
 
@@ -43,9 +43,12 @@ pub(crate) async fn create(
     State(state): State<Arc<AppState>>,
     request: Request,
 ) -> Result<Response, ApiError> {
-    tokio::time::timeout(state.config.timeout, accept(&state, request))
-        .await
-        .map_err(|_| ApiError::timeout())?
+    let work = Arc::clone(&state);
+    deadline(
+        state.config.timeout,
+        async move { accept(&work, request).await },
+    )
+    .await
 }
 
 async fn accept(state: &Arc<AppState>, request: Request) -> Result<Response, ApiError> {
@@ -149,21 +152,14 @@ impl Work {
     }
 
     async fn item(&self, data: Value) -> Result<Made, ApiError> {
-        let state = &self.state;
-        let _permit = state.renders.acquire().await.map_err(ApiError::internal)?;
-        let produced = tokio::time::timeout(
-            state.config.timeout,
-            produce(
-                state,
-                &self.engine,
-                &self.compiled,
-                data,
-                self.output,
-                &self.engine_choice,
-            ),
-        )
-        .await
-        .map_err(|_| ApiError::timeout())??;
+        let state = Arc::clone(&self.state);
+        let (engine, compiled) = (self.engine.clone(), Arc::clone(&self.compiled));
+        let (output, choice) = (self.output, self.engine_choice.clone());
+        let produced = deadline(self.state.config.timeout, async move {
+            let _permit = state.renders.acquire().await.map_err(ApiError::internal)?;
+            produce(&state, &engine, &compiled, data, output, &choice).await
+        })
+        .await?;
         Ok(Made {
             body: produced.body.into(),
             content_type: produced.content_type,

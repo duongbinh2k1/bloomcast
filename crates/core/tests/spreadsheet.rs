@@ -378,7 +378,8 @@ fn sheets_without_tags_stay_byte_identical() {
     );
     let engine = Engine::default();
     let compiled = engine.compile(&template).unwrap();
-    assert!(!compiled.is_spreadsheet());
+    // Still a spreadsheet: hosts name and convert it as one.
+    assert!(compiled.is_spreadsheet() && compiled.sheets.is_empty());
     let rendered = engine.render(&compiled, &json!({})).unwrap();
     assert_eq!(
         part(&rendered.document, "xl/worksheets/sheet1.xml"),

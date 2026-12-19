@@ -112,6 +112,9 @@ impl<'d> Renderer<'_, 'd> {
                         continue;
                     }
                     for (i, value) in items.iter().enumerate() {
+                        if !self.iteration() {
+                            break;
+                        }
                         self.scope.frames.push(Frame {
                             item: value,
                             alias: item.as_deref(),

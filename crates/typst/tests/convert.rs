@@ -52,6 +52,7 @@ fn pdf_a_is_produced_on_request() {
         mode: Mode::BestEffort,
         pdf_a: true,
         created: None,
+        threads: 0,
     };
     assert!(matches!(
         convert(&fixture("formatters-vi"), &fonts(), options),

@@ -41,6 +41,7 @@ pub const BEST_EFFORT: Options = Options {
     mode: Mode::BestEffort,
     pdf_a: false,
     created: None,
+    threads: 0,
 };
 
 /// A package with `body` and the media files `(relationship id, name, bytes)`.

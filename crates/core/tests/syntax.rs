@@ -207,3 +207,25 @@ fn qr_and_barcode_tags() {
     assert!(error(r#"%barcode code level="H""#).contains("unknown option"));
     assert!(error(r#"%qr code level="X""#).contains("invalid level"));
 }
+
+#[test]
+fn expressions_too_deep_to_walk_safely_are_refused() {
+    // Each would recurse once a level when evaluated, printed or dropped.
+    let n = 100_000;
+    for (source, message) in [
+        (
+            format!("{}x{}", "(".repeat(n), ")".repeat(n)),
+            "parentheses",
+        ),
+        (format!("#if {}x", "not ".repeat(n)), "operators"),
+        (format!("x{}", " or x".repeat(n)), "operators"),
+        (format!("x{}", " + x".repeat(n)), "operators"),
+        (format!("{}x", "sum ".repeat(n)), "operators"),
+    ] {
+        let err = error(&source);
+        assert!(err.contains(message), "{err}");
+    }
+    // Long real expressions stay well within the limits.
+    canonical(&format!("x{}", " + x".repeat(200)));
+    canonical(&format!("{}x{}", "(".repeat(30), ")".repeat(30)));
+}
