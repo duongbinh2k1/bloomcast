@@ -33,7 +33,7 @@ use tokio::sync::Semaphore;
 
 pub use error::ApiError;
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Config {
     /// Largest request body (templates and data included).
     pub max_body_bytes: usize,
@@ -49,10 +49,48 @@ pub struct Config {
     pub max_job_items: usize,
     /// Most jobs kept at once (running or not expired).
     pub max_jobs: usize,
+    /// Most bytes of job results kept in memory at once: a new job is
+    /// refused (429) at the limit, an item whose result would pass it fails.
+    pub max_job_bytes: usize,
     /// Hosts a job's webhook may call (`*`: any); empty turns webhooks off.
     pub webhook_hosts: Vec<String>,
     /// Signs webhook bodies (`X-Bloomcast-Signature: sha256=<HMAC>`).
     pub webhook_secret: Option<String>,
+    /// Runs a template store without an API key, letting anyone who reaches
+    /// the server replace or delete stored templates; [`app`] refuses that
+    /// combination otherwise.
+    pub allow_anonymous: bool,
+}
+
+/// Secrets show as `"<redacted>"`.
+impl std::fmt::Debug for Config {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let redact = |secret: &Option<String>| secret.as_ref().map(|_| "<redacted>");
+        f.debug_struct("Config")
+            .field("max_body_bytes", &self.max_body_bytes)
+            .field("timeout", &self.timeout)
+            .field("api_key", &redact(&self.api_key))
+            .field("template_dir", &self.template_dir)
+            .field("job_ttl", &self.job_ttl)
+            .field("max_job_items", &self.max_job_items)
+            .field("max_jobs", &self.max_jobs)
+            .field("max_job_bytes", &self.max_job_bytes)
+            .field("webhook_hosts", &self.webhook_hosts)
+            .field("webhook_secret", &redact(&self.webhook_secret))
+            .field("allow_anonymous", &self.allow_anonymous)
+            .finish()
+    }
+}
+
+impl Config {
+    /// Settings the server must not start with: a template store anyone
+    /// can change, or an unreadable webhook allowlist.
+    pub fn check(&self) -> Result<(), String> {
+        if self.template_dir.is_some() && self.api_key.is_none() && !self.allow_anonymous {
+            return Err("BLOOMCAST_TEMPLATE_DIR is set without BLOOMCAST_API_KEY: anyone who can reach the server could replace or delete the stored templates. Set BLOOMCAST_API_KEY, or BLOOMCAST_ALLOW_ANONYMOUS=1 to run it open on purpose (on a private network only)".to_string());
+        }
+        jobs::check_webhook_hosts(&self.webhook_hosts)
+    }
 }
 
 impl Default for Config {
@@ -65,8 +103,10 @@ impl Default for Config {
             job_ttl: Duration::from_secs(3600),
             max_job_items: 1000,
             max_jobs: 100,
+            max_job_bytes: 1024 * 1024 * 1024,
             webhook_hosts: Vec::new(),
             webhook_secret: None,
+            allow_anonymous: false,
         }
     }
 }
@@ -83,8 +123,6 @@ struct AppState {
     jobs: jobs::Jobs,
     /// PDF backend and fallback counters (`/v1/stats`).
     stats: stats::Stats,
-    /// Calls webhooks.
-    http: reqwest::Client,
 }
 
 impl AppState {
@@ -93,23 +131,25 @@ impl AppState {
     }
 }
 
-/// The HTTP application; fails when the template folder cannot be created.
+/// The HTTP application; fails when [`Config::check`] does
+/// (`InvalidInput`) or the template folder cannot be created.
 pub fn app(converters: Converters, config: Config) -> std::io::Result<axum::Router> {
+    config
+        .check()
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
     let parallel = std::thread::available_parallelism().map_or(2, usize::from);
-    let store = config
-        .template_dir
-        .as_deref()
-        .map(Store::open)
-        .transpose()?;
-    let http = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .timeout(jobs::WEBHOOK_TIMEOUT)
-        .build()
-        .map_err(std::io::Error::other)?;
+    let store = match config.template_dir.as_deref() {
+        Some(dir) => Some(Store::open(dir).map_err(|e| {
+            std::io::Error::new(
+                e.kind(),
+                format!("BLOOMCAST_TEMPLATE_DIR {}: {e}", dir.display()),
+            )
+        })?),
+        None => None,
+    };
     let state = Arc::new(AppState {
-        jobs: jobs::Jobs::new(config.job_ttl, config.max_jobs),
+        jobs: jobs::Jobs::new(config.job_ttl, config.max_jobs, config.max_job_bytes),
         stats: stats::Stats::default(),
-        http,
         config,
         converters,
         renders: Semaphore::new(parallel),
@@ -179,4 +219,66 @@ async fn authorize(
 /// Compares without stopping at the first different byte.
 fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn debug_output_hides_secrets() {
+        let config = Config {
+            api_key: Some("key-123".into()),
+            webhook_secret: Some("hook-456".into()),
+            ..Config::default()
+        };
+        let shown = format!("{config:?}");
+        assert!(
+            !shown.contains("key-123") && !shown.contains("hook-456"),
+            "{shown}"
+        );
+        assert!(shown.contains("<redacted>"));
+        let state = format!("{:?}", config_state(config));
+        assert!(!state.contains("key-123") && !state.contains("hook-456"));
+    }
+
+    fn config_state(config: Config) -> AppState {
+        AppState {
+            jobs: jobs::Jobs::new(config.job_ttl, config.max_jobs, config.max_job_bytes),
+            stats: stats::Stats::default(),
+            config,
+            converters: Converters::default(),
+            renders: Semaphore::new(1),
+            store: None,
+            cache: Mutex::new(Cache::default()),
+        }
+    }
+
+    #[test]
+    fn an_open_template_store_needs_consent() {
+        let open = Config {
+            template_dir: Some(PathBuf::from("templates")),
+            ..Config::default()
+        };
+        let refused = open.check().unwrap_err();
+        assert!(refused.contains("BLOOMCAST_ALLOW_ANONYMOUS=1"), "{refused}");
+        let error = app(Converters::default(), open.clone()).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
+        let consented = Config {
+            allow_anonymous: true,
+            ..open.clone()
+        };
+        assert!(consented.check().is_ok());
+        let keyed = Config {
+            api_key: Some("k".into()),
+            ..open
+        };
+        assert!(keyed.check().is_ok());
+        assert!(Config::default().check().is_ok());
+        let bad_hosts = Config {
+            webhook_hosts: vec!["http://x".into()],
+            ..Config::default()
+        };
+        assert!(bad_hosts.check().is_err());
+    }
 }

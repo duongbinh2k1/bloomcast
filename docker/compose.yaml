@@ -17,11 +17,17 @@ services:
       context: ..
       dockerfile: docker/server.Dockerfile
     ports:
-      - "8080:8080"
+      # This machine only: the stored templates below are open (no API key).
+      - "127.0.0.1:8080:8080"
     environment:
       BLOOMCAST_TIMEOUT_SECS: "60"
       BLOOMCAST_MAX_BODY_MB: "50"
-      # BLOOMCAST_API_KEY: change-me
+      # To serve other machines: set an API key (BLOOMCAST_API_KEY=... docker
+      # compose up), remove BLOOMCAST_ALLOW_ANONYMOUS and publish "8080:8080".
+      BLOOMCAST_API_KEY: ${BLOOMCAST_API_KEY:-}
+      # The image keeps stored templates (BLOOMCAST_TEMPLATE_DIR); without an
+      # API key the server refuses to start unless this is set.
+      BLOOMCAST_ALLOW_ANONYMOUS: "1"
       RUST_LOG: info
     volumes:
       # Stored templates (/v1/templates); BLOOMCAST_TEMPLATE_DIR in the image.

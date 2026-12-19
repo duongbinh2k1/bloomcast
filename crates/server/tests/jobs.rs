@@ -207,13 +207,16 @@ async fn a_finished_job_calls_its_signed_webhook() {
         }),
     );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}/hook", listener.local_addr().unwrap());
+    let receiver = listener.local_addr().unwrap();
+    let url = format!("http://{receiver}/hook");
     tokio::spawn(async move { axum::serve(listener, hook).await.unwrap() });
 
+    // A loopback receiver is allowed because it is listed as an IP literal,
+    // with its port.
     let app = app(
         Router::default(),
         Config {
-            webhook_hosts: vec!["127.0.0.1".to_string()],
+            webhook_hosts: vec![receiver.to_string()],
             webhook_secret: Some("s3cret".to_string()),
             ..config()
         },
@@ -266,4 +269,107 @@ async fn a_finished_job_calls_its_signed_webhook() {
         json!({"template": {"inline": hello()}, "items": [{}], "webhook": "http://10.0.0.1/hook"});
     let refused = call(app.clone(), post_json("/v1/jobs", &other_host)).await;
     assert_eq!(refused.status, StatusCode::BAD_REQUEST);
+    let other_port = json!({"template": {"inline": hello()}, "items": [{}], "webhook": format!("http://127.0.0.1:{}/hook", receiver.port().wrapping_add(1))});
+    let refused = call(app.clone(), post_json("/v1/jobs", &other_port)).await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn a_host_name_resolving_to_loopback_gets_no_webhook() {
+    let calls: Arc<Mutex<u32>> = Arc::default();
+    let recorder = Arc::clone(&calls);
+    let hook = axum::Router::new().route(
+        "/hook",
+        post(move || {
+            let recorder = Arc::clone(&recorder);
+            async move {
+                *recorder.lock().unwrap() += 1;
+                StatusCode::NO_CONTENT
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move { axum::serve(listener, hook).await.unwrap() });
+
+    // Allowed by name, but `localhost` resolves to a loopback address.
+    let app = app(
+        Router::default(),
+        Config {
+            webhook_hosts: vec![format!("localhost:{port}")],
+            ..config()
+        },
+    );
+    let url = format!("http://localhost:{port}/hook");
+    let body = json!({"template": {"inline": hello()}, "items": [{"name": "An"}], "webhook": url});
+    let accepted = call(app.clone(), post_json("/v1/jobs", &body)).await;
+    assert_eq!(accepted.status, StatusCode::ACCEPTED);
+    let id = accepted.json()["id"].as_str().unwrap().to_string();
+    finished(&app, &id).await;
+    let mut webhook = Value::Null;
+    for _ in 0..200 {
+        webhook = call(app.clone(), get(&format!("/v1/jobs/{id}")))
+            .await
+            .json()["webhook"]
+            .clone();
+        if webhook["status"] == "failed" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    // Refused at once, without retries, and never sent.
+    assert_eq!(webhook["status"], "failed", "{webhook}");
+    assert_eq!(webhook["attempts"], 1);
+    assert!(
+        webhook["error"].as_str().unwrap().contains("loopback"),
+        "{webhook}"
+    );
+    assert_eq!(*calls.lock().unwrap(), 0);
+}
+
+#[tokio::test]
+async fn results_past_the_memory_budget_fail_and_block_new_jobs() {
+    let app = app(
+        Router::default(),
+        Config {
+            // Room for exactly one rendered document.
+            max_job_bytes: hello_size().await,
+            ..config()
+        },
+    );
+    let accepted = call(
+        app.clone(),
+        post_json("/v1/jobs", &job(json!([{"name": "An"}, {"name": "An"}]))),
+    )
+    .await;
+    let id = accepted.json()["id"].as_str().unwrap().to_string();
+    let status = finished(&app, &id).await;
+    assert_eq!(status["succeeded"], 1);
+    assert_eq!(status["items"][1]["error"]["code"], "JOBS_MEMORY_FULL");
+    let item = call(app.clone(), get(&format!("/v1/jobs/{id}/items/1"))).await;
+    assert_eq!(item.status, StatusCode::TOO_MANY_REQUESTS);
+
+    let full = call(
+        app.clone(),
+        post_json("/v1/jobs", &job(json!([{"name": "An"}]))),
+    )
+    .await;
+    assert_eq!(full.status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(full.json()["code"], "JOBS_MEMORY_FULL");
+    // Deleting the job frees its bytes.
+    call(app.clone(), send("DELETE", &format!("/v1/jobs/{id}"), None)).await;
+    let again = call(
+        app.clone(),
+        post_json("/v1/jobs", &job(json!([{"name": "An"}]))),
+    )
+    .await;
+    assert_eq!(again.status, StatusCode::ACCEPTED);
+}
+
+/// Bytes of `hello()` rendered with `{"name": "An"}`.
+async fn hello_size() -> usize {
+    render(json!({"template": {"inline": hello()}, "data": {"name": "An"}}))
+        .await
+        .body
+        .len()
 }

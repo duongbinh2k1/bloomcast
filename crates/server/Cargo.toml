@@ -22,6 +22,9 @@ base64.workspace = true
 bloomcast-convert.workspace = true
 bloomcast-typst.workspace = true
 bloomcast-core.workspace = true
+bloomcast-ooxml.workspace = true
+# Job ids; the version zip already brings in.
+getrandom = "0.4.4"
 # Returns freed memory to the system; glibc kept ~540 MB after large PDFs.
 mimalloc = { version = "0.1.52", default-features = false }
 reqwest.workspace = true
@@ -37,7 +40,6 @@ zip.workspace = true
 [dev-dependencies]
 typst-assets = { version = "=0.15.1", features = ["fonts"] }
 tower.workspace = true
-bloomcast-ooxml.workspace = true
 
 [lints]
 workspace = true

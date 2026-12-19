@@ -19,7 +19,7 @@ use serde_json::Value;
 
 pub(crate) use store::Jobs;
 use store::{Item, Job, Made};
-pub(crate) use webhook::TIMEOUT as WEBHOOK_TIMEOUT;
+pub(crate) use webhook::check_allowlist as check_webhook_hosts;
 
 use crate::handlers::{check_engine, compile, deadline, load, options, produce};
 use crate::request::{Output, RenderOptions, TemplateRef};
@@ -84,7 +84,7 @@ async fn accept(state: &Arc<AppState>, request: Request) -> Result<Response, Api
         let _permit = state.renders.acquire().await.map_err(ApiError::internal)?;
         compile(state, &engine, &loaded).await?
     };
-    let id = store::new_id();
+    let id = store::new_id()?;
     let record = Job::new(id.clone(), job.output, job.items.len(), webhook);
     let status = record.status(state.jobs.ttl());
     state.jobs.insert(record)?;
@@ -130,11 +130,7 @@ impl Work {
                     error: error.to_json(),
                 },
             };
-            if state
-                .jobs
-                .with(&self.id, |job| job.items[index] = item)
-                .is_err()
-            {
+            if state.jobs.set_item(&self.id, index, item).is_err() {
                 tracing::info!(job = self.id, "job deleted before it finished");
                 return;
             }

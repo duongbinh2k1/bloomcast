@@ -8,6 +8,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use bloomcast_core::DocumentKind;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -24,6 +25,10 @@ pub(crate) struct VersionInfo {
     pub size: u64,
     /// UTC, RFC 3339.
     pub created: String,
+    /// What the package is, recorded at upload; missing in metadata
+    /// written before it was recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<DocumentKind>,
 }
 
 #[derive(Debug)]
@@ -92,32 +97,84 @@ impl Store {
         Ok(versions)
     }
 
+    /// The metadata of a version (the latest when `version` is `None`),
+    /// reading that one metadata file only.
+    pub(crate) fn info(&self, id: &str, version: Option<u64>) -> Result<VersionInfo, ApiError> {
+        let folder = self.folder(id)?;
+        let version = match version {
+            Some(n) => n,
+            None => self.latest(id, &folder)?,
+        };
+        let path = folder.join(format!("{version}.json"));
+        match fs::read(&path) {
+            Ok(text) => serde_json::from_slice(&text)
+                .map_err(|e| ApiError::internal(format!("{}: {e}", path.display()))),
+            Err(e) if e.kind() == ErrorKind::NotFound => {
+                // No such version, or no such template.
+                if folder.is_dir() {
+                    Err(ApiError::not_found(format!(
+                        "template \"{id}\" has no version {version}"
+                    )))
+                } else {
+                    Err(not_found(id))
+                }
+            }
+            Err(e) => Err(ApiError::internal(format!("{}: {e}", path.display()))),
+        }
+    }
+
+    /// The highest version number with metadata, from the file names.
+    fn latest(&self, id: &str, folder: &Path) -> Result<u64, ApiError> {
+        let entries = match fs::read_dir(folder) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == ErrorKind::NotFound => return Err(not_found(id)),
+            Err(e) => return Err(ApiError::internal(format!("{}: {e}", folder.display()))),
+        };
+        let mut latest = None;
+        for entry in entries {
+            let path = entry.map_err(ApiError::internal)?.path();
+            if path.extension().is_some_and(|e| e == "json")
+                && let Some(n) = path
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .and_then(|s| s.parse::<u64>().ok())
+            {
+                latest = latest.max(Some(n));
+            }
+        }
+        latest.ok_or_else(|| not_found(id))
+    }
+
+    /// The template file of a version.
+    pub(crate) fn file(&self, id: &str, info: &VersionInfo) -> Result<Vec<u8>, ApiError> {
+        let path = self.folder(id)?.join(format!("{}.docx", info.version));
+        match fs::read(&path) {
+            Ok(bytes) => Ok(bytes),
+            // Deleted since its metadata was read.
+            Err(e) if e.kind() == ErrorKind::NotFound => Err(not_found(id)),
+            Err(e) => Err(ApiError::internal(format!("{}: {e}", path.display()))),
+        }
+    }
+
     /// A version (the latest when `version` is `None`) and its bytes.
     pub(crate) fn read(
         &self,
         id: &str,
         version: Option<u64>,
     ) -> Result<(VersionInfo, Vec<u8>), ApiError> {
-        let versions = self.versions(id)?;
-        let info = match version {
-            None => versions.last().cloned(),
-            Some(n) => versions.into_iter().find(|v| v.version == n),
-        }
-        .ok_or_else(|| {
-            let n = version.unwrap_or_default();
-            ApiError::not_found(format!("template \"{id}\" has no version {n}"))
-        })?;
-        let path = self.folder(id)?.join(format!("{}.docx", info.version));
-        match fs::read(&path) {
-            Ok(bytes) => Ok((info, bytes)),
-            // Deleted between listing and reading.
-            Err(e) if e.kind() == ErrorKind::NotFound => Err(not_found(id)),
-            Err(e) => Err(ApiError::internal(format!("{}: {e}", path.display()))),
-        }
+        let info = self.info(id, version)?;
+        let bytes = self.file(id, &info)?;
+        Ok((info, bytes))
     }
 
     /// Stores `bytes` as the next version of `id`.
-    pub(crate) fn add(&self, id: &str, bytes: &[u8], mode: Mode) -> Result<Added, ApiError> {
+    pub(crate) fn add(
+        &self,
+        id: &str,
+        bytes: &[u8],
+        kind: DocumentKind,
+        mode: Mode,
+    ) -> Result<Added, ApiError> {
         let folder = self.folder(id)?;
         let _guard = self.write.lock().map_err(ApiError::internal)?;
         let existing = match self.versions(id) {
@@ -145,6 +202,7 @@ impl Store {
             sha256,
             size: bytes.len() as u64,
             created: now_rfc3339(),
+            kind: Some(kind),
         };
         fs::create_dir_all(&folder).map_err(ApiError::internal)?;
         let meta = serde_json::to_vec_pretty(&info).map_err(ApiError::internal)?;
@@ -259,6 +317,42 @@ pub(crate) fn rfc3339(secs: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn temp_store(name: &str) -> (Store, PathBuf) {
+        let dir = std::env::temp_dir().join(format!(
+            "bloomcast-store-unit-{name}-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        (Store::open(&dir).unwrap(), dir)
+    }
+
+    #[test]
+    fn info_reads_one_version_and_finds_the_latest() {
+        let (store, dir) = temp_store("info");
+        for bytes in [b"one".as_slice(), b"two", b"three"] {
+            store
+                .add("t", bytes, DocumentKind::Spreadsheet, Mode::Update)
+                .or_else(|_| store.add("t", bytes, DocumentKind::Spreadsheet, Mode::Create))
+                .unwrap();
+        }
+        let latest = store.info("t", None).unwrap();
+        assert_eq!(latest.version, 3);
+        assert_eq!(latest.kind, Some(DocumentKind::Spreadsheet));
+        assert_eq!(store.file("t", &latest).unwrap(), b"three");
+        assert_eq!(store.info("t", Some(2)).unwrap().sha256, sha256_hex(b"two"));
+        assert!(store.info("t", Some(9)).unwrap_err().is_not_found());
+        assert!(store.info("none", None).unwrap_err().is_not_found());
+        assert!(store.info("none", Some(1)).unwrap_err().is_not_found());
+        // A broken metadata file of another version is not read.
+        fs::write(dir.join("t").join("1.json"), b"{").unwrap();
+        assert_eq!(store.info("t", None).unwrap().version, 3);
+        // Metadata written before `kind` was recorded still reads.
+        let old = r#"{"version":3,"sha256":"00","size":5,"created":"2026-01-01T00:00:00Z"}"#;
+        fs::write(dir.join("t").join("3.json"), old).unwrap();
+        assert_eq!(store.info("t", None).unwrap().kind, None);
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn dates_are_utc_rfc3339() {

@@ -17,6 +17,7 @@
   | 413 | `TOO_LARGE` | body vượt giới hạn |
   | 415 | `UNSUPPORTED_MEDIA_TYPE` | không phải JSON hay multipart |
   | 422 | `E…` | lỗi template hoặc dữ liệu (E001–E011, chế độ strict), không phải DOCX (E006), locale sai (E010) |
+  | 429 | `TOO_MANY_JOBS`, `JOBS_MEMORY_FULL` | `POST /v1/jobs` khi server đã giữ đủ số job, hoặc đủ số byte kết quả, cho phép |
   | 501 | `PDF_UNAVAILABLE` | xin PDF nhưng chưa cấu hình converter |
   | 501 | `STORE_UNAVAILABLE` | dùng template lưu sẵn mà chưa đặt `BLOOMCAST_TEMPLATE_DIR` |
   | 502 | `CONVERTER_FAILED` | Gotenberg lỗi hoặc không kết nối được |
@@ -25,18 +26,18 @@
 - `POST /v1/schema` nhận template theo cùng các cách trên, trả `200` kèm JSON Schema của dữ liệu; lỗi template là `422` như khi render.
 - `GET /healthz` → `{"status": "ok", "pdf": ["typst", "libreoffice"]}` (không cần API key).
 - `GET /v1/stats` → `{"uptime_secs": 3600, "pdf": {"typst": 40, "libreoffice": 3}, "pdf_failed": 0, "fallbacks": {"typst": {"total": 3, "features": {"frames": 2, "charts": 1}, "errors": 0}}}`: số PDF mỗi backend đã tạo từ khi server chạy, và mỗi lần `engine=auto` bỏ qua một backend, đếm theo tính năng nó không dựng được (tên W201, hoặc `xlsx`/`pptx` khi nó không nhận loại file đó); `errors` đếm các lần bỏ qua vì lý do khác (quá giờ, lỗi). Các con số này cho biết nên vá lỗ hổng nào của Typst trước ([ADR 0007](../../adr/0007-drop-libreoffice.md)). Giữ trong bộ nhớ, mất khi khởi động lại; cần API key như các route `/v1` khác.
-- **Cấu hình** (biến môi trường): `BLOOMCAST_ADDR` (`0.0.0.0:8080`), `BLOOMCAST_GOTENBERG_URL` (không đặt: không có LibreOffice), `BLOOMCAST_FONT_DIR` (không đặt: không có Typst; image server đặt sẵn; cả hai không đặt: tắt PDF), `BLOOMCAST_AUTO_ORDER` (`typst,libreoffice`), `BLOOMCAST_MAX_BODY_MB` (50), `BLOOMCAST_TIMEOUT_SECS` (60), `BLOOMCAST_API_KEY` (không đặt: mở; có ghi cảnh báo vào log), `BLOOMCAST_TEMPLATE_DIR` (không đặt: không lưu template; image server đặt sẵn `/var/lib/bloomcast/templates`, là volume trong `docker/compose.yaml`). Việc render chạy trên blocking pool, mỗi lúc tối đa một lượt mỗi CPU. Server dùng mimalloc; `MIMALLOC_PURGE_DELAY=0` trả bộ nhớ đã giải phóng về hệ thống ngay, dành cho container ít RAM (xem [Kiểm thử](../testing#benchmark)). Ảnh phải gửi kèm (`{"data": …}`): server chưa có image resolver.
-- `docker compose -f docker/compose.yaml up --build` (hoặc `podman compose`) chỉ chạy server, có font Carlito, Caladea, Liberation, Noto cho Typst. `docker compose -f docker/compose.yaml -f docker/compose.libreoffice.yaml up -d` thêm Gotenberg (LibreOffice, cùng bộ font) để xuất PDF cho văn bản, bảng tính và bản trình chiếu ngoài subset của Typst; Gotenberg không mở ra ngoài mạng compose.
+- **Cấu hình** (biến môi trường): `BLOOMCAST_ADDR` (`0.0.0.0:8080`), `BLOOMCAST_GOTENBERG_URL` (không đặt: không có LibreOffice), `BLOOMCAST_FONT_DIR` (không đặt: không có Typst; image server đặt sẵn; cả hai không đặt: tắt PDF), `BLOOMCAST_AUTO_ORDER` (`typst,libreoffice`), `BLOOMCAST_MAX_BODY_MB` (50), `BLOOMCAST_TIMEOUT_SECS` (60), `BLOOMCAST_API_KEY` (không đặt: mở; có ghi cảnh báo vào log), `BLOOMCAST_TEMPLATE_DIR` (không đặt: không lưu template; image server đặt sẵn `/var/lib/bloomcast/templates`, là volume trong `docker/compose.yaml`), `BLOOMCAST_ALLOW_ANONYMOUS` (`0`), `BLOOMCAST_JOB_TTL_SECS`, `BLOOMCAST_JOB_MAX`, `BLOOMCAST_JOB_MAX_ITEMS`, `BLOOMCAST_JOB_MAX_BYTES`, `BLOOMCAST_WEBHOOK_HOSTS`, `BLOOMCAST_WEBHOOK_SECRET` (§Batch). Khi đặt `BLOOMCAST_TEMPLATE_DIR` mà không có `BLOOMCAST_API_KEY`, server từ chối khởi động, vì ai truy cập được cũng có thể thay hoặc xóa template đã lưu; `BLOOMCAST_ALLOW_ANONYMOUS=1` cố ý chạy mở như vậy (mạng nội bộ, thử trên máy; có ghi cảnh báo vào log). Việc render chạy trên blocking pool, mỗi lúc tối đa một lượt mỗi CPU. Server dùng mimalloc; `MIMALLOC_PURGE_DELAY=0` trả bộ nhớ đã giải phóng về hệ thống ngay, dành cho container ít RAM (xem [Kiểm thử](../testing#benchmark)). Ảnh phải gửi kèm (`{"data": …}`): server chưa có image resolver.
+- `docker compose -f docker/compose.yaml up --build` (hoặc `podman compose`) chỉ chạy server, có font Carlito, Caladea, Liberation, Noto cho Typst. Server chỉ nghe ở `127.0.0.1:8080` và đặt `BLOOMCAST_ALLOW_ANONYMOUS=1` để dùng trên máy; muốn phục vụ máy khác thì đặt `BLOOMCAST_API_KEY` (ví dụ `BLOOMCAST_API_KEY=… docker compose …`), bỏ cờ anonymous và mở port rộng hơn. `docker compose -f docker/compose.yaml -f docker/compose.libreoffice.yaml up -d` thêm Gotenberg (LibreOffice, cùng bộ font) để xuất PDF cho văn bản, bảng tính và bản trình chiếu ngoài subset của Typst; Gotenberg không mở ra ngoài mạng compose.
 
 ### Template
 | Method | Path | Mô tả |
 |---|---|---|
 | `GET` | `/v1/templates` | Mọi template kèm version mới nhất |
-| `POST` | `/v1/templates` | Lưu template mới (version 1): JSON `{"id"?, "inline"}` hoặc multipart `id` + file `template`. Trả `201` với `id`, `version`, `sha256`, `size`, `created`, `lint` và `schema`, kèm `Location` |
-| `GET` | `/v1/templates/{id}` | `{"id", "latest", "versions": [{version, sha256, size, created}]}` |
+| `POST` | `/v1/templates` | Lưu template mới (version 1): JSON `{"id"?, "inline"}` hoặc multipart `id` + file `template`. Trả `201` với `id`, `version`, `sha256`, `size`, `created`, `kind` (`document`, `spreadsheet` hoặc `presentation`), `lint` và `schema`, kèm `Location` |
+| `GET` | `/v1/templates/{id}` | `{"id", "latest", "versions": [{version, sha256, size, created, kind}]}` (không có `kind` với các version lưu trước khi trường này được ghi) |
 | `PUT` | `/v1/templates/{id}` | Lưu version tiếp theo (`201`); gửi lại đúng các byte của version mới nhất thì không lưu gì (`200`, `"unchanged": true`) |
 | `GET` | `/v1/templates/{id}/schema?version=` | JSON Schema của dữ liệu |
-| `GET` | `/v1/templates/{id}/file?version=` | File .docx như lúc upload (`ETag` = SHA-256) |
+| `GET` | `/v1/templates/{id}/file?version=` | File như lúc upload, với content type và đuôi file theo loại của nó (`ETag` = SHA-256) |
 | `DELETE` | `/v1/templates/{id}` | Xóa template cùng mọi version (`204`) |
 | `POST` | `/v1/lint` | Lint một template mà không lưu |
 
@@ -76,8 +77,13 @@ POST /v1/jobs
 - Các mục render lần lượt, dùng chung quyền render với `/v1/render`, mỗi mục trong giới hạn thời gian của request; một mục lỗi (dữ liệu sai ở chế độ strict, converter lỗi) không dừng các mục khác.
 - `GET /v1/jobs/{id}`: `status` (`running`/`done`), `total`, `succeeded`, `failed`, và từng mục có `status`, `engine`, `warnings`, `url` hoặc `error`; khi xong có thêm `finished`, `expires`, `result_url`.
 - `GET /v1/jobs/{id}/items/{n}`: một file (409 khi chưa xong; mục lỗi trả lại lỗi của nó). `GET /v1/jobs/{id}/result`: ZIP các file đã tạo (`0.pdf`, `1.pdf`…, thêm số 0 đằng trước) và `job.json`. `DELETE /v1/jobs/{id}`: xóa job (job đang chạy dừng sau mục hiện tại).
-- Webhook: khi job xong, `POST` trạng thái cuối dạng JSON, kèm `X-Bloomcast-Job` và, nếu đặt `BLOOMCAST_WEBHOOK_SECRET`, `X-Bloomcast-Signature: sha256=<HMAC-SHA256 hex của body>`; thử tối đa 3 lần, không đi theo chuyển hướng. Tắt cho tới khi `BLOOMCAST_WEBHOOK_HOSTS` liệt kê host được phép (`*` = mọi host; cẩn thận host nội bộ).
-- Job nằm trong bộ nhớ: mất khi khởi động lại, giữ `BLOOMCAST_JOB_TTL_SECS` (1 giờ) sau khi xong, tối đa `BLOOMCAST_JOB_MAX` (100, quá thì 429) job và `BLOOMCAST_JOB_MAX_ITEMS` (1000) mục mỗi job. Chưa có gộp các mục thành một PDF.
+- Webhook: khi job xong, `POST` trạng thái cuối dạng JSON, kèm `X-Bloomcast-Job` và, nếu đặt `BLOOMCAST_WEBHOOK_SECRET`, `X-Bloomcast-Signature: sha256=<HMAC-SHA256 hex của body>`; thử tối đa 3 lần, không đi theo chuyển hướng, không qua proxy. Trạng thái job có `webhook.status` (`pending`/`delivered`/`failed`), `attempts` và, sau một lần gửi lỗi, `error`.
+- Webhook tắt cho tới khi `BLOOMCAST_WEBHOOK_HOSTS` liệt kê nơi được gọi, cách nhau bằng dấu phẩy:
+  - `hooks.example.com` cho phép host đó ở port mặc định của scheme (80 với `http`, 443 với `https`); `hooks.example.com:8443` chỉ cho phép port đó.
+  - Tên host được phân giải trước mỗi lần gửi và bị từ chối, không thử lại, khi có địa chỉ nào là loopback, private (10/8, 172.16/12, 192.168/16, 100.64/10), link-local (169.254/16, fe80::/10), unique-local (fc00::/7), unspecified hoặc broadcast; request sau đó đi tới đúng các địa chỉ đã kiểm, nên câu trả lời DNS thứ hai không đưa nó đi nơi khác được.
+  - Địa chỉ IP viết thẳng (`10.0.0.5`, `127.0.0.1:9000`, `[fd00::1]:8443`) cho phép địa chỉ đó, dù là nội bộ: liệt kê bên nhận trong mạng nội bộ (hay bên nhận thử trên máy) theo cách này.
+  - `*` cho phép mọi host và port, và tắt việc kiểm địa chỉ: host nội bộ và địa chỉ metadata của cloud đều gọi được.
+- Job nằm trong bộ nhớ: mất khi khởi động lại, giữ `BLOOMCAST_JOB_TTL_SECS` (1 giờ) sau khi xong, tối đa `BLOOMCAST_JOB_MAX` (100) job, `BLOOMCAST_JOB_MAX_ITEMS` (1000) mục mỗi job, và `BLOOMCAST_JOB_MAX_BYTES` (1 GiB) kết quả cho mọi job cộng lại. Job mới bị từ chối với `429` (`TOO_MANY_JOBS`, hoặc `JOBS_MEMORY_FULL` khi kết quả đã đầy ngân sách); mục nào có kết quả làm tổng vượt ngân sách thì lỗi `JOBS_MEMORY_FULL` (429) và job vẫn chạy tiếp. Job đã xóa hoặc hết hạn trả lại số byte của nó. Id job là 128 bit ngẫu nhiên từ hệ điều hành. Chưa có gộp các mục thành một PDF.
 
 ### Khác
 - `GET /healthz`; `GET /v1/stats` (bộ đếm backend PDF và số lần chuyển, dạng JSON). Metrics Prometheus (`GET /metrics`) mới là dự kiến, chưa làm.

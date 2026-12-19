@@ -17,6 +17,7 @@
   | 413 | `TOO_LARGE` | body over the limit |
   | 415 | `UNSUPPORTED_MEDIA_TYPE` | neither JSON nor multipart |
   | 422 | `E…` | template or data errors (E001–E011, strict mode), not a DOCX (E006), bad locale (E010) |
+  | 429 | `TOO_MANY_JOBS`, `JOBS_MEMORY_FULL` | `POST /v1/jobs` while the server keeps as many jobs, or as many result bytes, as allowed |
   | 501 | `PDF_UNAVAILABLE` | PDF asked for, no converter configured |
   | 501 | `STORE_UNAVAILABLE` | stored templates used, `BLOOMCAST_TEMPLATE_DIR` not set |
   | 502 | `CONVERTER_FAILED` | Gotenberg failed or is unreachable |
@@ -25,18 +26,18 @@
 - `POST /v1/schema` takes the same template forms and answers `200` with the JSON Schema of the data; template errors are `422` as for render.
 - `GET /healthz` → `{"status": "ok", "pdf": ["typst", "libreoffice"]}` (open even with an API key).
 - `GET /v1/stats` → `{"uptime_secs": 3600, "pdf": {"typst": 40, "libreoffice": 3}, "pdf_failed": 0, "fallbacks": {"typst": {"total": 3, "features": {"frames": 2, "charts": 1}, "errors": 0}}}`: PDFs made per backend since the server started, and each time `engine=auto` passed a backend over, counted per feature it could not lay out (the W201 names, or `xlsx`/`pptx` for an input it does not take); `errors` counts backends passed over for another reason (time limit, failure). The counts say which Typst gaps to close first ([ADR 0007](../../adr/0007-drop-libreoffice.md)). In memory, reset on restart; behind the API key like the other `/v1` routes.
-- **Configuration** (environment): `BLOOMCAST_ADDR` (`0.0.0.0:8080`), `BLOOMCAST_GOTENBERG_URL` (unset: no LibreOffice), `BLOOMCAST_FONT_DIR` (unset: no Typst; the server image sets it; both unset: PDF disabled), `BLOOMCAST_AUTO_ORDER` (`typst,libreoffice`), `BLOOMCAST_MAX_BODY_MB` (50), `BLOOMCAST_TIMEOUT_SECS` (60), `BLOOMCAST_API_KEY` (unset: open; a warning is logged), `BLOOMCAST_TEMPLATE_DIR` (unset: no stored templates; the server image sets `/var/lib/bloomcast/templates`, a volume in `docker/compose.yaml`). Renders run on the blocking pool, at most one per CPU at a time. The server uses mimalloc; `MIMALLOC_PURGE_DELAY=0` returns freed memory to the system at once, for containers with little memory (see [Testing](../testing#benchmarks)). Images must be inline (`{"data": …}`): the server has no image resolver yet.
-- `docker compose -f docker/compose.yaml up --build` (or `podman compose`) starts the server alone, with Carlito, Caladea, Liberation and Noto fonts for Typst. `docker compose -f docker/compose.yaml -f docker/compose.libreoffice.yaml up -d` adds Gotenberg (LibreOffice, same fonts) for documents, spreadsheets and presentations outside the Typst subset; Gotenberg is not published outside the compose network.
+- **Configuration** (environment): `BLOOMCAST_ADDR` (`0.0.0.0:8080`), `BLOOMCAST_GOTENBERG_URL` (unset: no LibreOffice), `BLOOMCAST_FONT_DIR` (unset: no Typst; the server image sets it; both unset: PDF disabled), `BLOOMCAST_AUTO_ORDER` (`typst,libreoffice`), `BLOOMCAST_MAX_BODY_MB` (50), `BLOOMCAST_TIMEOUT_SECS` (60), `BLOOMCAST_API_KEY` (unset: open; a warning is logged), `BLOOMCAST_TEMPLATE_DIR` (unset: no stored templates; the server image sets `/var/lib/bloomcast/templates`, a volume in `docker/compose.yaml`), `BLOOMCAST_ALLOW_ANONYMOUS` (`0`), `BLOOMCAST_JOB_TTL_SECS`, `BLOOMCAST_JOB_MAX`, `BLOOMCAST_JOB_MAX_ITEMS`, `BLOOMCAST_JOB_MAX_BYTES`, `BLOOMCAST_WEBHOOK_HOSTS`, `BLOOMCAST_WEBHOOK_SECRET` (§Batch). With `BLOOMCAST_TEMPLATE_DIR` set, the server refuses to start without `BLOOMCAST_API_KEY`, since anyone who reaches it could replace or delete the stored templates; `BLOOMCAST_ALLOW_ANONYMOUS=1` runs it open on purpose (a private network, local tries; a warning is logged). Renders run on the blocking pool, at most one per CPU at a time. The server uses mimalloc; `MIMALLOC_PURGE_DELAY=0` returns freed memory to the system at once, for containers with little memory (see [Testing](../testing#benchmarks)). Images must be inline (`{"data": …}`): the server has no image resolver yet.
+- `docker compose -f docker/compose.yaml up --build` (or `podman compose`) starts the server alone, with Carlito, Caladea, Liberation and Noto fonts for Typst. It listens on `127.0.0.1:8080` only and sets `BLOOMCAST_ALLOW_ANONYMOUS=1` for local use; to serve other machines, set `BLOOMCAST_API_KEY` (e.g. `BLOOMCAST_API_KEY=… docker compose …`), drop the anonymous flag and publish the port more widely. `docker compose -f docker/compose.yaml -f docker/compose.libreoffice.yaml up -d` adds Gotenberg (LibreOffice, same fonts) for documents, spreadsheets and presentations outside the Typst subset; Gotenberg is not published outside the compose network.
 
 ### Templates
 | Method | Path | Description |
 |---|---|---|
 | `GET` | `/v1/templates` | Every template with its latest version |
-| `POST` | `/v1/templates` | Store a new template (version 1): JSON `{"id"?, "inline"}` or multipart `id` + `template` file. Answers `201` with `id`, `version`, `sha256`, `size`, `created`, `lint` and `schema`, and `Location` |
-| `GET` | `/v1/templates/{id}` | `{"id", "latest", "versions": [{version, sha256, size, created}]}` |
+| `POST` | `/v1/templates` | Store a new template (version 1): JSON `{"id"?, "inline"}` or multipart `id` + `template` file. Answers `201` with `id`, `version`, `sha256`, `size`, `created`, `kind` (`document`, `spreadsheet` or `presentation`), `lint` and `schema`, and `Location` |
+| `GET` | `/v1/templates/{id}` | `{"id", "latest", "versions": [{version, sha256, size, created, kind}]}` (`kind` is missing for versions stored before it was recorded) |
 | `PUT` | `/v1/templates/{id}` | Store the next version (`201`); the same bytes as the latest store nothing (`200`, `"unchanged": true`) |
 | `GET` | `/v1/templates/{id}/schema?version=` | JSON Schema of the data |
-| `GET` | `/v1/templates/{id}/file?version=` | The .docx as uploaded (`ETag` = SHA-256) |
+| `GET` | `/v1/templates/{id}/file?version=` | The file as uploaded, with the content type and extension of its kind (`ETag` = SHA-256) |
 | `DELETE` | `/v1/templates/{id}` | Delete the template and all its versions (`204`) |
 | `POST` | `/v1/lint` | Lint a template without storing it |
 
@@ -76,8 +77,13 @@ POST /v1/jobs
 - Items render one after another with the same render permits as `/v1/render`, each within the request time limit; a failed item (bad data in strict mode, a converter error) does not stop the others.
 - `GET /v1/jobs/{id}`: `status` (`running`/`done`), `total`, `succeeded`, `failed`, and per item `status`, `engine`, `warnings`, `url` or `error`; once done, `finished`, `expires`, `result_url`.
 - `GET /v1/jobs/{id}/items/{n}`: one file (409 while pending; a failed item answers its error). `GET /v1/jobs/{id}/result`: a ZIP of the files made (`0.pdf`, `1.pdf`…, zero-padded) and `job.json`. `DELETE /v1/jobs/{id}`: forget it (a running job stops after its current item).
-- Webhook: when the job ends, `POST` of the final status as JSON, with `X-Bloomcast-Job` and, if `BLOOMCAST_WEBHOOK_SECRET` is set, `X-Bloomcast-Signature: sha256=<hex HMAC-SHA256 of the body>`; up to 3 attempts, redirects not followed. Off unless `BLOOMCAST_WEBHOOK_HOSTS` lists the allowed hosts (`*` = any; beware of internal hosts).
-- Jobs live in memory: lost on restart, kept `BLOOMCAST_JOB_TTL_SECS` (1 h) after they end, at most `BLOOMCAST_JOB_MAX` (100, 429 beyond) jobs and `BLOOMCAST_JOB_MAX_ITEMS` (1000) items each. Merging the items into one PDF is not offered.
+- Webhook: when the job ends, `POST` of the final status as JSON, with `X-Bloomcast-Job` and, if `BLOOMCAST_WEBHOOK_SECRET` is set, `X-Bloomcast-Signature: sha256=<hex HMAC-SHA256 of the body>`; up to 3 attempts, redirects not followed, no proxy. The job status shows `webhook.status` (`pending`/`delivered`/`failed`), `attempts` and, after a failed attempt, `error`.
+- Webhooks are off unless `BLOOMCAST_WEBHOOK_HOSTS` lists what they may call, comma-separated:
+  - `hooks.example.com` allows that host on the scheme's default port (80 for `http`, 443 for `https`); `hooks.example.com:8443` allows that port only.
+  - A host name is resolved before each attempt and refused, without further attempts, when any address it resolves to is loopback, private (10/8, 172.16/12, 192.168/16, 100.64/10), link-local (169.254/16, fe80::/10), unique-local (fc00::/7), unspecified or broadcast; the call then goes to the addresses checked, so a second DNS answer cannot send it elsewhere.
+  - An IP literal (`10.0.0.5`, `127.0.0.1:9000`, `[fd00::1]:8443`) allows that address, internal or not: list a receiver on an internal network (or a local test receiver) this way.
+  - `*` allows any host and port and turns the address check off: internal hosts and cloud metadata addresses become reachable.
+- Jobs live in memory: lost on restart, kept `BLOOMCAST_JOB_TTL_SECS` (1 h) after they end, at most `BLOOMCAST_JOB_MAX` (100) jobs, `BLOOMCAST_JOB_MAX_ITEMS` (1000) items each, and `BLOOMCAST_JOB_MAX_BYTES` (1 GiB) of results across all jobs. A new job is refused with `429` (`TOO_MANY_JOBS`, or `JOBS_MEMORY_FULL` once the results fill the budget); an item whose result would take the total past the budget fails with `JOBS_MEMORY_FULL` (429) and the job goes on. Deleted and expired jobs free their bytes. Job ids are 128 random bits from the operating system. Merging the items into one PDF is not offered.
 
 ### Other
 - `GET /healthz`; `GET /v1/stats` (PDF backend and fallback counters, JSON). Prometheus metrics (`GET /metrics`) are planned, not built.

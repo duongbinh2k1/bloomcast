@@ -169,6 +169,17 @@ impl ApiError {
             ),
         )
     }
+
+    /// The results jobs keep in memory reached `BLOOMCAST_JOB_MAX_BYTES`.
+    pub(crate) fn jobs_memory_full(limit: usize) -> Self {
+        Self::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            "JOBS_MEMORY_FULL",
+            format!(
+                "job results already fill the {limit} bytes the server keeps in memory; fetch and delete finished jobs, or wait until they expire"
+            ),
+        )
+    }
 }
 
 impl IntoResponse for ApiError {

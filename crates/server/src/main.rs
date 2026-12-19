@@ -9,11 +9,13 @@
 //! | `BLOOMCAST_MAX_BODY_MB` | `50` | request body limit |
 //! | `BLOOMCAST_TIMEOUT_SECS` | `60` | time limit per request |
 //! | `BLOOMCAST_API_KEY` | (none: open) | `Authorization: Bearer <key>` on `/v1/*` |
-//! | `BLOOMCAST_TEMPLATE_DIR` | (none) | folder of stored, versioned templates (`/v1/templates`) |
+//! | `BLOOMCAST_TEMPLATE_DIR` | (none) | folder of stored, versioned templates (`/v1/templates`); needs `BLOOMCAST_API_KEY` or `BLOOMCAST_ALLOW_ANONYMOUS=1` |
+//! | `BLOOMCAST_ALLOW_ANONYMOUS` | `0` | `1` lets the server keep stored templates without an API key (anyone who reaches it can change them) |
 //! | `BLOOMCAST_JOB_TTL_SECS` | `3600` | how long a finished batch job and its files are kept (`/v1/jobs`) |
 //! | `BLOOMCAST_JOB_MAX_ITEMS` | `1000` | most data items in one job |
 //! | `BLOOMCAST_JOB_MAX` | `100` | most jobs kept in memory at once |
-//! | `BLOOMCAST_WEBHOOK_HOSTS` | (none: webhooks off) | comma-separated hosts job webhooks may call, `*` for any |
+//! | `BLOOMCAST_JOB_MAX_BYTES` | `1073741824` (1 GiB) | most bytes of job results kept in memory at once |
+//! | `BLOOMCAST_WEBHOOK_HOSTS` | (none: webhooks off) | comma-separated `host`, `host:port` or IP entries job webhooks may call (no port: 80/443), `*` for any; host names resolving to internal addresses are refused |
 //! | `BLOOMCAST_WEBHOOK_SECRET` | (none) | signs webhook bodies: `X-Bloomcast-Signature: sha256=<HMAC-SHA256>` |
 //! | `MIMALLOC_PURGE_DELAY` | `10` (ms) | `0` returns freed memory to the system at once (less memory, slower on large documents) |
 
@@ -33,6 +35,9 @@ const MIB: usize = 1024 * 1024;
 
 /// The fast in-process backend first; LibreOffice for what it cannot draw.
 const DEFAULT_AUTO_ORDER: &str = "typst,libreoffice";
+
+/// Job results kept in memory at most: 1 GiB.
+const DEFAULT_JOB_MAX_BYTES: usize = 1024 * MIB;
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -61,6 +66,7 @@ async fn run() -> Result<(), String> {
         job_ttl: Duration::from_secs(number("BLOOMCAST_JOB_TTL_SECS", 3600)? as u64),
         max_job_items: number("BLOOMCAST_JOB_MAX_ITEMS", 1000)?,
         max_jobs: number("BLOOMCAST_JOB_MAX", 100)?,
+        max_job_bytes: number("BLOOMCAST_JOB_MAX_BYTES", DEFAULT_JOB_MAX_BYTES)?,
         webhook_hosts: env("BLOOMCAST_WEBHOOK_HOSTS")
             .map(|hosts| {
                 hosts
@@ -72,7 +78,9 @@ async fn run() -> Result<(), String> {
             })
             .unwrap_or_default(),
         webhook_secret: env("BLOOMCAST_WEBHOOK_SECRET"),
+        allow_anonymous: flag("BLOOMCAST_ALLOW_ANONYMOUS")?,
     };
+    config.check()?;
     if config.webhook_hosts.iter().any(|h| h == "*") {
         tracing::warn!(
             "BLOOMCAST_WEBHOOK_HOSTS=*: job webhooks may call any host, internal ones included"
@@ -122,13 +130,18 @@ async fn run() -> Result<(), String> {
     }
     if config.api_key.is_none() {
         tracing::warn!("BLOOMCAST_API_KEY is not set: the API is open to anyone who can reach it");
+        if config.template_dir.is_some() {
+            tracing::warn!(
+                "BLOOMCAST_ALLOW_ANONYMOUS=1: anyone who can reach the server may replace or delete stored templates"
+            );
+        }
     }
     let listener = tokio::net::TcpListener::bind(&addr)
         .await
         .map_err(|e| format!("{addr}: {e}"))?;
     tracing::info!("listening on {addr}");
     let router = app(converters, config)
-        .map_err(|e| format!("BLOOMCAST_TEMPLATE_DIR: {e}"))?
+        .map_err(|e| e.to_string())?
         .layer(tower_http::trace::TraceLayer::new_for_http());
     axum::serve(listener, router)
         .with_graceful_shutdown(shutdown())
@@ -146,6 +159,15 @@ fn number(name: &str, default: usize) -> Result<usize, String> {
             .parse()
             .map_err(|_| format!("{name} must be a whole number, found \"{v}\""))
     })
+}
+
+/// `1`/`true`/`yes` or `0`/`false`/`no`; unset is false.
+fn flag(name: &str) -> Result<bool, String> {
+    match env(name).map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+        None | Some("0" | "false" | "no") => Ok(false),
+        Some("1" | "true" | "yes") => Ok(true),
+        Some(other) => Err(format!("{name} must be 1 or 0, found \"{other}\"")),
+    }
 }
 
 async fn shutdown() {

@@ -8,7 +8,8 @@ use axum::body::Bytes;
 use axum::extract::{FromRequest, Multipart, Path, Query, Request, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use bloomcast_core::{Engine, Options};
+use bloomcast_core::{DocumentKind, Engine, Options};
+use bloomcast_ooxml::{Limits, Package};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -140,20 +141,16 @@ async fn store_version(
     check_id(&id)?;
     state.store()?;
     let bytes: Arc<[u8]> = bytes.into();
-    let loaded = Loaded {
-        sha256: sha256_hex(&bytes),
-        bytes: Arc::clone(&bytes),
-        stored: None,
-    };
+    let loaded = Loaded::inline(Arc::clone(&bytes), sha256_hex(&bytes));
     let engine = Engine::new(Options::default());
     let _permit = state.renders.acquire().await.map_err(ApiError::internal)?;
     // Errors stop the upload (422, as for a render).
     let compiled = compile(state, &engine, &loaded).await?;
     let lint = lint_report(state, &engine, &loaded, Value::Null).await?;
     let stored = Arc::clone(state);
-    let id_for_store = id.clone();
+    let (id_for_store, kind) = (id.clone(), compiled.kind);
     let added =
-        tokio::task::spawn_blocking(move || stored.store()?.add(&id_for_store, &bytes, mode))
+        tokio::task::spawn_blocking(move || stored.store()?.add(&id_for_store, &bytes, kind, mode))
             .await
             .map_err(ApiError::internal)??;
     let (status, info, unchanged) = match added {
@@ -228,20 +225,16 @@ pub(crate) async fn file(
     Query(query): Query<VersionQuery>,
 ) -> Result<Response, ApiError> {
     let wanted = id.clone();
-    let (info, bytes) = blocking(&state, move |state| {
-        state.store()?.read(&wanted, query.version)
+    let (info, bytes, kind) = blocking(&state, move |state| {
+        let (info, bytes) = state.store()?.read(&wanted, query.version)?;
+        let kind = info.kind.unwrap_or_else(|| kind_of(&bytes));
+        Ok((info, bytes, kind))
     })
     .await?;
-    // Zip entry names are stored as written: a workbook part marks a
-    // spreadsheet, a presentation part a presentation.
-    let spreadsheet = bytes.windows(15).any(|w| w == b"xl/workbook.xml");
-    let presentation = bytes.windows(20).any(|w| w == b"ppt/presentation.xml");
-    let (content_type, extension) = if spreadsheet {
-        (crate::handlers::XLSX_TYPE, "xlsx")
-    } else if presentation {
-        (crate::handlers::PPTX_TYPE, "pptx")
-    } else {
-        (DOCX_TYPE, "docx")
+    let (content_type, extension) = match kind {
+        DocumentKind::Spreadsheet => (crate::handlers::XLSX_TYPE, "xlsx"),
+        DocumentKind::Presentation => (crate::handlers::PPTX_TYPE, "pptx"),
+        DocumentKind::Document => (DOCX_TYPE, "docx"),
     };
     let mut response = bytes.into_response();
     let headers = response.headers_mut();
@@ -267,6 +260,21 @@ pub(crate) async fn delete(
 ) -> Result<StatusCode, ApiError> {
     blocking(&state, move |state| state.store()?.delete(&id)).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// What a stored package is, from its main part, for metadata written
+/// before the kind was recorded. Stored templates compiled, so they read.
+fn kind_of(bytes: &[u8]) -> DocumentKind {
+    let main = Package::read(bytes, &Limits::default())
+        .and_then(|package| package.main_document())
+        .unwrap_or_default();
+    if main.starts_with("xl/") {
+        DocumentKind::Spreadsheet
+    } else if main.starts_with("ppt/") {
+        DocumentKind::Presentation
+    } else {
+        DocumentKind::Document
+    }
 }
 
 fn version_json(id: &str, info: &VersionInfo) -> Value {

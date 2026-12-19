@@ -179,6 +179,8 @@ pub fn stored_app(dir: &std::path::Path) -> axum::Router {
         Router::default(),
         Config {
             template_dir: Some(dir.to_path_buf()),
+            // The tests send no API key.
+            allow_anonymous: true,
             ..config()
         },
     )

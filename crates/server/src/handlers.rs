@@ -1,6 +1,6 @@
 //! Route handlers. Rendering is CPU-bound and runs on the blocking pool.
 
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use axum::Json;
 use axum::extract::{Request, State};
@@ -56,14 +56,52 @@ pub(crate) async fn deadline<T: Send + 'static>(
     }
 }
 
-/// A template's bytes, wherever they came from.
+/// A template: its SHA-256 at once, its bytes when needed. A stored
+/// template's file is read only when the compiled-template cache misses.
 pub(crate) struct Loaded {
-    pub bytes: Arc<[u8]>,
     pub sha256: String,
     /// `(id, version)` of a stored template.
     pub stored: Option<(String, u64)>,
+    bytes: OnceLock<Arc<[u8]>>,
 }
 
+impl Loaded {
+    pub(crate) fn inline(bytes: Arc<[u8]>, sha256: String) -> Self {
+        Self {
+            sha256,
+            stored: None,
+            bytes: OnceLock::from(bytes),
+        }
+    }
+
+    /// The template's bytes, read from the store the first time.
+    pub(crate) async fn bytes(&self, state: &Arc<AppState>) -> Result<Arc<[u8]>, ApiError> {
+        if let Some(bytes) = self.bytes.get() {
+            return Ok(Arc::clone(bytes));
+        }
+        let Some((id, version)) = self.stored.clone() else {
+            return Err(ApiError::internal("an inline template without bytes"));
+        };
+        let (state, sha256) = (Arc::clone(state), self.sha256.clone());
+        let bytes: Arc<[u8]> = tokio::task::spawn_blocking(move || {
+            let store = state.store()?;
+            let info = store.info(&id, Some(version))?;
+            if info.sha256 != sha256 {
+                return Err(ApiError::internal(format!(
+                    "{id}@{version} changed on disk"
+                )));
+            }
+            store.file(&id, &info)
+        })
+        .await
+        .map_err(ApiError::internal)??
+        .into();
+        Ok(Arc::clone(self.bytes.get_or_init(|| bytes)))
+    }
+}
+
+/// A template from the request: inline bytes are hashed, a stored one is
+/// resolved to its version and SHA-256 from its metadata alone.
 pub(crate) async fn load(state: &Arc<AppState>, source: Source) -> Result<Loaded, ApiError> {
     match source {
         Source::Inline(bytes) => {
@@ -72,20 +110,16 @@ pub(crate) async fn load(state: &Arc<AppState>, source: Source) -> Result<Loaded
             let sha256 = tokio::task::spawn_blocking(move || sha256_hex(&hashed))
                 .await
                 .map_err(ApiError::internal)?;
-            Ok(Loaded {
-                bytes,
-                sha256,
-                stored: None,
-            })
+            Ok(Loaded::inline(bytes, sha256))
         }
         Source::Stored { id, version } => {
             let state = Arc::clone(state);
             tokio::task::spawn_blocking(move || {
-                let (info, bytes) = state.store()?.read(&id, version)?;
+                let info = state.store()?.info(&id, version)?;
                 Ok(Loaded {
-                    bytes: bytes.into(),
                     sha256: info.sha256,
                     stored: Some((id, info.version)),
+                    bytes: OnceLock::new(),
                 })
             })
             .await
@@ -109,13 +143,18 @@ pub(crate) async fn compile(
         strip_comments: engine.options().strip_comments,
     };
     let hit = state.cache.lock().map_err(ApiError::internal)?.get(&key);
-    let (engine, bytes, state) = (engine.clone(), Arc::clone(&loaded.bytes), Arc::clone(state));
-    tokio::task::spawn_blocking(move || {
-        if let Some((compiled, used)) = hit
-            && current(&state, &used)
-        {
+    if let Some((compiled, used)) = hit {
+        let checked = Arc::clone(state);
+        let fresh = tokio::task::spawn_blocking(move || current(&checked, &used))
+            .await
+            .map_err(ApiError::internal)?;
+        if fresh {
             return Ok(compiled);
         }
+    }
+    let bytes = loaded.bytes(state).await?;
+    let (engine, state) = (engine.clone(), Arc::clone(state));
+    tokio::task::spawn_blocking(move || {
         let used: Arc<Mutex<Vec<(String, String)>>> = Arc::default();
         let engine = match state.store() {
             Ok(_) => {
@@ -150,9 +189,8 @@ fn current(state: &AppState, used: &[(String, String)]) -> bool {
         state
             .store()
             .ok()
-            .and_then(|store| store.versions(name).ok())
-            .and_then(|versions| versions.last().map(|v| v.sha256 == *sha256))
-            .unwrap_or(false)
+            .and_then(|store| store.info(name, None).ok())
+            .is_some_and(|latest| latest.sha256 == *sha256)
     })
 }
 
@@ -338,11 +376,7 @@ pub(crate) async fn lint_report(
             None => return Err(error),
         },
     };
-    let (engine, converters, bytes) = (
-        engine.clone(),
-        state.converters.clone(),
-        Arc::clone(&loaded.bytes),
-    );
+    let (engine, converters) = (engine.clone(), state.converters.clone());
     let diagnostics = tokio::task::spawn_blocking(move || {
         let mut diagnostics = compiled.diagnostics.clone();
         if !data.is_null() {
@@ -356,7 +390,9 @@ pub(crate) async fn lint_report(
         } else {
             "word/document.xml"
         };
-        diagnostics.extend(converters.gaps(&bytes).iter().map(|g| gap(g, part)));
+        // The compiled template holds the package as given.
+        let gaps = converters.gaps(&compiled.template);
+        diagnostics.extend(gaps.iter().map(|g| gap(g, part)));
         diagnostics
     })
     .await

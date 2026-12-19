@@ -1231,7 +1231,7 @@
             }
           },
           "429": {
-            "description": "The server already keeps as many jobs as allowed (`TOO_MANY_JOBS`)",
+            "description": "The server already keeps as many jobs (`TOO_MANY_JOBS`, `BLOOMCAST_JOB_MAX`) or as many result bytes (`JOBS_MEMORY_FULL`, `BLOOMCAST_JOB_MAX_BYTES`) as allowed",
             "content": {
               "application/json": {
                 "schema": {
@@ -1719,6 +1719,15 @@
           "created": {
             "type": "string",
             "format": "date-time"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "document",
+              "spreadsheet",
+              "presentation"
+            ],
+            "description": "What the package is; missing for versions stored before it was recorded"
           }
         }
       },
@@ -1779,7 +1788,7 @@
           "webhook": {
             "type": "string",
             "format": "uri",
-            "description": "Called with the final `JobStatus` (POST, JSON) when the job ends; `X-Bloomcast-Job` names the job and, with `BLOOMCAST_WEBHOOK_SECRET`, `X-Bloomcast-Signature: sha256=<HMAC-SHA256 of the body>`. Up to 3 attempts, no redirects. Only hosts in `BLOOMCAST_WEBHOOK_HOSTS`."
+            "description": "Called with the final `JobStatus` (POST, JSON) when the job ends; `X-Bloomcast-Job` names the job and, with `BLOOMCAST_WEBHOOK_SECRET`, `X-Bloomcast-Signature: sha256=<HMAC-SHA256 of the body>`. Up to 3 attempts, no redirects, no proxy. Only hosts and ports in `BLOOMCAST_WEBHOOK_HOSTS` (`host`, `host:port`, an IP literal or `*`; no port means 80/443); a host name resolving to a loopback, private or link-local address is refused unless the address itself is listed."
           }
         }
       },
@@ -1904,6 +1913,10 @@
               },
               "attempts": {
                 "type": "integer"
+              },
+              "error": {
+                "type": "string",
+                "description": "Why the last attempt failed"
               }
             }
           }

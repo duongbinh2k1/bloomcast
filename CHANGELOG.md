@@ -6,11 +6,19 @@ All notable changes to this project. The format follows
 
 ## [Unreleased]
 
+### Security
+- Server: refuses to start with `BLOOMCAST_TEMPLATE_DIR` set and no `BLOOMCAST_API_KEY` unless `BLOOMCAST_ALLOW_ANONYMOUS=1`; `docker/compose.yaml` now listens on `127.0.0.1:8080` and sets that flag for local use.
+- Server: job webhooks resolve the host before each attempt and refuse loopback, private, link-local and unique-local addresses (unless the address is listed as an IP literal or the allowlist is `*`), send to the checked addresses only (no DNS rebinding), never use a proxy, and check the port: `BLOOMCAST_WEBHOOK_HOSTS` takes `host`, `host:port`, IP literals or `*` (no port = 80/443). Job status shows `webhook.error`.
+- Server: job ids are 128 bits from the OS random source; `Config`'s `Debug` output redacts the API key and webhook secret.
+- Server: `BLOOMCAST_JOB_MAX_BYTES` (default 1 GiB) bounds job results kept in memory: new jobs get `429 JOBS_MEMORY_FULL` at the limit, and an item that would pass it fails with that code.
+
 ### Project
 - The six crates are on crates.io from 0.1.0-alpha.6; the release workflow publishes them on each tag by trusted publishing (job `crates-io`), like PyPI and npm.
 
 ### Changed
 - Typst backend, XLSX: rows are fitted to their text before layout, so every table is cut into pages ahead; large workbooks (over 20,000 printed cells) are laid out on several threads and get an untagged PDF: a 3,826-page sheet went from 74 s and 165 MB to ~10.3 s and 5 MB (LibreOffice ~6.5 s). Rows never break across pages, as in Excel; rows whose text cannot grow keep their stored height without Typst measuring them. Cells may hold 64 MiB of text in all.
+- Server: stored templates record their `kind` (`document`/`spreadsheet`/`presentation`) in version metadata; `GET /v1/templates/{id}/file` uses it (or the package's main part for older versions) for the content type and extension.
+- Server: rendering, linting or getting the schema of a stored template reads only that version's metadata while its compiled template is cached; the template file is read on a cache miss only.
 - Typst backend, XLSX: pages planned ahead are numbered before layout, so a workbook with page numbers in headers or footers is laid out once instead of twice.
 - W201 for `formulas` names the first few reasons (functions, array constants, table references, formulas that cannot be read); `bloomcast_typst::xlsx_formula_problems` and `Gap::detail` carry them.
 

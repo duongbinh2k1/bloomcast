@@ -307,3 +307,77 @@ async fn sub_templates_come_from_the_store_and_stay_current() {
     assert!(reply.json().to_string().contains("E012"));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test]
+async fn stored_files_come_back_with_the_type_of_their_package() {
+    let dir = store_dir("kinds");
+    let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures");
+    let cases = [
+        (
+            "sheet",
+            "spreadsheet-report/template.xlsx",
+            "spreadsheet",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "sheet-v1.xlsx",
+        ),
+        (
+            "deck",
+            "presentation-slides/template.pptx",
+            "presentation",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            "deck-v1.pptx",
+        ),
+    ];
+    for (id, file, kind, content_type, name) in cases {
+        let bytes = std::fs::read(fixtures.join(file)).unwrap();
+        let upload = json!({"id": id, "inline": b64(&bytes)});
+        let created = call(
+            stored_app(&dir),
+            send("POST", "/v1/templates", Some(&upload)),
+        )
+        .await;
+        assert_eq!(created.status, StatusCode::CREATED, "{id}");
+        assert_eq!(created.json()["kind"], kind);
+        let path = format!("/v1/templates/{id}/file");
+        let reply = call(stored_app(&dir), send("GET", &path, None)).await;
+        assert_eq!(reply.header("content-type"), content_type);
+        assert!(reply.header("content-disposition").contains(name));
+        // Metadata written before the kind was recorded: read from the package.
+        let meta = dir.join(id).join("1.json");
+        let mut info: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&meta).unwrap()).unwrap();
+        info.as_object_mut().unwrap().remove("kind");
+        std::fs::write(&meta, info.to_string()).unwrap();
+        let reply = call(stored_app(&dir), send("GET", &path, None)).await;
+        assert_eq!(
+            reply.header("content-type"),
+            content_type,
+            "{id} without kind"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn a_cached_stored_template_is_not_read_from_disk_again() {
+    let dir = store_dir("cached");
+    let router = stored_app(&dir);
+    let upload = json!({"id": "greeting", "inline": b64(&greeting("Chào"))});
+    let created = call(router.clone(), send("POST", "/v1/templates", Some(&upload))).await;
+    assert_eq!(created.status, StatusCode::CREATED);
+    let body = json!({"template": {"id": "greeting"}, "data": {"name": "An"}});
+    let first = call(router.clone(), post_json("/v1/render", &body)).await;
+    assert_eq!(first.status, StatusCode::OK);
+    // Only the metadata is read while the compiled template is cached.
+    std::fs::remove_file(dir.join("greeting").join("1.docx")).unwrap();
+    let again = call(router.clone(), post_json("/v1/render", &body)).await;
+    assert_eq!(again.status, StatusCode::OK);
+    assert!(document_xml(again.body).contains("Chào An"));
+    let lint = call(router.clone(), post_json("/v1/lint", &body)).await;
+    assert_eq!(lint.json()["ok"], true);
+    // A cache miss (another locale) needs the file, which is gone.
+    let other = json!({"template": {"id": "greeting"}, "data": {}, "options": {"locale": "en-US"}});
+    let missed = call(router, post_json("/v1/render", &other)).await;
+    assert_eq!(missed.status, StatusCode::NOT_FOUND);
+    let _ = std::fs::remove_dir_all(&dir);
+}

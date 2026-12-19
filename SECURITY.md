@@ -28,8 +28,9 @@ Templates and data are untrusted input, so these are particularly in scope:
 - a template causing code execution, network access or a call the host did
   not register;
 - server issues: bypassing the API key, reaching another client's job or
-  template, a webhook reaching a host outside `BLOOMCAST_WEBHOOK_HOSTS`,
-  forging `X-Bloomcast-Signature`.
+  template, a webhook reaching a host or port outside
+  `BLOOMCAST_WEBHOOK_HOSTS` or an internal address behind an allowed host
+  name, forging `X-Bloomcast-Signature`.
 
 The limits and how they are enforced are in
 [Design](docs/en/DESIGN.md#safety-limits-templates-are-untrusted-input).
@@ -42,8 +43,10 @@ These are documented, so they are not vulnerabilities on their own; a way
 around the stated mitigation is.
 
 - **No API key by default.** The server is open unless `BLOOMCAST_API_KEY`
-  is set (it logs a warning). Without a key, a job id is the only thing
-  guarding a job's files.
+  is set (it logs a warning). Without a key, a job id (128 random bits) is
+  the only thing guarding a job's files. A template store
+  (`BLOOMCAST_TEMPLATE_DIR`) without a key needs
+  `BLOOMCAST_ALLOW_ANONYMOUS=1`.
 - **Webhooks to `*`.** Setting `BLOOMCAST_WEBHOOK_HOSTS=*` lets clients
   make the server call internal hosts. List the allowed hosts instead.
 - **Gotenberg** runs LibreOffice on the rendered document. Keep it on a
