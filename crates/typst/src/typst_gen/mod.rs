@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 use std::fmt::Write;
 
 use crate::fonts::FontSet;
+use crate::markup::{pt, rgb_hex, string_on_one_line};
 
 mod columns;
 mod decoration;
@@ -155,40 +156,13 @@ struct Generator<'a> {
     balance_helper: bool,
 }
 
-/// A length in points, short and exact enough for layout.
-fn pt(value: f64) -> String {
-    let rounded = (value * 100.0).round() / 100.0;
-    if rounded == rounded.trunc() {
-        format!("{}pt", rounded as i64)
-    } else {
-        format!("{rounded}pt")
-    }
-}
-
-/// A Typst string literal.
-fn string(text: &str) -> String {
-    let mut out = String::with_capacity(text.len() + 2);
-    out.push('"');
-    for c in text.chars() {
-        match c {
-            '\\' => out.push_str("\\\\"),
-            '"' => out.push_str("\\\""),
-            '\n' | '\r' => out.push(' '),
-            c if c.is_control() => {}
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
-}
-
 impl Generator<'_> {
     fn preamble(&mut self, separator: &Paragraph) {
         let (default_font, _) = self.fonts.resolve(None);
         let _ = writeln!(
             self.out,
             "#set text(font: {}, size: 10pt, lang: \"vi\", hyphenate: false, top-edge: \"ascender\", bottom-edge: \"descender\")",
-            string(&default_font)
+            string_on_one_line(&default_font)
         );
         // Word's separator is a 2" rule in a paragraph of its own between
         // the text and the notes.
@@ -601,7 +575,7 @@ impl Generator<'_> {
             open += 1;
         }
         if let Some(fill) = &props.highlight {
-            let _ = write!(self.out, "#highlight(fill: rgb(\"#{fill}\"))[");
+            let _ = write!(self.out, "#highlight(fill: {})[", rgb_hex(fill));
             open += 1;
         }
         match props.vertical {
@@ -618,7 +592,7 @@ impl Generator<'_> {
         let _ = write!(
             self.out,
             "#text(font: {}, size: {}",
-            string(family),
+            string_on_one_line(family),
             pt(props.size_or_default())
         );
         if props.bold == Some(true) {
@@ -628,7 +602,7 @@ impl Generator<'_> {
             self.out.push_str(", style: \"italic\"");
         }
         if let Some(color) = &props.color {
-            let _ = write!(self.out, ", fill: rgb(\"#{color}\")");
+            let _ = write!(self.out, ", fill: {}", rgb_hex(color));
         }
         let _ = write!(self.out, ")[{body}]");
         for _ in 0..open {
@@ -649,7 +623,7 @@ fn slashed_words_kept(text: &str) -> String {
     let inner_slash =
         |word: &str| word.trim_end_matches('/').contains('/') && !word.contains(LINE_SEPARATOR);
     if !text.split_whitespace().any(inner_slash) {
-        return format!("#{}", string(text));
+        return format!("#{}", string_on_one_line(text));
     }
     let mut out = String::new();
     let mut plain = String::new();
@@ -657,17 +631,17 @@ fn slashed_words_kept(text: &str) -> String {
         let word = piece.trim_end_matches(char::is_whitespace);
         if inner_slash(word) {
             if !plain.is_empty() {
-                let _ = write!(out, "#{}", string(&plain));
+                let _ = write!(out, "#{}", string_on_one_line(&plain));
                 plain.clear();
             }
-            let _ = write!(out, "#box[#{}]", string(word));
+            let _ = write!(out, "#box[#{}]", string_on_one_line(word));
             plain.push_str(&piece[word.len()..]);
         } else {
             plain.push_str(piece);
         }
     }
     if !plain.is_empty() {
-        let _ = write!(out, "#{}", string(&plain));
+        let _ = write!(out, "#{}", string_on_one_line(&plain));
     }
     out
 }
@@ -679,10 +653,10 @@ mod tests {
     #[test]
     fn strings_escape_only_backslash_and_quote() {
         assert_eq!(
-            string(r#"a "b" \ #c *d* $e$ [f] <g> @h"#),
+            string_on_one_line(r#"a "b" \ #c *d* $e$ [f] <g> @h"#),
             r#""a \"b\" \\ #c *d* $e$ [f] <g> @h""#
         );
-        assert_eq!(string("x\u{0}y\nz"), "\"xy z\"");
+        assert_eq!(string_on_one_line("x\u{0}y\nz"), "\"xy z\"");
     }
 
     #[test]

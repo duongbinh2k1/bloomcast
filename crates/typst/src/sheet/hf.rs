@@ -2,6 +2,7 @@
 //! numbers, the sheet name and font codes, written as Typst content.
 
 use super::style::Font;
+use crate::markup::{pt, text_with_line_breaks};
 
 /// One run of a section.
 #[derive(Debug, Clone, PartialEq)]
@@ -181,15 +182,15 @@ impl HeaderFooter {
             out.push_str(&format!("align({align} + {vertical})["));
             for run in &self.sections[i] {
                 let body = match &run.piece {
-                    Piece::Text(t) if t == "\u{0}A" => super::layout::literal(sheet),
-                    Piece::Text(t) => super::layout::literal(t),
+                    Piece::Text(t) if t == "\u{0}A" => text_with_line_breaks(sheet),
+                    Piece::Text(t) => text_with_line_breaks(t),
                     Piece::Page => "#context counter(page).display()".to_string(),
                     Piece::Pages => super::layout::LAST_PAGE.to_string(),
                 };
                 let mut content = format!(
                     "#text(font: {}, size: {}, weight: \"{}\", style: \"{}\")[{body}]",
                     font(run.font.as_deref()),
-                    super::layout::pt(run.size * scale),
+                    pt(run.size * scale),
                     if run.bold { "bold" } else { "regular" },
                     if run.italic { "italic" } else { "normal" },
                 );

@@ -8,9 +8,9 @@ use super::canvas::{Canvas, Measure, Rect, point, stroke_markup};
 use super::legend::{legend_box, legend_entries};
 use super::read::{Chart, Fill, Group, Kind, Labels, Look, MarkerShape, Series, Stroke, TextStyle};
 use super::{Host, automatic, scheme};
-use crate::sheet::layout::pt;
+use crate::drawingml::Paint;
+use crate::markup::pt;
 use crate::sheet::numfmt;
-use crate::slides::colour::Paint;
 
 /// The whole chart: a box of `width` × `height` points.
 pub fn chart(chart: &Chart, width: f64, height: f64, host: &Host<'_>) -> String {

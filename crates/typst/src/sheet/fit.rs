@@ -15,7 +15,8 @@ use std::sync::Arc;
 
 use super::Workbook;
 use super::layout::{self, FitRow, PREAMBLE};
-use super::parts::{self, PARTS_PER_THREAD};
+use super::parts::PARTS_PER_THREAD;
+use crate::parallel::typeset_all;
 use crate::{Error, FontSet};
 
 /// Pages to measure in one go: enough to share the work between threads,
@@ -41,7 +42,7 @@ pub fn fit_rows(book: &mut Workbook, fonts: &Arc<FontSet>, threads: usize) -> Re
             )
         })
         .collect();
-    let docs = parts::run(&sources, fonts, threads)?;
+    let docs = typeset_all(&sources, fonts, threads)?;
     let heights: Vec<f64> = docs
         .iter()
         .flat_map(|doc| doc.pages().iter().map(|page| page.frame.height().to_pt()))

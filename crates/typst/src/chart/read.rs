@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 
 use super::Reading as Host;
-use crate::slides::colour::{self, Paint};
+use crate::drawingml::{Paint, colour};
 use crate::xml::Element;
 
 /// Text properties, each `None` until a level sets it.

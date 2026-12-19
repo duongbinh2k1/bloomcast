@@ -7,11 +7,12 @@ use std::collections::HashMap;
 use bloomcast_ooxml::{Limits, Package, TargetMode};
 
 use super::formula::{self, Value};
-use super::style::{Styles, Theme};
+use super::style::Styles;
 use super::{
     Area, Cell, ColProps, Conditional, Page, RowProps, Rule, RuleKind, Run, Sheet, Workbook,
 };
 use crate::Error;
+use crate::drawingml::Theme;
 use crate::fonts::FontSet;
 use crate::xml::{self, Element};
 

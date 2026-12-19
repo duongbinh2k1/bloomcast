@@ -7,7 +7,7 @@ use super::read::{Axis, Chart, Fill, Group, Grouping, Kind, Look, TextStyle};
 use super::scale::{Scale, scale};
 use super::series::{areas, bars, lines};
 use super::{Host, luminance, scheme};
-use crate::slides::colour::Paint;
+use crate::drawingml::Paint;
 
 /// Column, bar, line and area charts on a category and a value axis.
 pub(super) fn axes_chart(
@@ -384,7 +384,7 @@ pub(super) fn axes_chart(
 }
 
 /// `tx1` lightened to `share` (0.85: gridlines, 0.75: axis lines).
-pub(super) fn grey(host: &Host<'_>, share: f64) -> crate::sheet::style::Rgb {
+pub(super) fn grey(host: &Host<'_>, share: f64) -> crate::drawingml::Rgb {
     luminance(scheme(host.palette, "tx1"), 1.0 - share, share)
 }
 

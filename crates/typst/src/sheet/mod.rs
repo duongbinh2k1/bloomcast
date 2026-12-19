@@ -23,9 +23,10 @@ pub(crate) mod style;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use formula::{Book, Evaluator, Expr, Value};
-use style::{Styles, Theme};
+use style::Styles;
 
 use crate::Error;
+use crate::drawingml::Theme;
 use crate::fonts::FontSet;
 
 pub use layout::Generated;

@@ -16,9 +16,9 @@ mod read;
 mod scale;
 mod series;
 
+use crate::drawingml::{Paint, Palette};
+use crate::drawingml::{Rgb, from_hsl, hsl};
 use crate::fonts::FontSet;
-use crate::sheet::style::{Rgb, from_hsl, hsl};
-use crate::slides::colour::{Paint, Palette};
 use crate::xml::Element;
 
 /// What `charts` means in a list of unsupported features.
@@ -91,7 +91,7 @@ impl<'a> Host<'a> {
 /// Whether this backend can draw the chart in `part`; `Err` names what not.
 pub fn check(part: &str, xml: &[u8]) -> Result<(), &'static str> {
     let space = crate::xml::parse(part, xml).map_err(|_| "charts")?;
-    let palette = Palette::new(crate::sheet::style::Theme::read(None), None);
+    let palette = Palette::new(crate::drawingml::Theme::read(None), None);
     let reading = Reading {
         palette: &palette,
         major: None,

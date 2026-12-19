@@ -1,8 +1,9 @@
 //! Preset geometry: the outlines PowerPoint draws for a shape, with their
 //! fill and stroke, and its dash patterns.
 
-use super::render::{Render, pt, string};
+use super::render::Render;
 use super::shape::{Fill, Frame};
+use crate::markup::{pt, string};
 
 impl Render<'_> {
     /// The shape's outline geometry with its fill and stroke, at 0,0.

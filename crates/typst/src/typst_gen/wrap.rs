@@ -9,9 +9,10 @@
 
 use std::fmt::Write;
 
+use super::Generator;
 use super::decoration::Frame;
 use super::page::image_call;
-use super::{Generator, pt};
+use crate::markup::pt;
 use crate::model::{
     Align, Anchor, Block, Floating, Image, Inline, Paragraph, Placement, PositionFrom, WrapKind,
 };

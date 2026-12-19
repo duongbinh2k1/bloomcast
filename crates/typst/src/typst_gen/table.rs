@@ -3,7 +3,8 @@
 
 use std::fmt::Write;
 
-use super::{Generator, pt};
+use super::Generator;
+use crate::markup::{pt, rgb_hex};
 use crate::model::{Align, Cell, CellAlign, Margins, Table, TableBorders};
 
 impl Generator<'_> {
@@ -126,7 +127,7 @@ impl Generator<'_> {
             cell.col_span, cell.row_span,
         );
         if let Some(fill) = &cell.fill {
-            let _ = write!(self.out, ", fill: rgb(\"#{fill}\")");
+            let _ = write!(self.out, ", fill: {}", rgb_hex(fill));
         }
         if !breakable {
             self.out.push_str(", breakable: false");

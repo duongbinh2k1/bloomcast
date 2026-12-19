@@ -5,7 +5,7 @@
 //! names, `.` decimal point and `,` grouping, as LibreOffice prints them);
 //! fractions are refused so the caller can fall back.
 
-use super::style::Rgb;
+use crate::drawingml::Rgb;
 
 /// Shown text, and the colour its section asks for.
 #[derive(Debug, Clone, PartialEq)]

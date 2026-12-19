@@ -6,9 +6,10 @@
 use std::fmt::Write;
 
 use super::emu;
-use super::render::{Ctx, Render, pt};
+use super::render::{Ctx, Render};
 use super::shape::{Fill, truthy};
 use super::text::TextStyle;
+use crate::markup::pt;
 use crate::xml::Element;
 
 /// Styles PowerPoint knows without a definition: no fill, no lines.

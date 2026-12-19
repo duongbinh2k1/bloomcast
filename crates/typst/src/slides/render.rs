@@ -4,10 +4,11 @@
 use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write;
 
-use super::colour::{self, Palette};
 use super::shape::Transform;
 use super::{Deck, Features, Files, Layer, Slide};
+use crate::drawingml::{Palette, colour};
 use crate::fonts::FontSet;
+use crate::markup::{pt, string};
 use crate::parse::media::{IMAGE_FORMATS, METAFILE_FORMATS, metafile_svg};
 use crate::xml::Element;
 
@@ -218,29 +219,4 @@ impl<'a> Render<'a> {
     ) -> Option<colour::Paint> {
         colour::of(container, ctx.palette, placeholder)
     }
-}
-
-/// A length in points.
-pub(super) fn pt(value: f64) -> String {
-    crate::sheet::layout::pt(value)
-}
-
-/// Text as Typst markup (string literals, line breaks kept).
-pub(super) fn literal(text: &str) -> String {
-    crate::sheet::layout::literal(text)
-}
-
-/// A Typst string literal.
-pub(super) fn string(text: &str) -> String {
-    let mut out = String::from("\"");
-    for c in text.chars() {
-        match c {
-            '\\' => out.push_str("\\\\"),
-            '"' => out.push_str("\\\""),
-            c if c.is_control() => {}
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
 }

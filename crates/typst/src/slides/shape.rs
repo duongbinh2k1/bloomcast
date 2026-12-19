@@ -5,11 +5,12 @@
 
 use std::fmt::Write;
 
-use super::colour::Paint;
 use super::emu;
 use super::geometry::dash;
-use super::render::{Ctx, Render, pt, string};
+use super::render::{Ctx, Render};
 use super::text::TextStyle;
+use crate::drawingml::Paint;
+use crate::markup::{pt, string};
 use crate::xml::Element;
 
 /// Child coordinates → slide coordinates (`slide = offset + scale × child`).

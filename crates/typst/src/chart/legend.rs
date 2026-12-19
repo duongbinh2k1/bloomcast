@@ -4,7 +4,7 @@ use super::Host;
 use super::canvas::{Canvas, Font, Measure, Rect};
 use super::draw::*;
 use super::read::{Chart, Kind, MarkerShape};
-use crate::slides::colour::Paint;
+use crate::drawingml::Paint;
 
 /// A legend entry: its text and the key drawn before it.
 pub(super) struct Entry {

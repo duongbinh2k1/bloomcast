@@ -7,9 +7,10 @@
 
 use std::fmt::Write;
 
+use super::Generator;
 use super::page::place_code;
 use super::wrap::Beside;
-use super::{Generator, pt};
+use crate::markup::pt;
 use crate::model::{Block, DropCap, FrameWrap, Paragraph, Placement, PositionFrom, TextFrame};
 
 /// What writing a frame took up.

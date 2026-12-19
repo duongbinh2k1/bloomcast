@@ -2,8 +2,8 @@
 
 use super::read::TextStyle;
 use super::{Host, scheme};
-use crate::sheet::layout::{literal, pt};
-use crate::slides::colour::Paint;
+use crate::drawingml::Paint;
+use crate::markup::{pt, string, text_with_line_breaks};
 
 /// Drawing commands, as Typst markup.
 pub(super) struct Canvas {
@@ -93,7 +93,7 @@ impl Canvas {
             } else {
                 ""
             },
-            literal(text),
+            text_with_line_breaks(text),
         );
         if rotate == 0.0 {
             self.out.push_str(&format!(
@@ -126,21 +126,6 @@ pub(super) fn stroke_markup(stroke: Option<(Paint, f64, bool)>) -> String {
             if dashed { ", dash: \"dashed\"" } else { "" }
         ),
     }
-}
-
-/// A Typst string literal.
-pub(super) fn string(text: &str) -> String {
-    let mut out = String::from("\"");
-    for c in text.chars() {
-        match c {
-            '\\' => out.push_str("\\\\"),
-            '"' => out.push_str("\\\""),
-            c if c.is_control() => {}
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
 }
 
 /// What the layout measures text with.

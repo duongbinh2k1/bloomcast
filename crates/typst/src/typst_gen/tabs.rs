@@ -13,7 +13,8 @@
 
 use std::fmt::Write;
 
-use super::{Generator, pt, string};
+use super::Generator;
+use crate::markup::{pt, string_on_one_line};
 use crate::model::{Inline, Paragraph, RunProps, TabKind, TabLeader};
 
 /// Typst functions the tab code calls, written once in the preamble.
@@ -102,7 +103,7 @@ impl Generator<'_> {
             let _ = writeln!(
                 self.out,
                 "let t = bloomcast-tab(pen, w, stops, {interval})\nif pen + t.at(0) > end + 0.01pt and pen > left + 0.01pt {{ out += linebreak(); pen = left; t = bloomcast-tab(pen, w, stops, {interval}) }}\nlet (a, l) = t\nout += bloomcast-fill(a, l, text.with(font: {}, size: {})) + s\npen = bloomcast-pen(pen + a, s, left, end)",
-                string(&family),
+                string_on_one_line(&family),
                 pt(props.size_or_default()),
                 interval = pt(self.page.default_tab),
             );
@@ -145,7 +146,7 @@ impl Generator<'_> {
                 format!(
                     "({}, \"{kind}\", {})",
                     pt(*position),
-                    leader.map_or("none".to_string(), string)
+                    leader.map_or("none".to_string(), string_on_one_line)
                 )
             })
             .collect();

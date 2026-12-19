@@ -10,7 +10,7 @@
 
 use std::fmt::Write;
 
-use super::{pt, string};
+use crate::markup::{pt, string_on_one_line};
 use crate::model::{BorderLine, LineStyle, Paragraph, ParagraphProps};
 
 /// How far Word's paragraph shading and borders reach past the text column
@@ -77,7 +77,11 @@ pub(super) fn block_args(props: &ParagraphProps, frame: Frame, double: &mut bool
     }
     let mut args = String::new();
     if let Some(color) = fill {
-        let _ = write!(args, ", fill: rgb({})", string(&format!("#{color}")));
+        let _ = write!(
+            args,
+            ", fill: rgb({})",
+            string_on_one_line(&format!("#{color}"))
+        );
     }
     let sides = [
         ("top", top),
@@ -120,7 +124,7 @@ fn stroke(line: &BorderLine, double: &mut bool) -> String {
     };
     format!(
         "(paint: rgb({}), thickness: {}{dash})",
-        string(&format!("#{color}")),
+        string_on_one_line(&format!("#{color}")),
         pt(line.width)
     )
 }

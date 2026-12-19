@@ -1,108 +1,9 @@
-//! `xl/styles.xml` and the theme colours: cell formats (`cellXfs`) resolved
+//! `xl/styles.xml`: cell formats (`cellXfs`) resolved
 //! into fonts, fills, borders, alignment and number formats, plus the
 //! differential formats (`dxfs`) conditional formats apply.
 
+use crate::drawingml::{Rgb, Theme, from_hsl, hex_rgb, hsl};
 use crate::xml::Element;
-
-/// An sRGB colour.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Rgb(pub u8, pub u8, pub u8);
-
-impl Rgb {
-    pub const BLACK: Rgb = Rgb(0, 0, 0);
-
-    pub fn hex(self) -> String {
-        format!("#{:02x}{:02x}{:02x}", self.0, self.1, self.2)
-    }
-}
-
-/// Theme colour slots in the order cells index them (`theme="n"`): Excel
-/// swaps the first two pairs of the scheme (light before dark).
-#[derive(Debug, Clone)]
-pub struct Theme {
-    colours: [Rgb; 12],
-}
-
-/// The Office theme colours, used when the package has no theme.
-const OFFICE_THEME: [Rgb; 12] = [
-    Rgb(0xFF, 0xFF, 0xFF),
-    Rgb(0x00, 0x00, 0x00),
-    Rgb(0xE7, 0xE6, 0xE6),
-    Rgb(0x44, 0x54, 0x6A),
-    Rgb(0x44, 0x72, 0xC4),
-    Rgb(0xED, 0x7D, 0x31),
-    Rgb(0xA5, 0xA5, 0xA5),
-    Rgb(0xFF, 0xC0, 0x00),
-    Rgb(0x5B, 0x9B, 0xD5),
-    Rgb(0x70, 0xAD, 0x47),
-    Rgb(0x05, 0x63, 0xC1),
-    Rgb(0x95, 0x4F, 0x72),
-];
-
-impl Default for Theme {
-    fn default() -> Self {
-        Self {
-            colours: OFFICE_THEME,
-        }
-    }
-}
-
-impl Theme {
-    pub fn read(theme: Option<&Element>) -> Self {
-        let Some(scheme) = theme
-            .and_then(|t| t.child("themeElements"))
-            .and_then(|e| e.child("clrScheme"))
-        else {
-            return Self::default();
-        };
-        let mut colours = OFFICE_THEME;
-        let names = [
-            "lt1", "dk1", "lt2", "dk2", "accent1", "accent2", "accent3", "accent4", "accent5",
-            "accent6", "hlink", "folHlink",
-        ];
-        for (slot, name) in names.iter().enumerate() {
-            let Some(entry) = scheme.child(name) else {
-                continue;
-            };
-            let value = entry
-                .child("srgbClr")
-                .and_then(|c| c.attr("val"))
-                .or_else(|| entry.child("sysClr").and_then(|c| c.attr("lastClr")));
-            if let Some(rgb) = value.and_then(hex_rgb) {
-                colours[slot] = rgb;
-            }
-        }
-        Self { colours }
-    }
-}
-
-/// Theme slot names, in the order of `Theme::colours`.
-const SLOTS: [&str; 12] = [
-    "lt1", "dk1", "lt2", "dk2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6",
-    "hlink", "folHlink",
-];
-
-impl Theme {
-    /// A theme colour by its slot name (`dk1`, `accent2`…).
-    pub fn named(&self, name: &str) -> Option<Rgb> {
-        SLOTS
-            .iter()
-            .position(|s| *s == name)
-            .map(|i| self.colours[i])
-    }
-}
-
-/// `RRGGBB` or `AARRGGBB`.
-pub(crate) fn hex_rgb(value: &str) -> Option<Rgb> {
-    let value = value.trim();
-    let hex = match value.len() {
-        8 => &value[2..],
-        6 => value,
-        _ => return None,
-    };
-    let n = u32::from_str_radix(hex, 16).ok()?;
-    Some(Rgb((n >> 16) as u8, (n >> 8) as u8, n as u8))
-}
 
 /// The legacy 64-colour palette (`indexed="n"`).
 const INDEXED: [u32; 64] = [
@@ -128,7 +29,7 @@ pub fn colour(element: &Element, theme: &Theme) -> Option<Rgb> {
     let base = if let Some(rgb) = element.attr("rgb") {
         hex_rgb(rgb)?
     } else if let Some(index) = element.attr("theme") {
-        *theme.colours.get(index.parse::<usize>().ok()?)?
+        theme.indexed(index.parse::<usize>().ok()?)?
     } else {
         let index = element.attr("indexed")?;
         let n = *INDEXED.get(index.parse::<usize>().ok()?)?;
@@ -154,70 +55,6 @@ fn tinted(rgb: Rgb, tint: f64) -> Rgb {
         l * (1.0 - tint) + tint
     };
     from_hsl(h, s, l.clamp(0.0, 1.0))
-}
-
-pub(crate) fn hsl(Rgb(r, g, b): Rgb) -> (f64, f64, f64) {
-    let (r, g, b) = (
-        f64::from(r) / 255.0,
-        f64::from(g) / 255.0,
-        f64::from(b) / 255.0,
-    );
-    let max = r.max(g).max(b);
-    let min = r.min(g).min(b);
-    let l = (max + min) / 2.0;
-    if (max - min).abs() < f64::EPSILON {
-        return (0.0, 0.0, l);
-    }
-    let d = max - min;
-    let s = if l > 0.5 {
-        d / (2.0 - max - min)
-    } else {
-        d / (max + min)
-    };
-    let h = if max == r {
-        (g - b) / d + if g < b { 6.0 } else { 0.0 }
-    } else if max == g {
-        (b - r) / d + 2.0
-    } else {
-        (r - g) / d + 4.0
-    };
-    (h / 6.0, s, l)
-}
-
-pub(crate) fn from_hsl(h: f64, s: f64, l: f64) -> Rgb {
-    let channel = |v: f64| (v * 255.0).round().clamp(0.0, 255.0) as u8;
-    if s == 0.0 {
-        let v = channel(l);
-        return Rgb(v, v, v);
-    }
-    let q = if l < 0.5 {
-        l * (1.0 + s)
-    } else {
-        l + s - l * s
-    };
-    let p = 2.0 * l - q;
-    let hue = |mut t: f64| {
-        if t < 0.0 {
-            t += 1.0;
-        }
-        if t > 1.0 {
-            t -= 1.0;
-        }
-        if t < 1.0 / 6.0 {
-            p + (q - p) * 6.0 * t
-        } else if t < 0.5 {
-            q
-        } else if t < 2.0 / 3.0 {
-            p + (q - p) * (2.0 / 3.0 - t) * 6.0
-        } else {
-            p
-        }
-    };
-    Rgb(
-        channel(hue(h + 1.0 / 3.0)),
-        channel(hue(h)),
-        channel(hue(h - 1.0 / 3.0)),
-    )
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]

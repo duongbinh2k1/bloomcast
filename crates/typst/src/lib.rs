@@ -6,9 +6,12 @@
 
 mod chart;
 mod drawing;
+mod drawingml;
 mod fonts;
+mod markup;
 pub mod model;
 mod numbering;
+mod parallel;
 mod parse;
 pub mod sheet;
 pub mod slides;

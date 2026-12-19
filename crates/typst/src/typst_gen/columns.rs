@@ -6,7 +6,8 @@
 
 use std::fmt::Write;
 
-use super::{Generator, pt};
+use super::Generator;
+use crate::markup::pt;
 use crate::model::{Block, Columns, Section};
 
 /// Label of the metadata written when a grid of columns runs past its page.

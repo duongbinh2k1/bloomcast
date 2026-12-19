@@ -5,9 +5,10 @@
 
 use std::fmt::Write;
 
-use super::colour::Paint;
 use super::emu;
-use super::render::{Ctx, Render, literal, pt};
+use super::render::{Ctx, Render};
+use crate::drawingml::Paint;
+use crate::markup::{family, pt, text_with_line_breaks};
 use crate::numbering;
 use crate::xml::Element;
 
@@ -257,7 +258,7 @@ impl<'a> Render<'a> {
                     "#text(font: \"{}\", size: {})[{}]",
                     first.family,
                     pt(first.size),
-                    literal("\u{200B}")
+                    text_with_line_breaks("\u{200B}")
                 );
             }
             body.push_str(&runs);
@@ -378,7 +379,7 @@ impl<'a> Render<'a> {
             } else {
                 text.replace(' ', "\u{a0}")
             };
-            out.push_str(&run_markup(&literal(&text), &props));
+            out.push_str(&run_markup(&text_with_line_breaks(&text), &props));
         }
         out
     }
@@ -426,7 +427,7 @@ impl<'a> Render<'a> {
         });
         let paint = match fill {
             Some(f) if f.name == "noFill" => Some(Paint {
-                rgb: crate::sheet::style::Rgb::BLACK,
+                rgb: crate::drawingml::Rgb::BLACK,
                 alpha: 0.0,
             }),
             Some(f) if f.name == "gradFill" => {
@@ -513,14 +514,14 @@ impl<'a> Render<'a> {
             spacing: 0.0,
             paint,
         };
-        run_markup(&literal(&text), &props)
+        run_markup(&text_with_line_breaks(&text), &props)
     }
 }
 
 impl Ctx<'_> {
     /// Text without a colour of its own: the slide's `tx1`.
     fn palette_for_text(&self) -> Option<Paint> {
-        super::colour::of(
+        crate::drawingml::colour::of(
             &Element {
                 name: "solidFill".to_string(),
                 attrs: Vec::new(),
@@ -538,8 +539,8 @@ impl Ctx<'_> {
 
 fn run_markup(text: &str, props: &Props) -> String {
     let mut piece = format!(
-        "#text(font: \"{}\", size: {}{}{}{}{})[{text}]",
-        props.family.replace('"', ""),
+        "#text(font: {}, size: {}{}{}{}{})[{text}]",
+        family(&props.family),
         pt(props.size),
         if props.bold { ", weight: \"bold\"" } else { "" },
         if props.italic {

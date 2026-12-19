@@ -11,7 +11,6 @@
 //! charts, SmartArt, embedded objects, vertical text and media are
 //! reported, so `engine=auto` can pass the deck to LibreOffice.
 
-pub(crate) mod colour;
 mod geometry;
 mod render;
 mod shape;
@@ -24,10 +23,9 @@ use std::rc::Rc;
 use bloomcast_ooxml::{Limits, Package, TargetMode};
 
 use crate::Error;
+use crate::drawingml::{Palette, Theme};
 use crate::fonts::FontSet;
-use crate::sheet::style::Theme;
 use crate::xml::{self, Element};
-use colour::Palette;
 
 /// English Metric Units per point.
 const EMU_PER_POINT: f64 = 12_700.0;

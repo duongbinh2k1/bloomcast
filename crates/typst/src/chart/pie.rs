@@ -5,7 +5,7 @@ use super::canvas::{Canvas, Measure, Rect, point};
 use super::draw::{label_text, point_fill, resolved_stroke, series_labels};
 use super::read::{Chart, Kind, TextStyle};
 use super::scheme;
-use crate::slides::colour::Paint;
+use crate::drawingml::Paint;
 
 pub(super) fn draw(
     canvas: &mut Canvas,

@@ -11,14 +11,13 @@
 //! fail over (`None`), for the caller to lay the tables out whole.
 
 use std::borrow::Cow;
-use std::collections::BTreeMap;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 use typst::model::Document;
 use typst_layout::PagedDocument;
 
 use super::layout::{Cut, Generated, LAST_PAGE, PREAMBLE};
+use crate::parallel::typeset_all;
 use crate::{Error, FontSet};
 
 /// Parts per thread: more than one, so a thread left with a short part
@@ -37,10 +36,10 @@ pub fn typeset_workbook(
     // Parts of pages planned ahead are numbered before they are laid out.
     let known = parts.iter().all(|p| p.planned().is_some());
     let mut docs = if numbered && known {
-        run(&number(&parts, None), fonts, threads)?
+        typeset_all(&number(&parts, None), fonts, threads)?
     } else {
         let sources: Vec<&str> = parts.iter().map(|p| p.source.as_ref()).collect();
-        run(&sources, fonts, threads)?
+        typeset_all(&sources, fonts, threads)?
     };
     let overflowed = parts
         .iter()
@@ -53,7 +52,7 @@ pub fn typeset_workbook(
         return Ok(docs.pop());
     }
     if numbered && !known {
-        docs = run(&number(&parts, Some(&docs)), fonts, threads)?;
+        docs = typeset_all(&number(&parts, Some(&docs)), fonts, threads)?;
     }
     let info = docs[0].info().clone();
     let pages = docs
@@ -154,41 +153,6 @@ fn number(parts: &[Part], laid_out: Option<&[PagedDocument]>) -> Vec<String> {
             }
         })
         .collect()
-}
-
-/// Lays out each source, on up to `threads` threads at once.
-pub(super) fn run<S: AsRef<str> + Sync>(
-    sources: &[S],
-    fonts: &Arc<FontSet>,
-    threads: usize,
-) -> Result<Vec<PagedDocument>, Error> {
-    let next = AtomicUsize::new(0);
-    let files = BTreeMap::new();
-    // Each thread takes the next source until none is left, and hands back
-    // what it laid out with each source's index.
-    let worker = || {
-        let mut done = Vec::new();
-        loop {
-            let i = next.fetch_add(1, Ordering::Relaxed);
-            let Some(source) = sources.get(i) else {
-                return done;
-            };
-            done.push((i, crate::typeset(source.as_ref(), fonts, &files)));
-        }
-    };
-    let mut laid_out: Vec<(usize, Result<PagedDocument, Error>)> = std::thread::scope(|scope| {
-        let handles: Vec<_> = (0..threads.min(sources.len()))
-            .map(|_| scope.spawn(worker))
-            .collect();
-        handles
-            .into_iter()
-            // A panic goes on up, as it would on one thread.
-            .flat_map(|h| h.join().unwrap_or_else(|p| std::panic::resume_unwind(p)))
-            .collect()
-    });
-    // Every index was taken by exactly one thread.
-    laid_out.sort_by_key(|(i, _)| *i);
-    laid_out.into_iter().map(|(_, doc)| doc).collect()
 }
 
 #[cfg(test)]

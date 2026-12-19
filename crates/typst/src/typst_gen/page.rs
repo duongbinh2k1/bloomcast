@@ -3,14 +3,15 @@
 
 use std::fmt::Write;
 
-use super::{Generator, pt, string};
+use super::Generator;
+use crate::drawingml::Palette;
+use crate::drawingml::Theme;
 use crate::fonts::FontSet;
+use crate::markup::{pt, rgb_hex, string_on_one_line};
 use crate::model::{
     Anchor, Block, ChartPart, Floating, HeaderFooters, Image, PageSetup, Placement, Position,
     PositionFrom, Section, SectionStart,
 };
-use crate::sheet::style::Theme;
-use crate::slides::colour::Palette;
 use crate::styles::ThemeFonts;
 
 impl Generator<'_> {
@@ -197,7 +198,7 @@ pub(super) fn image_call(image: &Image, fonts: &FontSet) -> String {
     }
     format!(
         "image({}, width: {}, height: {}, fit: \"stretch\")",
-        string(&image.path),
+        string_on_one_line(&image.path),
         pt(image.width.max(MIN_IMAGE_SIZE)),
         pt(image.height.max(MIN_IMAGE_SIZE)),
     )
@@ -246,9 +247,9 @@ pub(super) fn anchor_code(anchor: &Anchor, page: &PageSetup, fonts: &FontSet) ->
                 )
             };
             format!(
-                "line(start: {from}, end: {to}, stroke: {} + rgb(\"#{}\"))",
+                "line(start: {from}, end: {to}, stroke: {} + {})",
                 pt(line.stroke),
-                line.color
+                rgb_hex(&line.color)
             )
         }
     };

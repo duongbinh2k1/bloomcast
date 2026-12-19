@@ -5,7 +5,8 @@
 
 use std::collections::HashMap;
 
-use crate::sheet::style::{Rgb, Theme, from_hsl, hex_rgb, hsl};
+use super::{Rgb, Theme, from_hsl, hex_rgb, hsl};
+use crate::markup;
 use crate::xml::Element;
 
 /// A colour with its opacity (0–1).
@@ -23,10 +24,9 @@ impl Paint {
     /// Typst `rgb(...)`, with its alpha when not opaque.
     pub fn markup(self) -> String {
         if self.alpha >= 0.999 {
-            format!("rgb(\"{}\")", self.rgb.hex())
+            markup::rgb(self.rgb)
         } else {
-            let a = (self.alpha.clamp(0.0, 1.0) * 255.0).round() as u8;
-            format!("rgb(\"{}{a:02x}\")", self.rgb.hex())
+            markup::rgb_alpha(self.rgb, self.alpha)
         }
     }
 
