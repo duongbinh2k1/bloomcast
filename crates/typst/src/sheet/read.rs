@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use bloomcast_ooxml::{Limits, Package, TargetMode};
 
 use super::formula::{self, Value};
+use super::numfmt;
 use super::style::Styles;
 use super::{
     Area, Cell, ColProps, Conditional, Page, RowProps, Rule, RuleKind, Run, Sheet, Workbook,
@@ -539,8 +540,14 @@ impl SheetReader<'_> {
             Some("b") => Value::Bool(raw.is_some_and(|v| v.trim() == "1")),
             Some("e") => Value::Error(error(raw.as_deref().unwrap_or("#N/A"))),
             Some("d") => {
-                self.unsupported(visible, "number-formats");
-                Value::Text(raw.unwrap_or_default())
+                let raw = raw.unwrap_or_default();
+                match numfmt::serial(&raw, self.book.date1904) {
+                    Some(serial) => Value::Number(serial),
+                    None => {
+                        self.unsupported(visible, "number-formats");
+                        Value::Text(raw)
+                    }
+                }
             }
             _ => match raw {
                 Some(v) if !v.trim().is_empty() => v
