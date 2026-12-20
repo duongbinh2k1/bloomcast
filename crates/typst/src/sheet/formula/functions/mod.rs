@@ -12,6 +12,8 @@ mod stats;
 mod text;
 
 use args::Call;
+use date::MAX_DATE_PART;
+pub(super) use date::serial;
 
 impl<B: Book> Evaluator<'_, B> {
     pub(super) fn call(
@@ -673,36 +675,6 @@ fn has_subtotal(expr: &Expr) -> bool {
         Expr::Union(parts) => parts.iter().any(has_subtotal),
         _ => false,
     }
-}
-
-/// Largest month or day count `DATE` and `EDATE` take: ten thousand years
-/// of days, more than any valid date can need.
-pub(super) const MAX_DATE_PART: f64 = 3_660_000.0;
-
-pub(super) fn serial(year: i64, month: i64, day: i64, date1904: bool) -> f64 {
-    let year = if (0..1900).contains(&year) {
-        year + 1900
-    } else {
-        year
-    };
-    let months = year * 12 + (month - 1);
-    let (y, m) = (months.div_euclid(12), months.rem_euclid(12) + 1);
-    // Days from civil (Howard Hinnant), then to Excel's epoch.
-    let y2 = if m <= 2 { y - 1 } else { y };
-    let era = y2.div_euclid(400);
-    let yoe = y2 - era * 400;
-    let mp = (m + 9) % 12;
-    let doy = (153 * mp + 2) / 5;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    let days_since_unix = era * 146_097 + doe - 719_468 + (day - 1);
-    let mut serial = days_since_unix + 25_569;
-    if date1904 {
-        serial -= 1462;
-    } else if serial < 61 {
-        // Before Excel's fake 1900-02-29.
-        serial -= 1;
-    }
-    serial as f64
 }
 
 pub(super) fn lookup_position(wanted: &Value, cells: &[Value], kind: f64) -> Option<usize> {
