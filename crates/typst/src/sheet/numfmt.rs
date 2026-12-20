@@ -773,6 +773,10 @@ pub fn civil(serial: i64, date1904: bool) -> (i64, u32, u32) {
     if !date1904 && serial == 60 {
         return (1900, 2, 29);
     }
+    if !date1904 && serial == 0 {
+        // Excel's day before 1900-01-01.
+        return (1900, 1, 0);
+    }
     let days = if date1904 {
         serial + 1462
     } else if serial < 60 {

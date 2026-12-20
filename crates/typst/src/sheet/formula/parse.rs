@@ -9,6 +9,9 @@ pub(super) enum Tok {
     Error(&'static str),
     /// A reference, name or function name, with its sheet prefix.
     Word(Option<String>, String),
+    /// An array constant: values row by row, and columns.
+    Array(Vec<Value>, usize),
+    Table(TableRef),
     Op(String),
     Open,
     Close,
@@ -19,6 +22,16 @@ pub(super) enum Tok {
 const ERRORS: [&str; 7] = [
     "#DIV/0!", "#N/A", "#NAME?", "#NULL!", "#NUM!", "#REF!", "#VALUE!",
 ];
+
+/// The error value (`#N/A`…) starting at `start`.
+fn error_at(chars: &[char], start: usize) -> Option<&'static str> {
+    let longest = ERRORS.iter().map(|e| e.len()).max().unwrap_or(0);
+    let head: String = chars[start..(start + longest).min(chars.len())]
+        .iter()
+        .collect::<String>()
+        .to_uppercase();
+    ERRORS.iter().copied().find(|e| head.starts_with(e))
+}
 
 pub(super) fn tokenize(text: &str) -> Result<Vec<Tok>, Unsupported> {
     let chars: Vec<char> = text.chars().collect();
@@ -68,11 +81,7 @@ pub(super) fn tokenize(text: &str) -> Result<Vec<Tok>, Unsupported> {
                 out.push(Tok::Text(s));
             }
             '#' => {
-                let rest: String = chars[i..].iter().collect();
-                let error = ERRORS
-                    .iter()
-                    .find(|e| rest.to_uppercase().starts_with(*e))
-                    .ok_or_else(bad)?;
+                let error = error_at(&chars, i).ok_or_else(bad)?;
                 out.push(Tok::Error(error));
                 i += error.chars().count();
             }
@@ -90,11 +99,18 @@ pub(super) fn tokenize(text: &str) -> Result<Vec<Tok>, Unsupported> {
                 out.push(Tok::Op(c.to_string()));
                 i += 1;
             }
-            '{' => return Err(Unsupported("array constant {…}".to_string())),
-            '[' | '@' => {
-                return Err(Unsupported(
-                    "table reference (Table[Column]) or external workbook".to_string(),
-                ));
+            '{' => {
+                let (array, next) = array(&chars, i).ok_or_else(bad)?;
+                out.push(array);
+                i = next;
+            }
+            '[' => {
+                if external(&chars, i) {
+                    return Err(Unsupported("reference to another workbook".to_string()));
+                }
+                let (table, next) = structured(&chars, i, None)?;
+                out.push(Tok::Table(table));
+                i = next;
             }
             '\'' => {
                 // 'Sheet name'!A1
@@ -117,10 +133,17 @@ pub(super) fn tokenize(text: &str) -> Result<Vec<Tok>, Unsupported> {
                         }
                     }
                 }
+                if name.starts_with('[') {
+                    return Err(Unsupported("reference to another workbook".to_string()));
+                }
                 if chars.get(i) != Some(&'!') {
                     return Err(bad());
                 }
                 i += 1;
+                if chars.get(i) == Some(&'#') {
+                    // `'Old sheet'!#REF!`: the error alone.
+                    continue;
+                }
                 let (word, next) = word(&chars, i);
                 if word.is_empty() {
                     return Err(bad());
@@ -153,6 +176,17 @@ pub(super) fn tokenize(text: &str) -> Result<Vec<Tok>, Unsupported> {
                     continue;
                 }
                 let s: String = chars[start..i].iter().collect();
+                // A whole-row range (`2:3`): row numbers are references.
+                let row_part = s.bytes().all(|b| b.is_ascii_digit())
+                    && (out.last() == Some(&Tok::Colon)
+                        || chars.get(i) == Some(&':')
+                            && chars
+                                .get(i + 1)
+                                .is_some_and(|c| c.is_ascii_digit() || *c == '$'));
+                if row_part {
+                    out.push(Tok::Word(None, s));
+                    continue;
+                }
                 out.push(Tok::Number(s.parse().map_err(|_| bad())?));
             }
             _ => {
@@ -161,18 +195,253 @@ pub(super) fn tokenize(text: &str) -> Result<Vec<Tok>, Unsupported> {
                     return Err(bad());
                 }
                 i = next;
+                // `Jan:Mar!B2`: a run of sheets.
+                let mut sheet = w;
+                if chars.get(i) == Some(&':') {
+                    let (last, next) = word(&chars, i + 1);
+                    if !last.is_empty() && chars.get(next) == Some(&'!') {
+                        sheet = format!("{sheet}:{last}");
+                        i = next;
+                    }
+                }
                 if chars.get(i) == Some(&'!') {
                     i += 1;
+                    if chars.get(i) == Some(&'#') {
+                        continue;
+                    }
                     let (cell, next) = word(&chars, i);
-                    out.push(Tok::Word(Some(w), cell));
+                    out.push(Tok::Word(Some(sheet), cell));
+                    i = next;
+                } else if chars.get(i) == Some(&'[') {
+                    let (table, next) = structured(&chars, i, Some(sheet))?;
+                    out.push(Tok::Table(table));
                     i = next;
                 } else {
-                    out.push(Tok::Word(None, w));
+                    out.push(Tok::Word(None, sheet));
                 }
             }
         }
     }
     Ok(out)
+}
+
+/// `[1]Sheet1!A1`: a reference to another workbook.
+fn external(chars: &[char], start: usize) -> bool {
+    let digits = chars[start + 1..]
+        .iter()
+        .take_while(|c| c.is_ascii_digit())
+        .count();
+    digits > 0 && chars.get(start + 1 + digits) == Some(&']')
+}
+
+/// `{1,2;"a",TRUE}` from its `{`: values row by row, `,` between
+/// columns and `;` between rows.
+fn array(chars: &[char], start: usize) -> Option<(Tok, usize)> {
+    let mut i = start + 1;
+    let mut values = Vec::new();
+    let mut cols = None;
+    let mut in_row = 0;
+    loop {
+        while chars.get(i) == Some(&' ') {
+            i += 1;
+        }
+        let (value, next) = constant(chars, i)?;
+        values.push(value);
+        in_row += 1;
+        i = next;
+        while chars.get(i) == Some(&' ') {
+            i += 1;
+        }
+        let end_row = |cols: &mut Option<usize>, n: usize| match *cols {
+            None => {
+                *cols = Some(n);
+                true
+            }
+            Some(c) => c == n,
+        };
+        match chars.get(i)? {
+            ',' => {}
+            ';' => {
+                if !end_row(&mut cols, in_row) {
+                    return None;
+                }
+                in_row = 0;
+            }
+            '}' => {
+                if !end_row(&mut cols, in_row) {
+                    return None;
+                }
+                return Some((Tok::Array(values, cols?), i + 1));
+            }
+            _ => return None,
+        }
+        i += 1;
+    }
+}
+
+/// One value of an array constant.
+fn constant(chars: &[char], start: usize) -> Option<(Value, usize)> {
+    let mut i = start;
+    match chars.get(i)? {
+        '"' => {
+            let mut s = String::new();
+            i += 1;
+            loop {
+                match chars.get(i)? {
+                    '"' if chars.get(i + 1) == Some(&'"') => {
+                        s.push('"');
+                        i += 2;
+                    }
+                    '"' => return Some((Value::Text(s), i + 1)),
+                    c => {
+                        s.push(*c);
+                        i += 1;
+                    }
+                }
+            }
+        }
+        '#' => {
+            let e = error_at(chars, i)?;
+            Some((Value::Error(e), i + e.chars().count()))
+        }
+        c if c.is_ascii_alphabetic() => {
+            let (w, next) = word(chars, i);
+            match w.to_uppercase().as_str() {
+                "TRUE" => Some((Value::Bool(true), next)),
+                "FALSE" => Some((Value::Bool(false), next)),
+                _ => None,
+            }
+        }
+        _ => {
+            let begin = i;
+            if matches!(chars.get(i), Some('-' | '+')) {
+                i += 1;
+            }
+            while chars
+                .get(i)
+                .is_some_and(|c| c.is_ascii_digit() || matches!(c, '.' | 'E' | 'e'))
+                || (matches!(chars.get(i), Some('-' | '+'))
+                    && matches!(chars.get(i - 1), Some('E' | 'e')))
+            {
+                i += 1;
+            }
+            let text: String = chars[begin..i].iter().collect();
+            Some((Value::Number(text.parse().ok()?), i))
+        }
+    }
+}
+
+/// A table reference from its `[`: `[Qty]`, `[@Qty]`, `[]`, `[#All]`,
+/// `[[#Totals],[Qty]:[Price]]`, `[@[Unit price]]`. `'` escapes the next
+/// character of a column name.
+fn structured(
+    chars: &[char],
+    start: usize,
+    table: Option<String>,
+) -> Result<(TableRef, usize), Unsupported> {
+    let bad = || {
+        let text: String = chars.iter().collect();
+        Unsupported(format!("table reference in {text}"))
+    };
+    let mut i = start + 1;
+    let mut this_row = false;
+    if chars.get(i) == Some(&'@') {
+        this_row = true;
+        i += 1;
+    }
+    let mut items = Vec::new();
+    let mut range = false;
+    if chars.get(i) == Some(&'[') {
+        loop {
+            while chars.get(i) == Some(&' ') {
+                i += 1;
+            }
+            if chars.get(i) != Some(&'[') {
+                return Err(bad());
+            }
+            let (name, next) = column_name(chars, i + 1).ok_or_else(bad)?;
+            items.push(name);
+            i = next;
+            while chars.get(i) == Some(&' ') {
+                i += 1;
+            }
+            match chars.get(i) {
+                Some(',') => i += 1,
+                Some(':') => {
+                    range = true;
+                    i += 1;
+                }
+                Some(']') => {
+                    i += 1;
+                    break;
+                }
+                _ => return Err(bad()),
+            }
+        }
+    } else {
+        let (name, next) = column_name(chars, i).ok_or_else(bad)?;
+        if !name.is_empty() {
+            items.push(name);
+        }
+        i = next;
+    }
+    let mut specials: Vec<String> = Vec::new();
+    let mut columns = Vec::new();
+    for item in items {
+        if item.starts_with('#') {
+            specials.push(item.to_lowercase());
+        } else {
+            columns.push(item);
+        }
+    }
+    if this_row {
+        specials.push("#this row".to_string());
+    }
+    specials.sort();
+    let rows = match specials.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        [] | ["#data"] => TableRows::Data,
+        ["#all"] => TableRows::All,
+        ["#headers"] => TableRows::Headers,
+        ["#totals"] => TableRows::Totals,
+        ["#this row"] => TableRows::ThisRow,
+        ["#data", "#headers"] => TableRows::HeadersData,
+        ["#data", "#totals"] => TableRows::DataTotals,
+        _ => return Err(bad()),
+    };
+    let columns = match (columns.len(), range) {
+        (0, _) => None,
+        (1, false) => Some((columns[0].clone(), columns[0].clone())),
+        (2, true) => Some((columns[0].clone(), columns[1].clone())),
+        _ => return Err(bad()),
+    };
+    Ok((
+        TableRef {
+            table,
+            rows,
+            columns,
+        },
+        i,
+    ))
+}
+
+/// A column name up to its unescaped `]`, and where the `]` ends.
+fn column_name(chars: &[char], start: usize) -> Option<(String, usize)> {
+    let mut name = String::new();
+    let mut i = start;
+    loop {
+        match chars.get(i)? {
+            '\'' => {
+                name.push(*chars.get(i + 1)?);
+                i += 2;
+            }
+            ']' => return Some((name, i + 1)),
+            '[' => return None,
+            c => {
+                name.push(*c);
+                i += 1;
+            }
+        }
+    }
 }
 
 pub(super) fn word(chars: &[char], start: usize) -> (String, usize) {
@@ -192,7 +461,13 @@ pub(super) struct Parser<'a> {
     /// conditional formats).
     shift: (i64, i64),
     text: &'a str,
+    /// Parentheses, calls and signs open around the current token.
+    depth: usize,
 }
+
+/// Parentheses, calls and signs one inside the other at most (Excel
+/// allows 64 levels of calls).
+const MAX_NESTING: usize = 256;
 
 /// Parses a formula (without the leading `=`), moving relative references
 /// by `shift` (rows, columns).
@@ -202,6 +477,7 @@ pub fn parse(text: &str, shift: (i64, i64)) -> Result<Expr, Unsupported> {
         at: 0,
         shift,
         text,
+        depth: 0,
     };
     let expr = parser.comparison()?;
     if parser.at != parser.tokens.len() {
@@ -287,6 +563,16 @@ impl Parser<'_> {
     }
 
     fn unary(&mut self) -> Result<Expr, Unsupported> {
+        if self.depth >= MAX_NESTING {
+            return Err(Unsupported("formula nested too deeply".to_string()));
+        }
+        self.depth += 1;
+        let expr = super::deeper(|| self.unary_here());
+        self.depth -= 1;
+        expr
+    }
+
+    fn unary_here(&mut self) -> Result<Expr, Unsupported> {
         if let Some(o) = self.op(&["-", "+"]) {
             self.at += 1;
             let inner = self.unary()?;
@@ -312,14 +598,25 @@ impl Parser<'_> {
             Tok::Text(s) => Ok(Expr::Text(s)),
             Tok::Error(e) => Ok(Expr::Error(e)),
             Tok::Open => {
-                let inner = self.comparison()?;
+                let first = self.comparison()?;
+                let mut parts = vec![first];
+                while self.peek() == Some(&Tok::Comma) {
+                    self.at += 1;
+                    parts.push(self.comparison()?);
+                }
                 if self.peek() != Some(&Tok::Close) {
                     return Err(self.bad());
                 }
                 self.at += 1;
-                Ok(inner)
+                Ok(if parts.len() == 1 {
+                    parts.remove(0)
+                } else {
+                    Expr::Union(parts)
+                })
             }
             Tok::Word(sheet, word) => self.word(sheet, word),
+            Tok::Array(values, cols) => Ok(Expr::Array(values, cols)),
+            Tok::Table(table) => Ok(Expr::Table(table)),
             _ => Err(self.bad()),
         }
     }
@@ -373,9 +670,9 @@ impl Parser<'_> {
         }
         match first {
             Some(r) if r.row != u32::MAX && r.col != u32::MAX => Ok(Expr::Ref(r)),
-            Some(_) => Err(self.bad()),
-            None if sheet.is_none() => Ok(Expr::Name(word)),
-            None => Err(self.bad()),
+            // A column or row alone is a name (`aaa`), as older files allow.
+            _ if sheet.is_none() => Ok(Expr::Name(word)),
+            _ => Err(self.bad()),
         }
     }
 

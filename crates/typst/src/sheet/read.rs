@@ -116,6 +116,13 @@ pub fn workbook(xlsx: &[u8], fonts: &FontSet) -> Result<Workbook, Error> {
                 MAX_CELL_TEXT_BYTES >> 20
             )));
         }
+        tables(
+            &package,
+            &xml,
+            &rel.target,
+            book.sheets.len(),
+            &mut book.tables,
+        )?;
         if visible && let Some(id) = xml.child("drawing").and_then(|d| d.attr("id")) {
             sheet.drawings =
                 super::drawing::read(&package, &sheet, &rel.target, id, &mut book.unsupported);
@@ -127,6 +134,105 @@ pub fn workbook(xlsx: &[u8], fonts: &FontSet) -> Result<Workbook, Error> {
     book.design = std::sync::Arc::new(design);
     defined_names(&root, &mut book);
     Ok(book)
+}
+
+/// Most tables a workbook may define.
+const MAX_TABLES: usize = 10_000;
+
+/// The tables of a worksheet (`<tableParts>`), for table references.
+fn tables(
+    package: &Package,
+    sheet: &Element,
+    sheet_part: &str,
+    index: usize,
+    out: &mut Vec<formula::Table>,
+) -> Result<(), Error> {
+    let Some(parts) = sheet.child("tableParts") else {
+        return Ok(());
+    };
+    let rels = package.relationships_of(sheet_part).unwrap_or_default();
+    for id in parts.elements().filter_map(|t| t.attr("id")) {
+        if out.len() >= MAX_TABLES {
+            break;
+        }
+        let Some(rel) = rels
+            .iter()
+            .find(|r| r.id == id && r.mode == TargetMode::Internal)
+        else {
+            continue;
+        };
+        let Some(root) = part(package, &rel.target)? else {
+            continue;
+        };
+        if let Some(table) = table(&root, index) {
+            out.push(table);
+        }
+    }
+    Ok(())
+}
+
+fn table(root: &Element, sheet: usize) -> Option<formula::Table> {
+    let name = root.attr("displayName").or_else(|| root.attr("name"))?;
+    let (a, b) = root.attr("ref")?.split_once(':')?;
+    let (r0, c0) = formula::cell_ref(a)?;
+    let (r1, c1) = formula::cell_ref(b)?;
+    let count = |attr: &str, default: u32| {
+        root.attr(attr)
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(default)
+            .min(1)
+    };
+    let columns: Vec<String> = root
+        .child("tableColumns")
+        .map(|c| {
+            c.elements()
+                .filter(|e| e.name == "tableColumn")
+                .map(|e| unescape(e.attr("name").unwrap_or_default()))
+                .collect()
+        })
+        .unwrap_or_default();
+    Some(formula::Table {
+        name: name.to_string(),
+        sheet,
+        rows: (r0.min(r1), r0.max(r1)),
+        cols: (c0.min(c1), c0.max(c1)),
+        header_rows: count("headerRowCount", 1),
+        totals_rows: count("totalsRowCount", 0),
+        columns,
+        filtered: root.child("autoFilter").is_some_and(filters),
+    })
+}
+
+/// Whether an `<autoFilter>` filters a column: rows it leaves hidden are
+/// filtered out rather than hidden by hand.
+fn filters(filter: &Element) -> bool {
+    filter.elements().any(|e| e.name == "filterColumn")
+}
+
+/// `_x000A_` escapes in table column names (line breaks in headers).
+fn unescape(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find("_x") {
+        out.push_str(&rest[..at]);
+        let code = rest.get(at + 2..at + 6);
+        match code
+            .filter(|_| rest.get(at + 6..at + 7) == Some("_"))
+            .and_then(|c| u32::from_str_radix(c, 16).ok())
+            .and_then(char::from_u32)
+        {
+            Some(c) => {
+                out.push(c);
+                rest = &rest[at + 7..];
+            }
+            None => {
+                out.push_str("_x");
+                rest = &rest[at + 2..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 fn part(package: &Package, name: &str) -> Result<Option<Element>, Error> {
@@ -286,6 +392,12 @@ impl SheetReader<'_> {
                 .unwrap_or_else(|| (self.styles.default_font().size * 1.36 / 0.75).round() * 0.75),
             ..Sheet::default()
         };
+        sheet.filter = root
+            .child("autoFilter")
+            .filter(|f| filters(f))
+            .and_then(|f| f.attr("ref"))
+            .and_then(Area::parse)
+            .map(|a| (a.top, a.bottom));
         if let Some(cols) = root.child("cols") {
             for col in cols.elements().filter(|e| e.name == "col") {
                 let min: u32 = col.attr("min").and_then(|v| v.parse().ok()).unwrap_or(1);

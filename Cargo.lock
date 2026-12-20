@@ -385,6 +385,7 @@ dependencies = [
  "metafile",
  "mimalloc",
  "quick-xml 0.42.0",
+ "stacker",
  "thiserror 2.0.21",
  "tokio",
  "ttf-parser",

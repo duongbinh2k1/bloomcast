@@ -216,7 +216,11 @@ pub fn convert_xlsx(
     }
     let mut timings = Timings::default();
     let started = Instant::now();
-    let mut workbook = sheet::read(xlsx, fonts)?;
+    // `TODAY()` is the day the PDF is made: its creation time when given.
+    let mut workbook = match options.created {
+        Some(now) => sheet::read_at(xlsx, fonts, now)?,
+        None => sheet::read(xlsx, fonts)?,
+    };
     timings.parse = started.elapsed();
     // Rows are fitted to their text first, so every table's page breaks
     // are known and it is cut into pages ahead. A large workbook is laid

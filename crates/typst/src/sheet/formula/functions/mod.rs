@@ -1,6 +1,17 @@
-//! The worksheet functions the evaluator knows.
+//! The worksheet functions the evaluator knows: the common ones here,
+//! the rest by kind in the submodules.
 
 use super::*;
+
+mod args;
+mod date;
+mod finance;
+mod lookup;
+mod math;
+mod stats;
+mod text;
+
+use args::Call;
 
 impl<B: Book> Evaluator<'_, B> {
     pub(super) fn call(
@@ -47,8 +58,9 @@ impl<B: Book> Evaluator<'_, B> {
             }
             "SUBTOTAL" => {
                 count(2..=255)?;
-                let kind = num!(0) as i64 % 100;
-                let rest = self.values(&args[1..], sheet, at)?;
+                let code = num!(0) as i64;
+                let kind = code % 100;
+                let rest = self.subtotal_values(&args[1..], sheet, at, code > 100)?;
                 let f = match kind {
                     1 => "AVERAGE",
                     2 => "COUNT",
@@ -56,7 +68,11 @@ impl<B: Book> Evaluator<'_, B> {
                     4 => "MAX",
                     5 => "MIN",
                     6 => "PRODUCT",
+                    7 => return Ok(stats::spread("STDEV", &rest)),
+                    8 => return Ok(stats::spread("STDEVP", &rest)),
                     9 => "SUM",
+                    10 => return Ok(stats::spread("VAR", &rest)),
+                    11 => return Ok(stats::spread("VARP", &rest)),
                     _ => return Err(Unsupported(format!("SUBTOTAL({kind})"))),
                 };
                 aggregate(f, &rest)
@@ -412,6 +428,7 @@ impl<B: Book> Evaluator<'_, B> {
                 let code = text!(1);
                 match v {
                     Value::Error(e) => Value::Error(e),
+                    Value::Bool(b) => Value::Text(if b { "TRUE" } else { "FALSE" }.to_string()),
                     Value::Text(s) if to_number(&Value::Text(s.clone())).is_err() => {
                         Value::Text(numfmt::text(&s, &code).text)
                     }
@@ -466,9 +483,11 @@ impl<B: Book> Evaluator<'_, B> {
                 count(0..=1)?;
                 let (row, col) = match args.first() {
                     None => at,
-                    Some(Expr::Ref(r)) => (r.row, r.col),
-                    Some(Expr::Range(a, _)) => (a.row, a.col),
-                    Some(_) => return Err(Unsupported(format!("{name} argument"))),
+                    Some(e) => match self.target(e, sheet, at)? {
+                        Target::Area(area) => (area.rows.0, area.cols.0),
+                        Target::Value(Arg::Scalar(Value::Error(e))) => return Ok(Value::Error(e)),
+                        Target::Value(_) => return Ok(Value::Error("#VALUE!")),
+                    },
                 };
                 Value::Number(f64::from(if name == "ROW" { row } else { col }) + 1.0)
             }
@@ -558,8 +577,78 @@ impl<B: Book> Evaluator<'_, B> {
                     }
                 })
             }
-            other => return Err(Unsupported(format!("function {other}"))),
+            other => {
+                let mut call = Call::new(self, other, args, sheet, at);
+                for kind in [
+                    math::call,
+                    stats::call,
+                    text::call,
+                    date::call,
+                    lookup::call,
+                    finance::call,
+                ] {
+                    if let Some(value) = kind(&mut call)? {
+                        return Ok(value);
+                    }
+                }
+                return Err(Unsupported(format!("function {other}")));
+            }
         })
+    }
+}
+
+impl<B: Book> Evaluator<'_, B> {
+    /// `SUBTOTAL`'s values: cells holding another `SUBTOTAL` are left out,
+    /// and so are rows a filter hides (every hidden row for 101–111).
+    fn subtotal_values(
+        &mut self,
+        args: &[Expr],
+        sheet: usize,
+        at: (u32, u32),
+        skip_hidden: bool,
+    ) -> Res<Vec<Arg>> {
+        let mut out = Vec::new();
+        for expr in args {
+            let area = match self.target(expr, sheet, at)? {
+                Target::Area(area) => area,
+                Target::Value(arg) => {
+                    out.push(arg);
+                    continue;
+                }
+            };
+            area.check_size()?;
+            let mut values = Vec::new();
+            for s in area.sheets.0..=area.sheets.1 {
+                for row in area.rows.0..=area.rows.1 {
+                    match self.book.row_state(s, row) {
+                        RowState::Filtered => continue,
+                        RowState::Hidden if skip_hidden => continue,
+                        _ => {}
+                    }
+                    for col in area.cols.0..=area.cols.1 {
+                        if self.book.formula(s, row, col).is_some_and(has_subtotal) {
+                            continue;
+                        }
+                        values.push(self.cell(s, row, col)?);
+                    }
+                }
+            }
+            out.push(Arg::Range(values, 1));
+        }
+        Ok(out)
+    }
+}
+
+/// Whether a formula calls `SUBTOTAL` (or `AGGREGATE`).
+fn has_subtotal(expr: &Expr) -> bool {
+    match expr {
+        Expr::Call(name, args) => {
+            matches!(name.as_str(), "SUBTOTAL" | "AGGREGATE") || args.iter().any(has_subtotal)
+        }
+        Expr::Neg(e) | Expr::Percent(e) => has_subtotal(e),
+        Expr::Binary(_, a, b) => has_subtotal(a) || has_subtotal(b),
+        Expr::Union(parts) => parts.iter().any(has_subtotal),
+        _ => false,
     }
 }
 

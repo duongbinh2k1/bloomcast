@@ -186,6 +186,8 @@ pub struct Sheet {
     pub footer: Option<String>,
     /// Charts, pictures and shapes anchored to the sheet's cells.
     pub drawings: Vec<drawing::SheetDrawing>,
+    /// First and last row of the sheet's filter (`<autoFilter>`).
+    pub filter: Option<(u32, u32)>,
 }
 
 impl Sheet {
@@ -211,6 +213,12 @@ pub struct Workbook {
     pub date1904: bool,
     /// Defined names: (name lowercased, local sheet) → formula text.
     pub names: HashMap<(String, Option<usize>), String>,
+    /// Tables of every worksheet, for table references.
+    pub tables: Vec<formula::Table>,
+    /// When `TODAY()` and `NOW()` are, in seconds since the Unix epoch (UTC).
+    pub now: i64,
+    /// Every formula is computed and its value stored in its cell.
+    pub evaluated: bool,
     pub unsupported: BTreeSet<&'static str>,
     pub approximations: BTreeSet<&'static str>,
     /// Why formulas made the workbook `formulas`: the first few distinct
@@ -260,6 +268,47 @@ impl Book for Workbook {
 
     fn date1904(&self) -> bool {
         self.date1904
+    }
+
+    fn table(&self, name: &str) -> Option<&formula::Table> {
+        self.tables
+            .iter()
+            .find(|t| t.name.eq_ignore_ascii_case(name))
+    }
+
+    fn table_at(&self, sheet: usize, row: u32, col: u32) -> Option<&formula::Table> {
+        self.tables
+            .iter()
+            .find(|t| t.sheet == sheet && t.contains(row, col))
+    }
+
+    fn computed(&self) -> bool {
+        self.evaluated
+    }
+
+    fn row_state(&self, sheet: usize, row: u32) -> formula::RowState {
+        let Some(s) = self.sheets.get(sheet) else {
+            return formula::RowState::Shown;
+        };
+        if !s.row(row).hidden {
+            return formula::RowState::Shown;
+        }
+        let in_filter = s.filter.is_some_and(|(a, b)| (a..=b).contains(&row))
+            || self
+                .tables
+                .iter()
+                .any(|t| t.sheet == sheet && t.filtered && (t.rows.0..=t.rows.1).contains(&row));
+        if in_filter {
+            formula::RowState::Filtered
+        } else {
+            formula::RowState::Hidden
+        }
+    }
+
+    fn now(&self) -> f64 {
+        // Days since 1970-01-01, which is serial 25569 (24107 from 1904).
+        let epoch = if self.date1904 { 24_107.0 } else { 25_569.0 };
+        epoch + self.now as f64 / 86_400.0
     }
 }
 
@@ -314,12 +363,23 @@ impl Workbook {
                 cell.value = value;
             }
         }
+        self.evaluated = true;
     }
 }
 
-/// Reads an XLSX into the model, formulas computed.
+/// Reads an XLSX into the model, formulas computed with `TODAY()` now.
 pub fn read(xlsx: &[u8], fonts: &FontSet) -> Result<Workbook, Error> {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX));
+    read_at(xlsx, fonts, now)
+}
+
+/// Reads an XLSX into the model, formulas computed with `TODAY()` and
+/// `NOW()` at `now` (seconds since the Unix epoch, UTC).
+pub fn read_at(xlsx: &[u8], fonts: &FontSet, now: i64) -> Result<Workbook, Error> {
     let mut workbook = read::workbook(xlsx, fonts)?;
+    workbook.now = now;
     workbook.evaluate();
     Ok(workbook)
 }

@@ -65,13 +65,13 @@ fn formula_problems_name_each_reason_once() {
         xml.replace("<f>E9+E10</f>", "<f>NOSUCHFN(E9)</f>")
             .replacen(
                 "<c r=\"A1\"",
-                "<c r=\"Z1\"><f>SUM({1,2})</f></c><c r=\"A1\"",
+                "<c r=\"Z1\"><f>SUM([1]Other!A1:A3)</f></c><c r=\"A1\"",
                 1,
             )
     });
     assert_eq!(
         xlsx_formula_problems(&xlsx, &fonts()).unwrap(),
-        vec!["array constant {…}", "function NOSUCHFN"]
+        vec!["reference to another workbook", "function NOSUCHFN"]
     );
 }
 
