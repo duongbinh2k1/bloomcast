@@ -45,6 +45,8 @@ fn holidays(arg: Option<Arg>) -> Result<Vec<i64>, Value> {
             v => out.push(to_number(&v)?.floor() as i64),
         }
     }
+    // Sorted for `binary_search`: date ranges can hold millions of days.
+    out.sort_unstable();
     Ok(out)
 }
 
@@ -62,7 +64,11 @@ pub(super) fn call<B: Book>(c: &mut Call<'_, '_, B>) -> Res<Option<Value>> {
         "EDATE" | "EOMONTH" => {
             c.count(2..=2)?;
             let start = ok!(date_arg(ok!(c.num(0)?)));
-            let months = ok!(c.num(1)?).trunc() as i64;
+            let months = ok!(c.num(1)?).trunc();
+            if months.abs() > MAX_DATE_PART {
+                return Ok(Some(Value::Error("#NUM!")));
+            }
+            let months = months as i64;
             let (y, m, d) = ymd(start, date1904);
             let m = m + months;
             let result = if c.name == "EDATE" {
@@ -92,7 +98,7 @@ pub(super) fn call<B: Book>(c: &mut Call<'_, '_, B>) -> Res<Option<Value>> {
                 if !(0..=LAST_DATE as i64).contains(&day) {
                     return Ok(Some(Value::Error("#NUM!")));
                 }
-                if !matches!(weekday(day, date1904), 0 | 6) && !off.contains(&day) {
+                if !matches!(weekday(day, date1904), 0 | 6) && off.binary_search(&day).is_err() {
                     left -= 1;
                 }
             }
@@ -106,7 +112,9 @@ pub(super) fn call<B: Book>(c: &mut Call<'_, '_, B>) -> Res<Option<Value>> {
             let off = ok!(holidays(off));
             let (lo, hi) = (start.min(end), start.max(end));
             let n = (lo..=hi)
-                .filter(|d| !matches!(weekday(*d, date1904), 0 | 6) && !off.contains(d))
+                .filter(|d| {
+                    !matches!(weekday(*d, date1904), 0 | 6) && off.binary_search(d).is_err()
+                })
                 .count() as f64;
             Value::Number(if end < start { -n } else { n })
         }

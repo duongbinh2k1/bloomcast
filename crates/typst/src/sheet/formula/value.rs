@@ -128,6 +128,10 @@ pub fn to_number(v: &Value) -> Result<f64, Value> {
             };
             t.replace(',', "")
                 .parse::<f64>()
+                .ok()
+                // Rust also reads "nan" and "inf", which Excel does not.
+                .filter(|n| n.is_finite())
+                .ok_or(())
                 .map(|n| if percent { n / 100.0 } else { n })
                 .map_err(|_| Value::Error("#VALUE!"))
         }
@@ -222,18 +226,41 @@ impl Criterion {
     }
 }
 
-/// `*` and `?` wildcards, `~` escapes.
+/// `*` and `?` wildcards, `~` escapes. Linear-space dynamic programming over
+/// pattern positions, so a pattern with many `*` cannot backtrack
+/// exponentially on untrusted cell text.
 pub(super) fn wildcard(pattern: &str, text: &str) -> bool {
-    let p: Vec<char> = pattern.chars().collect();
-    let t: Vec<char> = text.chars().collect();
-    fn go(p: &[char], t: &[char]) -> bool {
-        match p.first() {
-            None => t.is_empty(),
-            Some('*') => (0..=t.len()).any(|i| go(&p[1..], &t[i..])),
-            Some('?') => !t.is_empty() && go(&p[1..], &t[1..]),
-            Some('~') if p.len() > 1 => t.first() == Some(&p[1]) && go(&p[2..], &t[1..]),
-            Some(c) => t.first() == Some(c) && go(&p[1..], &t[1..]),
-        }
+    enum Atom {
+        Any,
+        One,
+        Char(char),
     }
-    go(&p, &t)
+    let mut atoms = Vec::new();
+    let mut chars = pattern.chars().peekable();
+    while let Some(c) = chars.next() {
+        atoms.push(match c {
+            '*' => Atom::Any,
+            '?' => Atom::One,
+            '~' if chars.peek().is_some() => Atom::Char(chars.next().unwrap_or('~')),
+            c => Atom::Char(c),
+        });
+    }
+    // `matched[j]`: the text read so far matches the first `j` atoms.
+    let mut matched = vec![false; atoms.len() + 1];
+    matched[0] = true;
+    for j in 0..atoms.len() {
+        matched[j + 1] = matched[j] && matches!(atoms[j], Atom::Any);
+    }
+    for c in text.chars() {
+        let mut next = vec![false; atoms.len() + 1];
+        for (j, atom) in atoms.iter().enumerate() {
+            next[j + 1] = match atom {
+                Atom::Any => next[j] || matched[j + 1],
+                Atom::One => matched[j],
+                Atom::Char(a) => matched[j] && *a == c,
+            };
+        }
+        matched = next;
+    }
+    matched[atoms.len()]
 }

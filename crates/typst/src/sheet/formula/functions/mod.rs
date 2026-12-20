@@ -403,7 +403,7 @@ impl<B: Book> Evaluator<'_, B> {
                 count(3..=3)?;
                 let s = text!(0);
                 let (start, n) = (num!(1), num!(2));
-                if start < 1.0 || n < 0.0 {
+                if !(start >= 1.0 && n >= 0.0) {
                     return Ok(Value::Error("#VALUE!"));
                 }
                 Value::Text(
@@ -494,8 +494,16 @@ impl<B: Book> Evaluator<'_, B> {
             "INDEX" => {
                 count(2..=3)?;
                 let range = self.arg(&args[0], sheet, at)?;
-                let row = num!(1) as usize;
-                let col = if args.len() == 3 { num!(2) as usize } else { 0 };
+                let row = num!(1).trunc();
+                let col = if args.len() == 3 {
+                    num!(2).trunc()
+                } else {
+                    0.0
+                };
+                if !(row >= 0.0 && col >= 0.0) {
+                    return Ok(Value::Error("#VALUE!"));
+                }
+                let (row, col) = (row as usize, col as usize);
                 match range {
                     Arg::Range(values, cols) => {
                         let rows = values.len().checked_div(cols).unwrap_or(0);
@@ -504,7 +512,11 @@ impl<B: Book> Evaluator<'_, B> {
                         } else {
                             (row, col)
                         };
-                        if r == 0 || c == 0 || r > rows || c > cols {
+                        if r == 0 || c == 0 {
+                            // A whole row or column: an array result.
+                            return Err(Unsupported("INDEX of a whole row or column".into()));
+                        }
+                        if r > rows || c > cols {
                             Value::Error("#REF!")
                         } else {
                             values[(r - 1) * cols + c - 1].clone()
@@ -557,7 +569,18 @@ impl<B: Book> Evaluator<'_, B> {
             "DATE" => {
                 count(3..=3)?;
                 let (y, m, d) = (num!(0).trunc(), num!(1).trunc(), num!(2).trunc());
-                Value::Number(serial(y as i64, m as i64, d as i64, self.book.date1904()))
+                // Excel takes years 0–9999; months and days may run over,
+                // bounded here so the serial arithmetic cannot overflow.
+                let bounded = |v: f64| v.abs() <= MAX_DATE_PART;
+                if !((0.0..=9999.0).contains(&y) && bounded(m) && bounded(d)) {
+                    return Ok(Value::Error("#NUM!"));
+                }
+                let n = serial(y as i64, m as i64, d as i64, self.book.date1904());
+                if n < 0.0 {
+                    Value::Error("#NUM!")
+                } else {
+                    Value::Number(n)
+                }
             }
             "YEAR" | "MONTH" | "DAY" | "WEEKDAY" => {
                 count(1..=2)?;
@@ -651,6 +674,10 @@ fn has_subtotal(expr: &Expr) -> bool {
         _ => false,
     }
 }
+
+/// Largest month or day count `DATE` and `EDATE` take: ten thousand years
+/// of days, more than any valid date can need.
+pub(super) const MAX_DATE_PART: f64 = 3_660_000.0;
 
 pub(super) fn serial(year: i64, month: i64, day: i64, date1904: bool) -> f64 {
     let year = if (0..1900).contains(&year) {

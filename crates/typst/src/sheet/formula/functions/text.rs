@@ -63,7 +63,7 @@ fn ansi_code(c: char) -> u32 {
 /// `SEARCH`'s wildcards when `wild`.
 fn position(needle: &str, hay: &str, start: f64, wild: bool) -> Value {
     let hay: Vec<char> = hay.chars().collect();
-    if start < 1.0 || start > hay.len() as f64 + 1.0 {
+    if !(1.0..=hay.len() as f64 + 1.0).contains(&start) {
         return Value::Error("#VALUE!");
     }
     let from = start as usize - 1;
@@ -135,7 +135,7 @@ pub(super) fn call<B: Book>(c: &mut Call<'_, '_, B>) -> Res<Option<Value>> {
             let old: Vec<char> = ok!(c.text(0)?).chars().collect();
             let (start, n) = (ok!(c.num(1)?).trunc(), ok!(c.num(2)?).trunc());
             let new = ok!(c.text(3)?);
-            if start < 1.0 || n < 0.0 {
+            if !(start >= 1.0 && n >= 0.0) {
                 return Ok(Some(Value::Error("#VALUE!")));
             }
             let from = (start as usize - 1).min(old.len());

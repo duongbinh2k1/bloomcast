@@ -438,3 +438,32 @@ fn dates_round_trip() {
     assert_eq!(serial(1900, 3, 1, false), 61.0);
     assert_eq!(serial(2027, 0, 1, false), serial(2026, 12, 1, false));
 }
+
+#[test]
+fn hostile_arguments_give_errors_not_panics() {
+    let e = |code: &'static str| Value::Error(code);
+    values(&[
+        ("DATE(10000,1,1)", e("#NUM!")),
+        ("DATE(-5,1,1)", e("#NUM!")),
+        ("DATE(1E+18,1,1)", e("#NUM!")),
+        ("DATE(2026,1E+300,1)", e("#NUM!")),
+        ("DATE(2026,1,1)", N(46023.0)),
+        ("EDATE(DATE(2026,1,31),1E+300)", e("#NUM!")),
+        ("EDATE(DATE(2026,1,31),1)", N(46081.0)),
+        ("MID(\"abc\",\"nan\",1)", e("#VALUE!")),
+        ("\"inf\"+1", e("#VALUE!")),
+        ("INDEX({1,2;3,4},-1,1)", e("#VALUE!")),
+        (
+            "NETWORKDAYS(DATE(2026,1,1),DATE(2026,1,31),{46023,46024})",
+            N(20.0),
+        ),
+        (
+            "COUNTIF(\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"*a*a*a*a*a*a*a*a*a*a*b\")",
+            N(0.0),
+        ),
+        ("COUNTIF(\"a*c\",\"a~*?\")", N(1.0)),
+    ]);
+    // A whole row or column of a 2-D range is an array: refused.
+    let b = book(&[], &[("H1", "INDEX({1,2;3,4},0,2)")]);
+    assert!(try_eval(&b, "H1").is_err());
+}

@@ -143,3 +143,10 @@ fn iso_dates_become_serials() {
         );
     }
 }
+
+#[test]
+fn long_second_fractions_are_refused() {
+    assert_eq!(show(0.5, "hh:mm:ss.000"), "12:00:00.000");
+    let code = format!("hh:mm:ss.{}", "0".repeat(64));
+    assert!(number(0.5, &code, false).is_err());
+}

@@ -66,7 +66,7 @@ pub(super) fn call<B: Book>(c: &mut Call<'_, '_, B>) -> Res<Option<Value>> {
             let values = c.arg(0)?;
             let mut xs = ok!(numbers(std::slice::from_ref(&values)));
             let k = ok!(c.num(1)?).ceil();
-            if k < 1.0 || k > xs.len() as f64 {
+            if !(1.0..=xs.len() as f64).contains(&k) {
                 return Ok(Some(Value::Error("#NUM!")));
             }
             xs.sort_by(f64::total_cmp);

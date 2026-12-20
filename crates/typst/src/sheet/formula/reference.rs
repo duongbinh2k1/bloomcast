@@ -71,11 +71,11 @@ impl Area {
     }
 
     pub(super) fn height(&self) -> u32 {
-        (self.rows.1 + 1).saturating_sub(self.rows.0)
+        self.rows.1.saturating_add(1).saturating_sub(self.rows.0)
     }
 
     pub(super) fn width(&self) -> u32 {
-        (self.cols.1 + 1).saturating_sub(self.cols.0)
+        self.cols.1.saturating_add(1).saturating_sub(self.cols.0)
     }
 
     /// Fails for an area too large to read cell by cell.

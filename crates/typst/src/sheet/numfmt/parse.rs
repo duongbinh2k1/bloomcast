@@ -104,6 +104,10 @@ impl Section {
     }
 }
 
+/// Most digits a fraction of a second may have (Excel stops at three; more
+/// would overflow the integer arithmetic in [`super::date`]).
+const MAX_SECOND_DIGITS: usize = 9;
+
 pub(super) fn parse(code: &str) -> Result<Vec<Section>, Unsupported> {
     let chars: Vec<char> = code.chars().collect();
     let mut sections = vec![Section::default()];
@@ -153,6 +157,9 @@ pub(super) fn parse(code: &str) -> Result<Vec<Section>, Unsupported> {
                     ))
                 );
                 let zeros = chars[i + 1..].iter().take_while(|&&c| c == '0').count();
+                if after_seconds && zeros > MAX_SECOND_DIGITS {
+                    return Err(Unsupported);
+                }
                 if after_seconds && zeros > 0 {
                     section.tokens.push(Token::Date(DatePart::Fraction(zeros)));
                     i += zeros;
