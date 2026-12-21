@@ -9,6 +9,7 @@ use bloomcast_ooxml::{Limits, Package, TargetMode};
 use super::formula::{self, Value};
 use super::numfmt;
 use super::style::Styles;
+use super::tables::TableStyles;
 use super::{
     Area, Cell, ColProps, Conditional, Page, RowProps, Rule, RuleKind, Run, Sheet, Workbook,
 };
@@ -16,6 +17,8 @@ use crate::Error;
 use crate::drawingml::{Design, Theme};
 use crate::fonts::FontSet;
 use crate::xml::{self, Element};
+
+mod tables;
 
 /// Rows and columns Excel allows.
 const MAX_ROW: u32 = 1_048_575;
@@ -56,7 +59,9 @@ pub fn workbook(xlsx: &[u8], fonts: &FontSet) -> Result<Workbook, Error> {
         Some(t) => part(&package, &t)?,
         None => None,
     };
-    let styles = Styles::read(styles.as_ref(), &theme);
+    let styles_root = styles;
+    let styles = Styles::read(styles_root.as_ref(), &theme);
+    let mut table_styles = TableStyles::read(styles_root.as_ref(), &styles.dxfs, &theme);
     // Shapes take the theme's fonts; without a theme, the workbook's.
     let mut design = design;
     let default_font = styles.default_font().name.clone();
@@ -117,13 +122,18 @@ pub fn workbook(xlsx: &[u8], fonts: &FontSet) -> Result<Workbook, Error> {
                 MAX_CELL_TEXT_BYTES >> 20
             )));
         }
-        tables(
+        let refused = tables::read(
             &package,
             &xml,
             &rel.target,
             book.sheets.len(),
+            &mut table_styles,
             &mut book.tables,
+            &mut sheet.tables,
         )?;
+        if visible && (refused || sheet.tables.iter().any(|t| t.bands_hidden_rows(&sheet))) {
+            book.unsupported.insert("table-styles");
+        }
         if visible && let Some(id) = xml.child("drawing").and_then(|d| d.attr("id")) {
             sheet.drawings =
                 super::drawing::read(&package, &sheet, &rel.target, id, &mut book.unsupported);
@@ -137,103 +147,10 @@ pub fn workbook(xlsx: &[u8], fonts: &FontSet) -> Result<Workbook, Error> {
     Ok(book)
 }
 
-/// Most tables a workbook may define.
-const MAX_TABLES: usize = 10_000;
-
-/// The tables of a worksheet (`<tableParts>`), for table references.
-fn tables(
-    package: &Package,
-    sheet: &Element,
-    sheet_part: &str,
-    index: usize,
-    out: &mut Vec<formula::Table>,
-) -> Result<(), Error> {
-    let Some(parts) = sheet.child("tableParts") else {
-        return Ok(());
-    };
-    let rels = package.relationships_of(sheet_part).unwrap_or_default();
-    for id in parts.elements().filter_map(|t| t.attr("id")) {
-        if out.len() >= MAX_TABLES {
-            break;
-        }
-        let Some(rel) = rels
-            .iter()
-            .find(|r| r.id == id && r.mode == TargetMode::Internal)
-        else {
-            continue;
-        };
-        let Some(root) = part(package, &rel.target)? else {
-            continue;
-        };
-        if let Some(table) = table(&root, index) {
-            out.push(table);
-        }
-    }
-    Ok(())
-}
-
-fn table(root: &Element, sheet: usize) -> Option<formula::Table> {
-    let name = root.attr("displayName").or_else(|| root.attr("name"))?;
-    let (a, b) = root.attr("ref")?.split_once(':')?;
-    let (r0, c0) = formula::cell_ref(a)?;
-    let (r1, c1) = formula::cell_ref(b)?;
-    let count = |attr: &str, default: u32| {
-        root.attr(attr)
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(default)
-            .min(1)
-    };
-    let columns: Vec<String> = root
-        .child("tableColumns")
-        .map(|c| {
-            c.elements()
-                .filter(|e| e.name == "tableColumn")
-                .map(|e| unescape(e.attr("name").unwrap_or_default()))
-                .collect()
-        })
-        .unwrap_or_default();
-    Some(formula::Table {
-        name: name.to_string(),
-        sheet,
-        rows: (r0.min(r1), r0.max(r1)),
-        cols: (c0.min(c1), c0.max(c1)),
-        header_rows: count("headerRowCount", 1),
-        totals_rows: count("totalsRowCount", 0),
-        columns,
-        filtered: root.child("autoFilter").is_some_and(filters),
-    })
-}
-
 /// Whether an `<autoFilter>` filters a column: rows it leaves hidden are
 /// filtered out rather than hidden by hand.
 fn filters(filter: &Element) -> bool {
     filter.elements().any(|e| e.name == "filterColumn")
-}
-
-/// `_x000A_` escapes in table column names (line breaks in headers).
-fn unescape(text: &str) -> String {
-    let mut out = String::new();
-    let mut rest = text;
-    while let Some(at) = rest.find("_x") {
-        out.push_str(&rest[..at]);
-        let code = rest.get(at + 2..at + 6);
-        match code
-            .filter(|_| rest.get(at + 6..at + 7) == Some("_"))
-            .and_then(|c| u32::from_str_radix(c, 16).ok())
-            .and_then(char::from_u32)
-        {
-            Some(c) => {
-                out.push(c);
-                rest = &rest[at + 7..];
-            }
-            None => {
-                out.push_str("_x");
-                rest = &rest[at + 2..];
-            }
-        }
-    }
-    out.push_str(rest);
-    out
 }
 
 fn part(package: &Package, name: &str) -> Result<Option<Element>, Error> {
@@ -454,12 +371,6 @@ impl SheetReader<'_> {
         if visible {
             if root.child("legacyDrawingHF").is_some() {
                 self.book.unsupported.insert("header-fields");
-            }
-            if root
-                .child("tableParts")
-                .is_some_and(|t| t.elements().next().is_some())
-            {
-                self.book.unsupported.insert("table-styles");
             }
             if root
                 .child("printOptions")

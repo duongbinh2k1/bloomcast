@@ -1,5 +1,5 @@
 //! What a sheet prints: its print areas, or the range its cells, merged
-//! ranges and charts cover, less hidden rows and columns.
+//! ranges, tables and charts cover, less hidden rows and columns.
 
 use super::formula::Value;
 use super::{Area, Cell, Sheet, Workbook, drawing};
@@ -54,6 +54,11 @@ fn used_area(book: &Workbook, sheet: &Sheet) -> Option<Area> {
                 grow(&mut area, merge.top, merge.left, merge.bottom, merge.right);
             }
         }
+    }
+    // A table's style colours its empty cells too.
+    for table in &sheet.tables {
+        let t = table.area;
+        grow(&mut area, t.top, t.left, t.bottom, t.right);
     }
     // Charts print with the cells under them.
     for chart in &sheet.drawings {
@@ -120,6 +125,7 @@ pub(super) fn prints_something(book: &Workbook, sheet: &Sheet, cols: &[u32], row
             .any(|(&(_, col), cell)| cols.binary_search(&col).is_ok() && shows(book, cell))
     });
     cell_shows
+        || sheet.tables.iter().any(|t| overlaps(&t.area))
         || sheet.merges.iter().any(|m| {
             overlaps(m)
                 && sheet

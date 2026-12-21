@@ -148,7 +148,8 @@ pub struct Format {
     pub number: String,
 }
 
-/// A differential format from a conditional format: only what it sets.
+/// A differential format (of a conditional format or a table style): only
+/// what it sets.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Dxf {
     pub bold: Option<bool>,
@@ -158,8 +159,61 @@ pub struct Dxf {
     pub colour: Option<Rgb>,
     pub fill: Option<Rgb>,
     pub number: Option<String>,
-    /// Sets borders, which are drawn only approximately.
-    pub border: bool,
+    pub border: DxfBorder,
+}
+
+/// The edges a differential format sets: around the range it applies to,
+/// and between its rows (`horizontal`) and columns (`vertical`).
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct DxfBorder {
+    pub left: Option<Edge>,
+    pub right: Option<Edge>,
+    pub top: Option<Edge>,
+    pub bottom: Option<Edge>,
+    pub horizontal: Option<Edge>,
+    pub vertical: Option<Edge>,
+}
+
+impl DxfBorder {
+    pub fn is_set(&self) -> bool {
+        [
+            self.left,
+            self.right,
+            self.top,
+            self.bottom,
+            self.horizontal,
+            self.vertical,
+        ]
+        .iter()
+        .any(Option::is_some)
+    }
+}
+
+impl Dxf {
+    /// Sets what `self` leaves unset from `other` (the first format to set
+    /// a property wins).
+    pub fn or(&mut self, other: &Dxf) {
+        self.bold = self.bold.or(other.bold);
+        self.italic = self.italic.or(other.italic);
+        self.strike = self.strike.or(other.strike);
+        self.underline = self.underline.or(other.underline);
+        self.colour = self.colour.or(other.colour);
+        self.fill = self.fill.or(other.fill);
+        if self.number.is_none() {
+            self.number.clone_from(&other.number);
+        }
+        let (a, b) = (&mut self.border, &other.border);
+        for (edge, from) in [
+            (&mut a.left, b.left),
+            (&mut a.right, b.right),
+            (&mut a.top, b.top),
+            (&mut a.bottom, b.bottom),
+            (&mut a.horizontal, b.horizontal),
+            (&mut a.vertical, b.vertical),
+        ] {
+            *edge = edge.or(from);
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -420,7 +474,7 @@ fn edge(element: &Element, theme: &Theme) -> Edge {
     }
 }
 
-fn dxf(element: &Element, theme: &Theme, number: &dyn Fn(u32) -> String) -> Dxf {
+pub(super) fn dxf(element: &Element, theme: &Theme, number: &dyn Fn(u32) -> String) -> Dxf {
     let font = element.child("font");
     Dxf {
         bold: font.and_then(|f| on(f, "b")),
@@ -445,10 +499,21 @@ fn dxf(element: &Element, theme: &Theme, number: &dyn Fn(u32) -> String) -> Dxf 
                 str::to_string,
             )
         }),
-        border: element.child("border").is_some_and(|b| {
-            b.elements()
-                .any(|e| e.attr("style").is_some_and(|s| s != "none"))
-        }),
+        border: element
+            .child("border")
+            .map(|b| {
+                // An edge given as `none` clears what a format under it set.
+                let edge = |name: &str| b.child(name).map(|e| edge(e, theme));
+                DxfBorder {
+                    left: edge("left"),
+                    right: edge("right"),
+                    top: edge("top"),
+                    bottom: edge("bottom"),
+                    horizontal: edge("horizontal"),
+                    vertical: edge("vertical"),
+                }
+            })
+            .unwrap_or_default(),
     }
 }
 

@@ -98,8 +98,8 @@ impl Gen<'_> {
         Some(format!("table.cell({attrs})[{content}]"))
     }
 
-    /// A cell's format (style `style`), and the differential format of the
-    /// conditional formats that apply to it.
+    /// A cell's format (style `style`, over a table's style), and the
+    /// differential format of the conditional formats that apply to it.
     fn cell_format(
         &mut self,
         index: usize,
@@ -107,7 +107,7 @@ impl Gen<'_> {
         row: u32,
         col: u32,
     ) -> (Format, Option<Dxf>) {
-        let format = self.book.styles.format(style).clone();
+        let format = self.book.cell_format(index, style, row, col).into_owned();
         let dxf = match conditional::formats(self.book, &mut self.evaluator, index, row, col) {
             Ok(d) => d,
             Err(_) => {
@@ -115,7 +115,7 @@ impl Gen<'_> {
                 None
             }
         };
-        if dxf.as_ref().is_some_and(|d| d.border) {
+        if dxf.as_ref().is_some_and(|d| d.border.is_set()) {
             self.approximations.insert("conditional-borders");
         }
         (format, dxf)

@@ -64,15 +64,7 @@ pub fn formats(
             continue;
         }
         if let Some(dxf) = rule.dxf.and_then(|i| book.styles.dxfs.get(i)) {
-            let m = merged.get_or_insert_with(Dxf::default);
-            m.bold = m.bold.or(dxf.bold);
-            m.italic = m.italic.or(dxf.italic);
-            m.strike = m.strike.or(dxf.strike);
-            m.underline = m.underline.or(dxf.underline);
-            m.colour = m.colour.or(dxf.colour);
-            m.fill = m.fill.or(dxf.fill);
-            m.number = m.number.clone().or_else(|| dxf.number.clone());
-            m.border |= dxf.border;
+            merged.get_or_insert_with(Dxf::default).or(dxf);
         }
         if rule.stop {
             break;

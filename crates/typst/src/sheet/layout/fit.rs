@@ -94,7 +94,10 @@ impl Gen<'_> {
             {
                 continue;
             }
-            let format = self.book.styles.format(cell.style).clone();
+            let format = self
+                .book
+                .cell_format(index, cell.style, row, col)
+                .into_owned();
             let dxf = conditional::formats(self.book, &mut self.evaluator, index, row, col)
                 .ok()
                 .flatten();

@@ -2,8 +2,8 @@
 //! (cells with computed formulas, resolved formats, page setup) → Typst
 //! markup laid out as Excel prints it → PDF, in process.
 //!
-//! What this path cannot print as Excel would (charts and pictures, table
-//! styles, most conditional formats, fractions, unknown functions…) is
+//! What this path cannot print as Excel would (some charts and drawings,
+//! most conditional formats, fractions, unknown functions…) is
 //! reported in `Workbook::unsupported`, so `engine=auto` hands the file to
 //! LibreOffice.
 
@@ -19,11 +19,13 @@ mod pages;
 pub(crate) mod parts;
 mod read;
 pub(crate) mod style;
+mod tables;
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use formula::{Book, Evaluator, Expr, Value};
-use style::Styles;
+use style::{Format, Styles};
 
 use crate::Error;
 use crate::drawingml::Theme;
@@ -188,6 +190,8 @@ pub struct Sheet {
     pub drawings: Vec<drawing::SheetDrawing>,
     /// First and last row of the sheet's filter (`<autoFilter>`).
     pub filter: Option<(u32, u32)>,
+    /// Formatted tables with a style.
+    pub tables: Vec<tables::TableLook>,
 }
 
 impl Sheet {
@@ -224,6 +228,22 @@ pub struct Workbook {
     /// Why formulas made the workbook `formulas`: the first few distinct
     /// reasons (a function, a reference, a formula that cannot be read).
     pub formula_problems: Vec<String>,
+}
+
+impl Workbook {
+    /// The format of cell `(row, col)` of sheet `index` with style `style`,
+    /// with the style of a table it is in under it.
+    pub fn cell_format(&self, index: usize, style: usize, row: u32, col: u32) -> Cow<'_, Format> {
+        let format = self.styles.format(style);
+        let table = self
+            .sheets
+            .get(index)
+            .and_then(|s| s.tables.iter().find_map(|t| t.dxf(row, col)));
+        match table {
+            Some(dxf) => Cow::Owned(tables::under(format, self.styles.format(0), &dxf)),
+            None => Cow::Borrowed(format),
+        }
+    }
 }
 
 impl Book for Workbook {
@@ -411,7 +431,9 @@ pub fn describe(feature: &str) -> Option<&'static str> {
         "conditional-formats" => {
             "a conditional format other than a cell value or formula rule (colour scales, data bars, icons…)"
         }
-        "table-styles" => "a formatted table (Insert → Table) with its style",
+        "table-styles" => {
+            "a table style the Typst backend cannot follow (one the workbook names but does not define, banded rows with hidden rows, very many tables)"
+        }
         "header-fields" => "a header or footer showing the date, time, file path or a picture",
         "header-variants" => "a different first-page or even-page header or footer",
         "rotated-text" => "rotated or vertical text in a cell",
