@@ -15,7 +15,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 bloomcast-core.workspace = true
-jni = "0.21"
+jni = "0.22"
 serde_json.workspace = true
 
 # Not the workspace lints: those forbid unsafe code, and the JNI entry
