@@ -2,14 +2,16 @@
 //! results of formulas when it renders a workbook (Excel recalculates on
 //! open), so the PDF needs them computed: arithmetic, comparisons, text
 //! joins, references and ranges across sheets (3-D ranges too), defined
-//! names, table references, array constants, and the functions report
-//! templates use. Anything else is `Unsupported`, so the document goes to
-//! LibreOffice instead of printing a wrong number.
+//! names, table references, array constants, array formulas (one cell or
+//! spread over several, as Excel 365 spills them too), and the functions
+//! report templates use. Anything else is `Unsupported`, so the document
+//! goes to LibreOffice instead of printing a wrong number.
 
 use std::collections::HashMap;
 
 use super::numfmt;
 
+mod array;
 mod functions;
 mod parse;
 mod reference;
@@ -53,7 +55,13 @@ pub enum Expr {
     Ref(Ref),
     /// Inclusive corners; whole rows or columns use `u32::MAX`.
     Range(Ref, Ref),
-    Name(String),
+    /// A defined name, maybe of one sheet (`Defines!Rate`).
+    Name {
+        name: String,
+        sheet: Option<String>,
+    },
+    /// The cells two references share (`B2:D4 C3:E5`).
+    Intersect(Box<Expr>, Box<Expr>),
     Neg(Box<Expr>),
     Percent(Box<Expr>),
     Binary(Op, Box<Expr>, Box<Expr>),
@@ -84,12 +92,36 @@ pub enum Op {
     Ge,
 }
 
+/// A cell of an array formula (`{=…}`, or a dynamic array spilled): the
+/// formula sits in the `anchor` cell, whose result fills the range.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ArrayCell {
+    pub anchor: (u32, u32),
+}
+
+/// What a cell holds, as the evaluator needs it.
+pub enum Content<'a> {
+    /// A stored value (or a formula already computed).
+    Value(Value),
+    Formula(&'a Expr),
+    /// A cell of an array formula.
+    Array(ArrayCell),
+}
+
 /// What the evaluator reads cells and names from.
 pub trait Book {
     fn sheet(&self, name: &str) -> Option<usize>;
     /// The stored (non-formula) value of a cell.
     fn value(&self, sheet: usize, row: u32, col: u32) -> Value;
     fn formula(&self, sheet: usize, row: u32, col: u32) -> Option<&Expr>;
+    /// What a cell holds; a book with array formulas says which cells
+    /// they fill.
+    fn content(&self, sheet: usize, row: u32, col: u32) -> Content<'_> {
+        match self.formula(sheet, row, col) {
+            Some(formula) if !self.computed() => Content::Formula(formula),
+            _ => Content::Value(self.value(sheet, row, col)),
+        }
+    }
     /// A defined name's formula text, for `sheet` (local names first).
     fn name(&self, name: &str, sheet: usize) -> Option<&str>;
     /// Last used row and column of a sheet (bounds whole rows and columns).
@@ -141,8 +173,14 @@ pub struct Evaluator<'a, B: Book> {
     running: Vec<(usize, u32, u32)>,
     /// Names and `INDIRECT`s being resolved, one inside the other.
     names: usize,
+    /// Results of array formulas, by sheet and anchor cell.
+    arrays: HashMap<(usize, u32, u32), Arg>,
+    /// Evaluating as an array formula does: references give all their
+    /// cells and functions taking a value take each one (see `array.rs`).
+    array_mode: bool,
 }
 
+#[derive(Debug, Clone)]
 enum Arg {
     Scalar(Value),
     /// Values row by row, and the number of columns.
@@ -158,6 +196,8 @@ impl<'a, B: Book> Evaluator<'a, B> {
             done: HashMap::new(),
             running: Vec::new(),
             names: 0,
+            arrays: HashMap::new(),
+            array_mode: false,
         }
     }
 
@@ -167,10 +207,28 @@ impl<'a, B: Book> Evaluator<'a, B> {
         if let Some(v) = self.done.get(&key) {
             return Ok(v.clone());
         }
-        let formula = match self.book.formula(sheet, row, col) {
-            Some(formula) if !self.book.computed() => formula,
-            _ => return Ok(self.book.value(sheet, row, col)),
+        let value = match self.book.content(sheet, row, col) {
+            Content::Value(value) => return Ok(value),
+            Content::Array(array) => self.array_cell(sheet, (row, col), array)?,
+            Content::Formula(formula) => self.running(key, |ev| {
+                ev.in_mode(false, |ev| ev.scalar(formula, sheet, (row, col)))
+            })?,
         };
+        let value = match value {
+            Value::Empty => Value::Number(0.0),
+            v => v,
+        };
+        self.done.insert(key, value.clone());
+        Ok(value)
+    }
+
+    /// Runs `f`, the formula of cell `key`, failing on a circle of
+    /// formulas or one chain too deep.
+    fn running<T>(
+        &mut self,
+        key: (usize, u32, u32),
+        f: impl FnOnce(&mut Self) -> Res<T>,
+    ) -> Res<T> {
         if self.running.contains(&key) {
             return Err(Unsupported("circular reference".to_string()));
         }
@@ -180,15 +238,9 @@ impl<'a, B: Book> Evaluator<'a, B> {
             ));
         }
         self.running.push(key);
-        let result = self.scalar(formula, sheet, (row, col));
+        let result = f(self);
         self.running.pop();
-        let value = result?;
-        let value = match value {
-            Value::Empty => Value::Number(0.0),
-            v => v,
-        };
-        self.done.insert(key, value.clone());
-        Ok(value)
+        result
     }
 
     /// Evaluates an expression in the cell at `at` of `sheet` (for
@@ -222,6 +274,8 @@ impl<'a, B: Book> Evaluator<'a, B> {
                 self.cell(s, r.row, r.col)
             }
             e if is_reference(e) => match self.target(e, sheet, at)? {
+                // An array formula takes every cell: one value is a cell.
+                Target::Area(area) if self.array_mode => single(self.area(&area)?),
                 Target::Area(area) => self.intersect(&area, at),
                 Target::Value(arg) => single(arg),
             },
@@ -290,9 +344,13 @@ impl<'a, B: Book> Evaluator<'a, B> {
                 let b = self.arg(b, sheet, at)?;
                 zip(a, b, |x, y| binary(*op, x, y))?
             }
-            Expr::Call(name, args) => Arg::Scalar(self.call(name, args, sheet, at)?),
+            Expr::Call(name, args) => self.call_arg(name, args, sheet, at)?,
             // References are matched above.
-            Expr::Ref(_) | Expr::Range(..) | Expr::Name(_) | Expr::Table(_) => {
+            Expr::Ref(_)
+            | Expr::Range(..)
+            | Expr::Name { .. }
+            | Expr::Intersect(..)
+            | Expr::Table(_) => {
                 unreachable!("references are resolved above")
             }
         })
@@ -338,14 +396,35 @@ fn zip(a: Arg, b: Arg, f: impl Fn(&Value, &Value) -> Value) -> Res<Arg> {
     if let (Arg::Scalar(x), Arg::Scalar(y)) = (&a, &b) {
         return Ok(Arg::Scalar(f(x, y)));
     }
-    let (sa, sb) = (shape(&a), shape(&b));
-    let (rows, cols) = (sa.0.max(sb.0), sa.1.max(sb.1));
+    let (rows, cols) = spread(&[&a, &b])?;
+    let mut out = Vec::with_capacity(rows * cols);
+    for r in 0..rows {
+        for c in 0..cols {
+            out.push(f(&element(&a, r, c), &element(&b, r, c)));
+        }
+    }
+    Ok(Arg::Range(out, cols))
+}
+
+/// The rows and columns arrays take together: the largest of each.
+fn spread(args: &[&Arg]) -> Res<(usize, usize)> {
+    let (rows, cols) = args
+        .iter()
+        .map(|a| shape(a))
+        .fold((1, 1), |(r, c), (h, w)| (r.max(h), c.max(w)));
     if rows.saturating_mul(cols) > 1_000_000 {
         return Err(Unsupported("array too large".to_string()));
     }
-    let item = |arg: &Arg, (h, w): (usize, usize), r: usize, c: usize| match arg {
+    Ok((rows, cols))
+}
+
+/// Cell `(r, c)` of an array spread to a larger one: a single row or
+/// column repeats, cells past the end are `#N/A`.
+fn element(arg: &Arg, r: usize, c: usize) -> Value {
+    match arg {
         Arg::Scalar(v) => v.clone(),
         Arg::Range(values, _) => {
+            let (h, w) = shape(arg);
             let r = if h == 1 { 0 } else { r };
             let c = if w == 1 { 0 } else { c };
             if r < h && c < w {
@@ -354,14 +433,7 @@ fn zip(a: Arg, b: Arg, f: impl Fn(&Value, &Value) -> Value) -> Res<Arg> {
                 Value::Error("#N/A")
             }
         }
-    };
-    let mut out = Vec::with_capacity(rows * cols);
-    for r in 0..rows {
-        for c in 0..cols {
-            out.push(f(&item(&a, sa, r, c), &item(&b, sb, r, c)));
-        }
     }
-    Ok(Arg::Range(out, cols))
 }
 
 #[cfg(test)]

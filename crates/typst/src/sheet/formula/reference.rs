@@ -1,7 +1,7 @@
 //! References resolved to areas: cells and ranges, 3-D ranges across
 //! sheets (`Jan:Mar!B2`), defined names, table references (`Sales[Qty]`,
-//! `[@Qty]`) and the functions that return a reference (`INDIRECT`,
-//! `OFFSET`).
+//! `[@Qty]`), intersections (`B2:D4 C3:E5`) and the functions that return
+//! a reference (`INDIRECT`, `OFFSET`).
 
 use super::*;
 
@@ -111,7 +111,11 @@ pub(super) fn returns_reference(name: &str) -> bool {
 
 pub(super) fn is_reference(expr: &Expr) -> bool {
     match expr {
-        Expr::Ref(_) | Expr::Range(..) | Expr::Name(_) | Expr::Table(_) => true,
+        Expr::Ref(_)
+        | Expr::Range(..)
+        | Expr::Name { .. }
+        | Expr::Intersect(..)
+        | Expr::Table(_) => true,
         Expr::Call(name, _) => returns_reference(name),
         _ => false,
     }
@@ -142,7 +146,14 @@ impl<B: Book> Evaluator<'_, B> {
                     cols: (lo(a.col, b.col), hi(a.col, b.col, last_col)),
                 }
             }
-            Expr::Name(name) => return self.name_target(name, sheet, at),
+            Expr::Name { name, sheet: of } => {
+                let scope = match of {
+                    Some(of) => self.sheet_named(of)?,
+                    None => sheet,
+                };
+                return self.name_target(name, scope, sheet, at);
+            }
+            Expr::Intersect(a, b) => return self.intersection(a, b, sheet, at),
             Expr::Table(t) => match self.table_area(t, sheet, at)? {
                 Ok(area) => area,
                 Err(e) => return Ok(Target::Value(Arg::Scalar(e))),
@@ -223,8 +234,41 @@ impl<B: Book> Evaluator<'_, B> {
         result
     }
 
-    fn name_target(&mut self, name: &str, sheet: usize, at: (u32, u32)) -> Res<Target> {
-        let Some(text) = self.book.name(name, sheet) else {
+    /// The cells two references share; `#NULL!` when none.
+    fn intersection(&mut self, a: &Expr, b: &Expr, sheet: usize, at: (u32, u32)) -> Res<Target> {
+        let (a, b) = match (self.target(a, sheet, at)?, self.target(b, sheet, at)?) {
+            (Target::Area(a), Target::Area(b)) => (a, b),
+            (Target::Value(Arg::Scalar(Value::Error(e))), _)
+            | (_, Target::Value(Arg::Scalar(Value::Error(e)))) => {
+                return Ok(Target::Value(Arg::Scalar(Value::Error(e))));
+            }
+            _ => return Ok(Target::Value(Arg::Scalar(Value::Error("#VALUE!")))),
+        };
+        fn overlap<T: Ord>(x: (T, T), y: (T, T)) -> (T, T) {
+            (x.0.max(y.0), x.1.min(y.1))
+        }
+        let area = Area {
+            sheets: overlap(a.sheets, b.sheets),
+            rows: overlap(a.rows, b.rows),
+            cols: overlap(a.cols, b.cols),
+        };
+        if area.sheets.0 > area.sheets.1 || area.rows.0 > area.rows.1 || area.cols.0 > area.cols.1 {
+            return Ok(Target::Value(Arg::Scalar(Value::Error("#NULL!"))));
+        }
+        Ok(Target::Area(area))
+    }
+
+    /// What a defined name refers to, looked up on sheet `scope` (its own
+    /// names first) and evaluated for the formula's cell; a name the
+    /// workbook does not define is `#NAME?`, as in Excel.
+    fn name_target(
+        &mut self,
+        name: &str,
+        scope: usize,
+        sheet: usize,
+        at: (u32, u32),
+    ) -> Res<Target> {
+        let Some(text) = self.book.name(name, scope) else {
             // A table's name alone is its data.
             if self.book.table(name).is_some() {
                 let whole = TableRef {
@@ -234,7 +278,7 @@ impl<B: Book> Evaluator<'_, B> {
                 };
                 return self.target(&Expr::Table(whole), sheet, at);
             }
-            return Err(Unsupported(format!("name {name}")));
+            return Ok(Target::Value(Arg::Scalar(Value::Error("#NAME?"))));
         };
         let parsed = parse(text, (0, 0))?;
         self.nested(|ev| ev.target(&parsed, sheet, at))
@@ -311,7 +355,7 @@ impl<B: Book> Evaluator<'_, B> {
         let known =
             |name: &str| self.book.name(name, sheet).is_some() || self.book.table(name).is_some();
         let reference = match parse(text.trim(), (0, 0)) {
-            Ok(Expr::Name(name)) if !known(&name) => None,
+            Ok(Expr::Name { name, sheet: None }) if !known(&name) => None,
             Ok(expr) if is_reference(&expr) => Some(expr),
             _ => None,
         };

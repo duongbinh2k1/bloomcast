@@ -17,6 +17,8 @@ pub(super) enum Tok {
     Close,
     Comma,
     Colon,
+    /// A space between two references: their intersection.
+    Intersect,
 }
 
 const ERRORS: [&str; 7] = [
@@ -41,7 +43,15 @@ pub(super) fn tokenize(text: &str) -> Result<Vec<Tok>, Unsupported> {
     while i < chars.len() {
         let c = chars[i];
         match c {
-            ' ' | '\n' | '\r' | '\t' => i += 1,
+            ' ' | '\n' | '\r' | '\t' => {
+                while chars.get(i).is_some_and(|c| c.is_whitespace()) {
+                    i += 1;
+                }
+                if ends_reference(out.last()) && chars.get(i).is_some_and(|&c| starts_reference(c))
+                {
+                    out.push(Tok::Intersect);
+                }
+            }
             '(' => {
                 out.push(Tok::Open);
                 i += 1;
@@ -223,6 +233,17 @@ pub(super) fn tokenize(text: &str) -> Result<Vec<Tok>, Unsupported> {
         }
     }
     Ok(out)
+}
+
+/// Whether a token can end a reference, so a space after it may be the
+/// intersection operator.
+fn ends_reference(token: Option<&Tok>) -> bool {
+    matches!(token, Some(Tok::Word(..) | Tok::Close | Tok::Table(_)))
+}
+
+/// Whether a character can start a reference after an intersection.
+fn starts_reference(c: char) -> bool {
+    c.is_alphanumeric() || matches!(c, '$' | '\'' | '(' | '_' | '[')
 }
 
 /// `[1]Sheet1!A1`: a reference to another workbook.
@@ -582,10 +603,21 @@ impl Parser<'_> {
                 inner
             });
         }
-        let mut expr = self.primary()?;
+        let mut expr = self.intersection()?;
         while self.op(&["%"]).is_some() {
             self.at += 1;
             expr = Expr::Percent(Box::new(expr));
+        }
+        Ok(expr)
+    }
+
+    /// References and the cells they share (`B2:D4 C3:E5`).
+    fn intersection(&mut self) -> Result<Expr, Unsupported> {
+        let mut expr = self.primary()?;
+        while self.peek() == Some(&Tok::Intersect) {
+            self.at += 1;
+            let other = self.primary()?;
+            expr = Expr::Intersect(Box::new(expr), Box::new(other));
         }
         Ok(expr)
     }
@@ -670,8 +702,14 @@ impl Parser<'_> {
         }
         match first {
             Some(r) if r.row != u32::MAX && r.col != u32::MAX => Ok(Expr::Ref(r)),
-            // A column or row alone is a name (`aaa`), as older files allow.
-            _ if sheet.is_none() => Ok(Expr::Name(word)),
+            // A cell moved off the sheet (a shared or conditional formula
+            // copied past its edge), which Excel wraps around.
+            None if is_cell_address(&word) => {
+                Err(Unsupported("a reference moved off the sheet".into()))
+            }
+            // A word that is no cell is a name (a column or row alone, as
+            // `aaa`, too, as older files allow), maybe of one sheet.
+            _ if is_name(&word) => Ok(Expr::Name { name: word, sheet }),
             _ => Err(self.bad()),
         }
     }
@@ -715,6 +753,22 @@ impl Parser<'_> {
         };
         Some(Ref { sheet, row, col })
     }
+}
+
+/// Whether a word is written as one cell (`B14`, `$B$14`), wherever that
+/// cell is.
+fn is_cell_address(word: &str) -> bool {
+    let word = word.trim_start_matches('$');
+    let letters = word
+        .find(|c: char| !c.is_ascii_alphabetic())
+        .unwrap_or(word.len());
+    let digits = word[letters..].trim_start_matches('$');
+    (1..=3).contains(&letters) && !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// Whether a word can be a defined name: a letter, `_` or `\\` first.
+fn is_name(word: &str) -> bool {
+    word.starts_with(|c: char| c.is_alphabetic() || c == '_' || c == '\\')
 }
 
 pub(super) fn moved(n: u32, by: i64) -> Option<u32> {

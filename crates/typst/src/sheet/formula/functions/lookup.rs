@@ -28,10 +28,55 @@ fn sheet_prefix(name: &str) -> String {
     }
 }
 
+/// How `XLOOKUP`/`XMATCH` search their keys (`search_mode`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Search {
+    /// One by one, from the start or the end (1, -1).
+    Linear { reverse: bool },
+    /// By halves, over keys sorted ascending or descending (2, -2).
+    Binary { descending: bool },
+}
+
 /// Where `XLOOKUP`/`XMATCH` find `wanted` among `keys`: `mode` 0 exact,
-/// -1 exact or next smaller, 1 exact or next larger, 2 wildcards;
-/// `reverse` searches from the end.
-fn find(wanted: &Value, keys: &[Value], mode: i64, reverse: bool) -> Option<usize> {
+/// -1 exact or next smaller, 1 exact or next larger, 2 wildcards.
+fn find(wanted: &Value, keys: &[Value], mode: i64, search: Search) -> Option<usize> {
+    match search {
+        Search::Binary { descending } if mode != 2 => bisect(wanted, keys, mode, descending),
+        Search::Binary { .. } => scan(wanted, keys, mode, false),
+        Search::Linear { reverse } => scan(wanted, keys, mode, reverse),
+    }
+}
+
+/// A binary search as Excel makes it: halving whatever the keys hold, so
+/// keys out of order give the key Excel finds, not the best one.
+fn bisect(wanted: &Value, keys: &[Value], mode: i64, descending: bool) -> Option<usize> {
+    use std::cmp::Ordering;
+    let (mut lo, mut hi) = (0, keys.len());
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        let order = compare(&keys[mid], wanted);
+        match if descending { order.reverse() } else { order } {
+            Ordering::Equal => return Some(mid),
+            Ordering::Less => lo = mid + 1,
+            Ordering::Greater => hi = mid,
+        }
+    }
+    // `lo` is where `wanted` would go: the next key along, or the one before.
+    let (after, before) = ((lo < keys.len()).then_some(lo), lo.checked_sub(1));
+    let (larger, smaller) = if descending {
+        (before, after)
+    } else {
+        (after, before)
+    };
+    match mode {
+        1 => larger,
+        -1 => smaller,
+        _ => None,
+    }
+}
+
+/// A search key by key, from the start or the end.
+fn scan(wanted: &Value, keys: &[Value], mode: i64, reverse: bool) -> Option<usize> {
     let order: Vec<usize> = if reverse {
         (0..keys.len()).rev().collect()
     } else {
@@ -77,6 +122,71 @@ fn find(wanted: &Value, keys: &[Value], mode: i64, reverse: bool) -> Option<usiz
             best
         }
     }
+}
+
+/// How `XLOOKUP`/`XMATCH` search; None for a match or search mode they
+/// do not have.
+fn search_mode(mode: i64, search: i64) -> Option<Search> {
+    if !(-1..=2).contains(&mode) {
+        return None;
+    }
+    Some(match search {
+        1 | -1 => Search::Linear {
+            reverse: search < 0,
+        },
+        2 | -2 => Search::Binary {
+            descending: search < 0,
+        },
+        _ => return None,
+    })
+}
+
+/// `XLOOKUP`: the result in the row (or column) of the key found, a whole
+/// row (or column) of a wider result array.
+fn xlookup<B: Book>(c: &mut Call<'_, '_, B>) -> Res<Arg> {
+    c.count(3..=6)?;
+    let wanted = c.scalar(0)?;
+    let (keys, key_cols) = cells(c.arg(1)?);
+    let mode = match c.num_or(4, 0.0)? {
+        Ok(n) => n as i64,
+        Err(e) => return Ok(Arg::Scalar(e)),
+    };
+    let search = match c.num_or(5, 1.0)? {
+        Ok(n) => n as i64,
+        Err(e) => return Ok(Arg::Scalar(e)),
+    };
+    let Some(search) = search_mode(mode, search) else {
+        return Ok(Arg::Scalar(Value::Error("#VALUE!")));
+    };
+    let Some(i) = find(&wanted, &keys, mode, search) else {
+        return Ok(Arg::Scalar(if c.missing(3) {
+            Value::Error("#N/A")
+        } else {
+            c.scalar(3)?
+        }));
+    };
+    let (results, cols) = cells(c.arg(2)?);
+    let rows = results.len().checked_div(cols).unwrap_or(0);
+    // Keys down a column take a row of results; keys along a row a column.
+    let across = key_cols > 1;
+    Ok(if !across && rows == keys.len() {
+        Arg::Range(results[i * cols..(i + 1) * cols].to_vec(), cols)
+    } else if across && cols == keys.len() {
+        Arg::Range(
+            (0..rows).map(|r| results[r * cols + i].clone()).collect(),
+            1,
+        )
+    } else {
+        Arg::Scalar(Value::Error("#VALUE!"))
+    })
+}
+
+/// The functions here returning arrays.
+pub(super) fn call_array<B: Book>(c: &mut Call<'_, '_, B>) -> Res<Option<Arg>> {
+    Ok(match c.name {
+        "XLOOKUP" => Some(xlookup(c)?),
+        _ => None,
+    })
 }
 
 pub(super) fn call<B: Book>(c: &mut Call<'_, '_, B>) -> Res<Option<Value>> {
@@ -155,34 +265,25 @@ pub(super) fn call<B: Book>(c: &mut Call<'_, '_, B>) -> Res<Option<Value>> {
                 None => Value::Error("#N/A"),
             }
         }
-        "XLOOKUP" | "XMATCH" => {
-            let xlookup = c.name == "XLOOKUP";
-            c.count(if xlookup { 3..=6 } else { 2..=4 })?;
+        "XMATCH" => {
+            c.count(2..=4)?;
             let wanted = c.scalar(0)?;
             let (keys, _) = cells(c.arg(1)?);
-            let (mode_at, search_at) = if xlookup { (4, 5) } else { (2, 3) };
-            let mode = ok!(c.num_or(mode_at, 0.0)?) as i64;
-            let search = ok!(c.num_or(search_at, 1.0)?) as i64;
-            if !(-1..=2).contains(&mode) || ![1, -1, 2, -2].contains(&search) {
-                return Ok(Some(Value::Error("#VALUE!")));
-            }
-            let found = find(&wanted, &keys, mode, search < 0);
-            if !xlookup {
-                return Ok(Some(
-                    found.map_or(Value::Error("#N/A"), |i| Value::Number(i as f64 + 1.0)),
-                ));
-            }
-            let (results, _) = cells(c.arg(2)?);
-            match found {
-                None if !c.missing(3) => c.scalar(3)?,
-                None => Value::Error("#N/A"),
-                // One column or row of results, as long as the keys.
-                Some(i) if results.len() == keys.len() => results[i].clone(),
-                Some(_) => {
-                    return Err(Unsupported("XLOOKUP returning several values".to_string()));
-                }
+            let mode = ok!(c.num_or(2, 0.0)?) as i64;
+            let search = ok!(c.num_or(3, 1.0)?) as i64;
+            match search_mode(mode, search) {
+                None => Value::Error("#VALUE!"),
+                Some(search) => find(&wanted, &keys, mode, search)
+                    .map_or(Value::Error("#N/A"), |i| Value::Number(i as f64 + 1.0)),
             }
         }
+        "XLOOKUP" => match xlookup(c)? {
+            Arg::Scalar(v) => v,
+            Arg::Range(values, _) if values.len() == 1 => values[0].clone(),
+            Arg::Range(..) => {
+                return Err(Unsupported("XLOOKUP returning several values".to_string()));
+            }
+        },
         "SINGLE" => {
             c.count(1..=1)?;
             c.scalar(0)?

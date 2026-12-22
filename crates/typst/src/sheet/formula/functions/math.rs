@@ -60,6 +60,11 @@ pub(super) fn call<B: Book>(c: &mut Call<'_, '_, B>) -> Res<Option<Value>> {
                 number(x.ln() / base.ln())
             }
         }
+        "DELTA" => {
+            c.count(1..=2)?;
+            let (a, b) = (ok!(c.num(0)?), ok!(c.num_or(1, 0.0)?));
+            Value::Number(if a == b { 1.0 } else { 0.0 })
+        }
         "ATAN2" => {
             c.count(2..=2)?;
             let (x, y) = (ok!(c.num(0)?), ok!(c.num(1)?));

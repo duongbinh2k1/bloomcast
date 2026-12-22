@@ -4,16 +4,21 @@
 use super::*;
 
 mod args;
+mod arrays;
 mod date;
 mod finance;
+mod lift;
 mod lookup;
 mod math;
+mod matrix;
 mod stats;
 mod text;
 
 use args::Call;
+pub(super) use arrays::returns_array;
 use date::MAX_DATE_PART;
 pub(super) use date::serial;
+pub(super) use lift::value_params;
 
 impl<B: Book> Evaluator<'_, B> {
     pub(super) fn call(
@@ -80,7 +85,10 @@ impl<B: Book> Evaluator<'_, B> {
                 aggregate(f, &rest)
             }
             "SUMPRODUCT" => {
-                let args = self.values(args, sheet, at)?;
+                let args = args
+                    .iter()
+                    .map(|a| self.array_arg(a, sheet, at))
+                    .collect::<Res<Vec<Arg>>>()?;
                 let arrays: Vec<Vec<Value>> = args
                     .into_iter()
                     .map(|a| match a {
@@ -611,6 +619,7 @@ impl<B: Book> Evaluator<'_, B> {
                     date::call,
                     lookup::call,
                     finance::call,
+                    matrix::call,
                 ] {
                     if let Some(value) = kind(&mut call)? {
                         return Ok(value);

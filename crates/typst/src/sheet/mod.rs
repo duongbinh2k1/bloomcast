@@ -75,6 +75,9 @@ pub struct Cell {
     /// The stored value, or after `evaluate` the formula's result.
     pub value: Value,
     pub formula: Option<Expr>,
+    /// The array formula spread over this cell, if any (its formula is in
+    /// the anchor cell).
+    pub array: Option<formula::ArrayCell>,
     /// Rich text (several runs with their own fonts).
     pub runs: Option<Vec<Run>>,
 }
@@ -269,6 +272,23 @@ impl Book for Workbook {
             .as_ref()
     }
 
+    fn content(&self, sheet: usize, row: u32, col: u32) -> formula::Content<'_> {
+        use formula::Content;
+        let Some(cell) = self
+            .sheets
+            .get(sheet)
+            .and_then(|s| s.cells.get(&(row, col)))
+        else {
+            return Content::Value(Value::Empty);
+        };
+        match (&cell.array, &cell.formula) {
+            _ if self.evaluated => Content::Value(cell.value.clone()),
+            (Some(array), _) => Content::Array(*array),
+            (None, Some(formula)) => Content::Formula(formula),
+            (None, None) => Content::Value(cell.value.clone()),
+        }
+    }
+
     fn name(&self, name: &str, sheet: usize) -> Option<&str> {
         let key = name.to_lowercase();
         self.names
@@ -355,7 +375,7 @@ impl Workbook {
             let mut evaluator = Evaluator::new(&*self);
             'sheets: for (index, sheet) in self.sheets.iter().enumerate() {
                 for (&(row, col), cell) in &sheet.cells {
-                    if cell.formula.is_none() {
+                    if cell.formula.is_none() && cell.array.is_none() {
                         continue;
                     }
                     match evaluator.cell(index, row, col) {

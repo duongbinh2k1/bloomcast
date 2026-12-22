@@ -71,6 +71,12 @@ impl<'c, 'a, B: Book> Call<'c, 'a, B> {
         self.ev.arg(&self.args[i], self.sheet, self.at)
     }
 
+    /// Argument `i` evaluated in array mode, as functions taking arrays
+    /// (`SUMPRODUCT`, `MMULT`…) evaluate theirs.
+    pub fn array(&mut self, i: usize) -> Res<Arg> {
+        self.ev.array_arg(&self.args[i], self.sheet, self.at)
+    }
+
     /// Arguments `i..` as values or arrays.
     pub fn rest(&mut self, i: usize) -> Res<Vec<Arg>> {
         self.ev.values(&self.args[i..], self.sheet, self.at)

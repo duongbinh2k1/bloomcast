@@ -113,6 +113,7 @@ pub fn workbook(xlsx: &[u8], fonts: &FontSet) -> Result<Workbook, Error> {
             mdw,
             masters: HashMap::new(),
             followers: Vec::new(),
+            arrays: Vec::new(),
             text_bytes: &mut text_bytes,
         };
         let mut sheet = reader.sheet(&xml, name, visible);
@@ -279,6 +280,8 @@ struct SheetReader<'a> {
     /// cell and text, and the cells that follow them.
     masters: HashMap<String, (u32, u32, String)>,
     followers: Vec<(String, u32, u32)>,
+    /// Array formulas of the sheet being read: their cell and range.
+    arrays: Vec<(u32, u32, Area)>,
     /// Text in the cells read so far, across sheets (see
     /// [`MAX_CELL_TEXT_BYTES`]); past it, text is no longer copied.
     text_bytes: &'a mut usize,
@@ -421,6 +424,7 @@ impl SheetReader<'_> {
             }
         }
         self.shared_formulas(sheet);
+        self.array_formulas(sheet);
     }
 
     fn cell(&mut self, c: &Element, row: u32, col: u32, visible: bool) -> Cell {
@@ -481,6 +485,12 @@ impl SheetReader<'_> {
                     text,
                 )),
                 Some("dataTable") => Some(Pending::Unsupported),
+                Some("array") if !text.trim().is_empty() => {
+                    if let Some(area) = f.attr("ref").and_then(Area::parse) {
+                        self.arrays.push((row, col, area));
+                    }
+                    Some(Pending::Plain(text))
+                }
                 _ if text.trim().is_empty() => None,
                 _ => Some(Pending::Plain(text)),
             }
@@ -509,6 +519,7 @@ impl SheetReader<'_> {
             style,
             value,
             formula: parsed,
+            array: None,
             runs,
         }
     }
@@ -548,6 +559,25 @@ impl SheetReader<'_> {
             let parsed = self.parse_shifted(text, shift);
             if let Some(cell) = sheet.cells.get_mut(&(row, col)) {
                 cell.formula = parsed;
+            }
+        }
+    }
+
+    /// Marks the cells each array formula of the sheet fills, its own
+    /// first: their values come from its result.
+    fn array_formulas(&mut self, sheet: &mut Sheet) {
+        for (row, col, area) in std::mem::take(&mut self.arrays) {
+            let array = formula::ArrayCell { anchor: (row, col) };
+            if let Some(cell) = sheet.cells.get_mut(&(row, col)) {
+                cell.array = Some(array);
+            }
+            let (bottom, right) = (area.bottom.max(row), area.right.max(col));
+            for (&(r, c), cell) in sheet.cells.range_mut((row, 0)..=(bottom, u32::MAX)) {
+                let inside = (col..=right).contains(&c) && (r, c) != (row, col);
+                // A cell of another array formula keeps its own.
+                if inside && cell.formula.is_none() && cell.array.is_none() {
+                    cell.array = Some(array);
+                }
             }
         }
     }

@@ -8,6 +8,8 @@ struct Fake {
     cells: HashMap<(u32, u32), Value>,
     formulas: HashMap<(u32, u32), Expr>,
     tables: Vec<Table>,
+    /// Cells of array formulas.
+    arrays: HashMap<(u32, u32), ArrayCell>,
 }
 
 impl Book for Fake {
@@ -23,9 +25,20 @@ impl Book for Fake {
         }
         self.formulas.get(&(row, col))
     }
-    fn name(&self, name: &str, _: usize) -> Option<&str> {
+    fn content(&self, sheet: usize, row: u32, col: u32) -> Content<'_> {
+        match self.arrays.get(&(row, col)) {
+            Some(array) if sheet == 0 => Content::Array(*array),
+            _ => match self.formula(sheet, row, col) {
+                Some(formula) => Content::Formula(formula),
+                None => Content::Value(self.value(sheet, row, col)),
+            },
+        }
+    }
+    fn name(&self, name: &str, sheet: usize) -> Option<&str> {
         match name {
             "Rate" => Some("S!$B$1"),
+            // A name of sheet T2 only.
+            "Local" if sheet == 1 => Some("S!$B$1*2"),
             "Loop" => Some("Loop+1"),
             "Again" => Some("Again"),
             _ => None,
@@ -81,7 +94,22 @@ fn book(cells: &[(&str, Value)], formulas: &[(&str, &str)]) -> Fake {
             columns: vec!["Item".into(), "Qty".into(), "Unit price".into()],
             filtered: true,
         }],
+        arrays: HashMap::new(),
     }
+}
+
+/// `book` with the array formula `formula` entered on `range`.
+fn with_array(mut b: Fake, range: &str, formula: &str) -> Fake {
+    let (first, last) = range.split_once(':').unwrap();
+    let (first, last) = (cell_ref(first).unwrap(), cell_ref(last).unwrap());
+    b.formulas.insert(first, parse(formula, (0, 0)).unwrap());
+    let array = ArrayCell { anchor: first };
+    for r in first.0..=last.0 {
+        for c in first.1..=last.1 {
+            b.arrays.insert((r, c), array);
+        }
+    }
+    b
 }
 
 fn eval(book: &Fake, at: &str) -> Value {
@@ -192,7 +220,10 @@ fn unknown_functions_and_cycles_are_unsupported() {
         parse("aaa*2", (0, 0)),
         Ok(Expr::Binary(
             Op::Mul,
-            Box::new(Expr::Name("aaa".into())),
+            Box::new(Expr::Name {
+                name: "aaa".into(),
+                sheet: None,
+            }),
             Box::new(Expr::Number(2.0))
         ))
     );
@@ -466,4 +497,138 @@ fn hostile_arguments_give_errors_not_panics() {
     // A whole row or column of a 2-D range is an array: refused.
     let b = book(&[], &[("H1", "INDEX({1,2;3,4},0,2)")]);
     assert!(try_eval(&b, "H1").is_err());
+}
+
+#[test]
+fn array_formulas_fill_their_cells() {
+    let numbers = [("A1", N(1.0)), ("A2", N(2.0)), ("A3", N(3.0))];
+    let b = with_array(book(&numbers, &[]), "C1:C3", "A1:A3*10");
+    for (at, n) in [("C1", 10.0), ("C2", 20.0), ("C3", 30.0)] {
+        assert_eq!(eval(&b, at), N(n), "{at}");
+    }
+    // A range larger than the result: a single row repeats, more is #N/A.
+    let b = with_array(book(&numbers, &[]), "D1:E4", "TRANSPOSE(A1:A3)");
+    assert_eq!(eval(&b, "D1"), N(1.0));
+    assert_eq!(eval(&b, "E3"), N(2.0));
+    let b = with_array(book(&numbers, &[]), "D1:D4", "A1:A3");
+    assert_eq!(eval(&b, "D4"), Value::Error("#N/A"));
+    // One cell: every reference taken whole, functions lifted over it.
+    let b = with_array(book(&numbers, &[]), "C5:C5", "SUM(IF(A1:A3>1,A1:A3))");
+    assert_eq!(eval(&b, "C5"), N(5.0));
+    let b = with_array(book(&numbers, &[]), "C5:C5", "SUM(ROW(A1:A3))");
+    assert_eq!(eval(&b, "C5"), N(6.0));
+    // In an ordinary formula, `A1:A3>1` takes the cell in the row.
+    let b = book(&numbers, &[("B2", "IF(A1:A3>1,\"big\",\"small\")")]);
+    assert_eq!(eval(&b, "B2"), Value::Text("big".into()));
+    // A function given a range where it takes a value, in array mode, is
+    // lifted rather than given one cell.
+    let b = with_array(book(&numbers, &[]), "C1:C1", "LEN(A1:A3)");
+    assert_eq!(eval(&b, "C1"), N(1.0));
+    let b = with_array(book(&numbers, &[]), "C1:C1", "LEFT(A1:A3,1)&\"\"");
+    assert_eq!(eval(&b, "C1"), Value::Text("1".into()));
+}
+
+#[test]
+fn arrays_lift_functions_taking_values() {
+    let words = [
+        ("A1", Value::Text("bar".into())),
+        ("B1", Value::Text("foo".into())),
+        ("C1", Value::Text("baz".into())),
+        ("D1", Value::Text("bar".into())),
+    ];
+    let b = book(
+        &words,
+        &[
+            ("A3", "SUM(COUNTIFS(A1:F1,{\"bar\",\"baz\"}))"),
+            ("A4", "SUM(COUNTIF(A1:F1,{\"foo\";\"bar\"}))"),
+            ("A5", "SUMPRODUCT(--(LEFT(A1:D1,1)=\"b\"))"),
+            ("A6", "SUMPRODUCT(LEN(A1:D1))"),
+        ],
+    );
+    assert_eq!(eval(&b, "A3"), N(3.0));
+    assert_eq!(eval(&b, "A4"), N(3.0));
+    assert_eq!(eval(&b, "A5"), N(3.0));
+    assert_eq!(eval(&b, "A6"), N(12.0));
+    // An array where one value is expected is still refused.
+    let b = book(&words, &[("A7", "COUNTIF(A1:F1,{\"bar\",\"baz\"})")]);
+    assert!(try_eval(&b, "A7").is_err());
+}
+
+#[test]
+fn matrices() {
+    values(&[
+        ("MDETERM({1,2;3,4})", N(-2.0)),
+        ("INDEX(MINVERSE({4,7;2,6}),1,1)", N(0.6)),
+        ("INDEX(MINVERSE({4,7;2,6}),2,1)", N(-0.2)),
+        ("MINVERSE({1,2;2,4})", Value::Error("#NUM!")),
+        ("SUMPRODUCT(MMULT({1,2;3,4},{1;1}))", N(10.0)),
+        ("INDEX(MMULT({1,2;3,4},{5;6}),2,1)", N(39.0)),
+        ("MMULT({1,2},{1,2})", Value::Error("#VALUE!")),
+        ("SUM(TRANSPOSE({1,2,3}))", N(6.0)),
+        ("SUMSQ(3,{4,5})", N(50.0)),
+        ("SUMX2MY2({2,3},{1,1})", N(11.0)),
+        ("SUMX2PY2({2,3},{1,1})", N(15.0)),
+        ("SUMXMY2({2,3},{1,1})", N(5.0)),
+        ("DELTA(2,2)", N(1.0)),
+        ("DELTA(2)", N(0.0)),
+    ]);
+}
+
+#[test]
+fn xlookup_returns_a_row_of_results() {
+    let b = book(
+        &[
+            ("A1", Value::Text("a".into())),
+            ("A2", Value::Text("b".into())),
+            ("B1", N(1.0)),
+            ("C1", N(2.0)),
+            ("B2", N(3.0)),
+            ("C2", N(4.0)),
+        ],
+        &[],
+    );
+    // Halving keys out of order finds what Excel finds: 9700, text, 160726
+    // for the next larger than 46523 gives the text's row.
+    values(&[
+        (
+            "XLOOKUP(46523,{9700;\"84200\";160726},{1;2;3},0,1,2)",
+            N(2.0),
+        ),
+        (
+            "XLOOKUP(46523,{9700;\"84200\";160726},{1;2;3},0,1,1)",
+            N(3.0),
+        ),
+        ("XLOOKUP(5,{9;7;5;3},{1;2;3;4},0,0,-2)", N(3.0)),
+        ("XLOOKUP(6,{9;7;5;3},{1;2;3;4},0,-1,-2)", N(3.0)),
+        ("XMATCH(4,{1,3,5,7},1,2)", N(3.0)),
+    ]);
+    let b = with_array(b, "E1:F1", "XLOOKUP(\"b\",A1:A2,B1:C2)");
+    assert_eq!(eval(&b, "E1"), N(3.0));
+    assert_eq!(eval(&b, "F1"), N(4.0));
+}
+
+#[test]
+fn intersections_and_names() {
+    let b = book(
+        &[("B1", N(0.5)), ("C2", N(7.0)), ("D3", N(9.0))],
+        &[
+            ("A1", "SUM(B2:D3 C1:C9)"),
+            ("A2", "B2:C2 D1:D3"),
+            ("A3", "SUM((B1:D3 C2:D3))"),
+            ("A4", "T2!Local"),
+            ("A5", "Missing*2"),
+            ("A6", "IFERROR(Missing,1)"),
+        ],
+    );
+    assert_eq!(eval(&b, "A1"), N(7.0));
+    assert_eq!(eval(&b, "A2"), Value::Error("#NULL!"));
+    assert_eq!(eval(&b, "A3"), N(16.0));
+    assert_eq!(eval(&b, "A4"), N(1.0));
+    assert_eq!(eval(&b, "A5"), Value::Error("#NAME?"));
+    assert_eq!(eval(&b, "A6"), N(1.0));
+    // A cell moved above the sheet is no name.
+    assert!(parse("B2+1", (-5, 0)).is_err());
+    // A space beside an operator or a comma is no intersection.
+    assert!(parse("SUM( A1 , B1 ) + C1", (0, 0)).is_ok());
+    assert!(matches!(parse("A1:B2 B2", (0, 0)), Ok(Expr::Intersect(..))));
 }
