@@ -4,11 +4,13 @@ use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::fmt::Write;
 
+use bloomcast_convert::InputFormat;
+
 use super::Gen;
 use crate::markup::{family, pt};
 use crate::sheet::Sheet;
 use crate::sheet::formula::Book;
-use crate::sheet::hf::{FILE_NAME, Fields, HeaderFooter};
+use crate::sheet::hf::{Fields, HeaderFooter};
 use crate::sheet::numfmt;
 use crate::sheet::style::Font;
 
@@ -143,9 +145,11 @@ impl Gen<'_> {
                 .map_or(String::new(), |s| s.text)
         };
         let (date, time) = (shown(DATE_FORMAT), shown(TIME_FORMAT));
+        // The name every backend gives a converted document.
+        let file = InputFormat::Xlsx.file_name();
         let fields = Fields {
             sheet: &sheet.name,
-            file: FILE_NAME,
+            file: &file,
             date: &date,
             time: &time,
         };

@@ -40,31 +40,55 @@ pub(super) fn headings(
     })
 }
 
+/// A table's heading cells, their look worked out once.
+pub(super) struct HeadingCells {
+    /// What every heading cell sets: its alignment and frame.
+    look: String,
+    /// The text style of its number or letters.
+    text: String,
+    /// Column letters head the table, moving rows down one.
+    letters: bool,
+}
+
 impl Gen<'_> {
+    /// The heading cells of a table, when it prints headings.
+    pub(super) fn heading_cells(&mut self, block: &Block<'_>) -> Option<HeadingCells> {
+        block.headings?;
+        let font = self.book.styles.default_font().clone();
+        let name = family(&self.family(font.name.as_deref()));
+        let s = block.scale;
+        Some(HeadingCells {
+            look: format!(
+                "align: center + horizon, stroke: {} + {}",
+                pt(0.5 * s),
+                rgb(Rgb::BLACK)
+            ),
+            text: format!("text(font: {name}, size: {})", pt(font.size * s)),
+            letters: block.letters,
+        })
+    }
+}
+
+impl HeadingCells {
     /// The row of column letters, its corner first: the table's first row.
-    pub(super) fn column_headings(&mut self, block: &Block<'_>) -> String {
-        let mut out = self.heading(block, 0, 0, "");
-        for (x, &col) in block.cols.iter().enumerate() {
-            out.push_str(&self.heading(block, x + 1, 0, &column_letters(col)));
+    pub(super) fn letters(&self, cols: &[u32]) -> String {
+        let mut out = self.cell(0, 0, "");
+        for (x, &col) in cols.iter().enumerate() {
+            out.push_str(&self.cell(x + 1, 0, &column_letters(col)));
         }
         out
     }
 
-    /// The number of the row at table position `y`, in the first column.
-    pub(super) fn row_heading(&mut self, block: &Block<'_>, y: usize, row: u32) -> String {
-        let y = y + usize::from(block.letters);
-        self.heading(block, 0, y, &(row + 1).to_string())
+    /// The number of `row`, at table position `y`, in the first column.
+    pub(super) fn number(&self, y: usize, row: u32) -> String {
+        let y = y + usize::from(self.letters);
+        self.cell(0, y, &(row + 1).to_string())
     }
 
-    fn heading(&mut self, block: &Block<'_>, x: usize, y: usize, text: &str) -> String {
-        let font = self.book.styles.default_font().clone();
-        let name = family(&self.family(font.name.as_deref()));
-        let s = block.scale;
+    fn cell(&self, x: usize, y: usize, text: &str) -> String {
         format!(
-            "table.cell(x: {x}, y: {y}, align: center + horizon, stroke: {} + {})[#text(font: {name}, size: {})[{text}]],\n",
-            pt(0.5 * s),
-            rgb(Rgb::BLACK),
-            pt(font.size * s),
+            "table.cell(x: {x}, y: {y}, {})[#{}[{text}]],\n",
+            self.look, self.text
         )
     }
 }

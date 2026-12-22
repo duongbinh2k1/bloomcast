@@ -5,6 +5,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write;
 
 use super::cell::Slot;
+use super::headings::HeadingCells;
 use super::{Block, Gen, row_height};
 use crate::drawingml::Rgb;
 use crate::markup::{pt, rgb};
@@ -43,10 +44,9 @@ impl Gen<'_> {
         };
         let merges = self.merges(block);
         self.drawing_overlays(block, &merges.spans);
-        let (mut header_cells, body_cells) = self.table_cells(block, &merges, &auto_rows);
-        if block.letters {
-            header_cells.insert_str(0, &self.column_headings(block));
-        }
+        let headings = self.heading_cells(block);
+        let (header_cells, body_cells) =
+            self.table_cells(block, &merges, &auto_rows, headings.as_ref());
         let _ = writeln!(
             self.out,
             "#table(columns: ({}), rows: ({}), inset: 0pt, stroke: {stroke}, align: left + bottom,",
@@ -126,16 +126,21 @@ impl Gen<'_> {
         merges
     }
 
-    /// The table's cells, row by row: those of the title rows, then the
-    /// body's. The first cell of a row that grows holds a strut keeping it
-    /// at least as tall as stored.
+    /// The table's cells, row by row: those of the title rows (under the
+    /// column letters), then the body's, each row after its number. The
+    /// first cell of a row that grows holds a strut keeping it at least as
+    /// tall as stored.
     fn table_cells(
         &mut self,
         block: &Block<'_>,
         merges: &Merges,
         auto_rows: &[bool],
+        headings: Option<&HeadingCells>,
     ) -> (String, String) {
-        let mut header_cells = String::new();
+        let mut header_cells = headings
+            .filter(|_| block.letters)
+            .map(|h| h.letters(&block.cols))
+            .unwrap_or_default();
         let mut body_cells = String::new();
         for (y, &row) in block.all_rows.iter().enumerate() {
             let target = if y < block.header.len() {
@@ -143,8 +148,8 @@ impl Gen<'_> {
             } else {
                 &mut body_cells
             };
-            if block.headings.is_some() {
-                target.push_str(&self.row_heading(block, y, row));
+            if let Some(headings) = headings {
+                target.push_str(&headings.number(y, row));
             }
             let mut strut_done = !auto_rows[y];
             for (x, &col) in block.cols.iter().enumerate() {

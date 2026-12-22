@@ -64,7 +64,7 @@ impl Gotenberg {
     }
 
     async fn run(&self, input: Vec<u8>, request: ConvertRequest) -> Result<Vec<u8>, ConvertError> {
-        let file = Part::bytes(input).file_name(format!("document.{}", request.input.extension()));
+        let file = Part::bytes(input).file_name(request.input.file_name());
         let mut form = Form::new().part("files", file);
         if request.output == OutputFormat::PdfA2b {
             form = form.text(self.pdfa_field().await?, "PDF/A-2b");

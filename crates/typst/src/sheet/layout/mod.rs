@@ -270,9 +270,10 @@ impl<'a> Gen<'a> {
         if centred {
             self.out.push_str("#align(center)[\n");
         }
-        // Letters head the page, above the rows printed first.
-        let letters_first = !before.is_empty();
-        if letters_first {
+        // Column letters head the page: over the rows above the title rows
+        // when they print first.
+        let rows_above = !before.is_empty();
+        if rows_above {
             let block = Block {
                 index,
                 sheet,
@@ -296,7 +297,7 @@ impl<'a> Gen<'a> {
                 header,
                 scale,
                 headings: page.headings,
-                letters: page.headings.is_some() && !letters_first,
+                letters: page.headings.is_some() && !rows_above,
             };
             self.table(&block);
         }

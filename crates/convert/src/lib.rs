@@ -26,6 +26,12 @@ impl InputFormat {
             Self::Pptx => "pptx",
         }
     }
+
+    /// The name a converted document goes by, as a backend shows it (a
+    /// header printing the file name): it has none of its own.
+    pub fn file_name(self) -> String {
+        format!("document.{}", self.extension())
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

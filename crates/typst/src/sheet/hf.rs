@@ -5,11 +5,6 @@
 use super::style::Font;
 use crate::markup::{pt, text_with_line_breaks};
 
-/// The file name `&F` prints. A document converted to PDF has none of its
-/// own; this is the name the LibreOffice path gives it, so both print the
-/// same.
-pub const FILE_NAME: &str = "document.xlsx";
-
 /// One run of a section.
 #[derive(Debug, Clone, PartialEq)]
 enum Piece {
@@ -274,7 +269,7 @@ mod tests {
         assert_eq!(dated.sections[2][0].piece, Piece::Field(Field::Path));
         let fields = Fields {
             sheet: "Sales",
-            file: FILE_NAME,
+            file: "document.xlsx",
             date: "12/22/2026",
             time: "6:00 PM",
         };
