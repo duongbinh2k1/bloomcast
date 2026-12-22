@@ -7,11 +7,18 @@ use std::fmt::Write;
 use super::Gen;
 use crate::markup::{family, pt};
 use crate::sheet::Sheet;
-use crate::sheet::hf::HeaderFooter;
+use crate::sheet::formula::Book;
+use crate::sheet::hf::{FILE_NAME, Fields, HeaderFooter};
+use crate::sheet::numfmt;
 use crate::sheet::style::Font;
 
 /// The family header and footer text falls back to when none resolves.
 const FALLBACK_FAMILY: &str = "\"Liberation Sans\"";
+
+/// How `&D` and `&T` show the date and time of printing: Excel takes the
+/// system's short formats; these are United States English ones.
+const DATE_FORMAT: &str = "m/d/yyyy";
+const TIME_FORMAT: &str = "h:mm AM/PM";
 
 impl Gen<'_> {
     /// The scale a sheet prints at: its own, or what fits it to its pages.
@@ -19,12 +26,22 @@ impl Gen<'_> {
         let page = sheet.page;
         let avail_w = (page.width - page.left - page.right).max(36.0);
         let avail_h = (page.height - page.top - page.bottom).max(36.0);
-        self.scale(sheet, blocks, avail_w, avail_h)
+        let headings = super::headings(self.book, sheet, blocks);
+        let (w, h) = headings.map_or((0.0, 0.0), |h| (h.width, h.height));
+        self.scale(sheet, blocks, (avail_w, w), (avail_h, h))
     }
 
     /// Print scale: the sheet's percentage, or what fits the pages asked
-    /// for (whole percent, at most 100, at least 10).
-    fn scale(&self, sheet: &Sheet, blocks: &[(Vec<u32>, Vec<u32>)], w: f64, h: f64) -> f64 {
+    /// for (whole percent, at most 100, at least 10). The page's
+    /// printable width and height come each with the room headings take on
+    /// every page.
+    fn scale(
+        &self,
+        sheet: &Sheet,
+        blocks: &[(Vec<u32>, Vec<u32>)],
+        (w, heading_w): (f64, f64),
+        (h, heading_h): (f64, f64),
+    ) -> f64 {
         let page = sheet.page;
         let Some((fit_w, fit_h)) = page.fit else {
             return page.scale / 100.0;
@@ -42,11 +59,14 @@ impl Gen<'_> {
             })
             .sum();
         let mut s: f64 = 1.0;
+        // Each page holds the headings too, at the same scale.
         if fit_w > 0 && width > 0.0 {
-            s = s.min(f64::from(fit_w) * w / width);
+            let fit_w = f64::from(fit_w);
+            s = s.min(fit_w * w / (width + fit_w * heading_w));
         }
         if fit_h > 0 && height > 0.0 {
-            s = s.min(f64::from(fit_h) * h / height);
+            let fit_h = f64::from(fit_h);
+            s = s.min(fit_h * h / (height + fit_h * heading_h));
         }
         ((s * 100.0).floor() / 100.0).clamp(0.1, 1.0)
     }
@@ -118,7 +138,18 @@ impl Gen<'_> {
                 .cloned()
                 .unwrap_or_else(|| FALLBACK_FAMILY.to_string())
         };
-        Some((hf.markup(1.0, &sheet.name, &lookup, vertical), line))
+        let shown = |code: &str| {
+            numfmt::number(self.book.now(), code, self.book.date1904)
+                .map_or(String::new(), |s| s.text)
+        };
+        let (date, time) = (shown(DATE_FORMAT), shown(TIME_FORMAT));
+        let fields = Fields {
+            sheet: &sheet.name,
+            file: FILE_NAME,
+            date: &date,
+            time: &time,
+        };
+        Some((hf.markup(1.0, &fields, &lookup, vertical), line))
     }
 
     /// The quoted family of every font a header or footer uses, by name,

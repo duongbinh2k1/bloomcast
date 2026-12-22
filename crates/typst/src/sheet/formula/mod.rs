@@ -11,6 +11,7 @@ use std::collections::HashMap;
 
 use super::numfmt;
 
+mod address;
 mod array;
 mod functions;
 mod parse;
@@ -20,7 +21,8 @@ mod value;
 pub use reference::{Table, TableRef, TableRows};
 use reference::{Target, is_3d, is_reference};
 
-pub use parse::{cell_ref, parse};
+pub use address::{cell_ref, column_letters, column_number};
+pub use parse::parse;
 use value::*;
 pub use value::{compare_values, to_number};
 

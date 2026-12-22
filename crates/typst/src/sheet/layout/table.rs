@@ -24,13 +24,18 @@ struct Merges {
 impl Gen<'_> {
     pub(super) fn table(&mut self, block: &Block<'_>) {
         let s = block.scale;
-        let widths: Vec<String> = block
-            .cols
-            .iter()
-            .map(|c| pt(block.sheet.col(*c).width * s))
+        let row_numbers = block.headings.map(|h| pt(h.width * s));
+        let widths: Vec<String> = row_numbers
+            .into_iter()
+            .chain(block.cols.iter().map(|c| pt(block.sheet.col(*c).width * s)))
             .collect();
         let auto_rows = self.auto_rows(block);
-        let heights = row_heights(block, &auto_rows);
+        let letters = block.headings.filter(|_| block.letters);
+        let heights: Vec<String> = letters
+            .map(|h| pt(h.height * s))
+            .into_iter()
+            .chain(row_heights(block, &auto_rows))
+            .collect();
         let stroke = if block.sheet.page.grid_lines {
             format!("{} + {}", pt(0.25 * s), rgb(Rgb::BLACK))
         } else {
@@ -38,14 +43,17 @@ impl Gen<'_> {
         };
         let merges = self.merges(block);
         self.drawing_overlays(block, &merges.spans);
-        let (header_cells, body_cells) = self.table_cells(block, &merges, &auto_rows);
+        let (mut header_cells, body_cells) = self.table_cells(block, &merges, &auto_rows);
+        if block.letters {
+            header_cells.insert_str(0, &self.column_headings(block));
+        }
         let _ = writeln!(
             self.out,
             "#table(columns: ({}), rows: ({}), inset: 0pt, stroke: {stroke}, align: left + bottom,",
             join_lengths(&widths),
             join_lengths(&heights),
         );
-        if !block.header.is_empty() {
+        if !header_cells.is_empty() {
             let _ = writeln!(self.out, "table.header(repeat: true,\n{header_cells}),");
         }
         self.out.push_str(&body_cells);
@@ -130,6 +138,14 @@ impl Gen<'_> {
         let mut header_cells = String::new();
         let mut body_cells = String::new();
         for (y, &row) in block.all_rows.iter().enumerate() {
+            let target = if y < block.header.len() {
+                &mut header_cells
+            } else {
+                &mut body_cells
+            };
+            if block.headings.is_some() {
+                target.push_str(&self.row_heading(block, y, row));
+            }
             let mut strut_done = !auto_rows[y];
             for (x, &col) in block.cols.iter().enumerate() {
                 if merges.covered.contains(&(x, y)) {

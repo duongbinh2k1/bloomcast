@@ -11,7 +11,8 @@ use crate::sheet::{Sheet, pages};
 type RowPages = (Vec<Vec<u32>>, bool, bool);
 
 impl Gen<'_> {
-    /// Rows cut into pages. Rows are as tall on every column group's
+    /// Rows cut into pages, `letters` (points) under the top of each for
+    /// the column headings. Rows are as tall on every column group's
     /// pages, so each run of rows between manual breaks is cut into the
     /// same pages for all.
     pub(super) fn row_pages(
@@ -20,10 +21,13 @@ impl Gen<'_> {
         cols: &[u32],
         rows: &[u32],
         scale: f64,
+        letters: f64,
     ) -> Vec<RowPages> {
         let page = sheet.page;
-        // The page's body as Typst gets it, from the rounded page setup.
-        let body_h = round_pt(page.height) - round_pt(page.top) - round_pt(page.bottom);
+        // The page's body as Typst gets it, from the rounded page setup,
+        // less the column letters' row heading every page.
+        let body_h =
+            round_pt(page.height) - round_pt(page.top) - round_pt(page.bottom) - round_pt(letters);
         row_chunks(sheet, rows)
             .iter()
             .map(|chunk| {

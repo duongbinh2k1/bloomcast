@@ -1,8 +1,14 @@
 //! Page headers and footers: Excel's `&L`/`&C`/`&R` sections with page
-//! numbers, the sheet name and font codes, written as Typst content.
+//! numbers, the sheet name, file name, date and time, and font codes,
+//! written as Typst content.
 
 use super::style::Font;
 use crate::markup::{pt, text_with_line_breaks};
+
+/// The file name `&F` prints. A document converted to PDF has none of its
+/// own; this is the name the LibreOffice path gives it, so both print the
+/// same.
+pub const FILE_NAME: &str = "document.xlsx";
 
 /// One run of a section.
 #[derive(Debug, Clone, PartialEq)]
@@ -10,6 +16,27 @@ enum Piece {
     Text(String),
     Page,
     Pages,
+    /// A value known when printing (see [`Fields`]).
+    Field(Field),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Field {
+    Sheet,
+    File,
+    /// The file's folder: none, for a document converted in memory.
+    Path,
+    Date,
+    Time,
+}
+
+/// What a header's fields print.
+pub struct Fields<'a> {
+    pub sheet: &'a str,
+    pub file: &'a str,
+    /// The date and time of printing, as Excel shows them.
+    pub date: &'a str,
+    pub time: &'a str,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -23,8 +50,8 @@ struct Run {
     strike: bool,
 }
 
-/// A parsed header or footer: three sections, and whether it uses a field
-/// this backend cannot print (date, time, file, picture).
+/// A parsed header or footer: three sections, and whether it holds a
+/// picture (`&G`), which this backend cannot print.
 #[derive(Debug, Clone, Default)]
 pub struct HeaderFooter {
     sections: [Vec<Run>; 3],
@@ -80,24 +107,21 @@ impl HeaderFooter {
                         _ => 2,
                     };
                 }
-                'P' | 'N' => {
+                'P' | 'N' | 'A' | 'F' | 'Z' | 'D' | 'T' => {
                     flush(&mut out, &mut run, section);
                     let mut field = run.clone();
-                    field.piece = if code == 'P' {
-                        Piece::Page
-                    } else {
-                        Piece::Pages
+                    field.piece = match code {
+                        'P' => Piece::Page,
+                        'N' => Piece::Pages,
+                        'A' => Piece::Field(Field::Sheet),
+                        'F' => Piece::Field(Field::File),
+                        'Z' => Piece::Field(Field::Path),
+                        'D' => Piece::Field(Field::Date),
+                        _ => Piece::Field(Field::Time),
                     };
                     out.sections[section].push(field);
                 }
-                'A' => {
-                    // The sheet name: filled in by the caller.
-                    flush(&mut out, &mut run, section);
-                    let mut field = run.clone();
-                    field.piece = Piece::Text("\u{0}A".to_string());
-                    out.sections[section].push(field);
-                }
-                'D' | 'T' | 'F' | 'Z' | 'G' => out.unsupported = true,
+                'G' => out.unsupported = true,
                 'B' => {
                     flush(&mut out, &mut run, section);
                     run.bold = !run.bold;
@@ -173,7 +197,7 @@ impl HeaderFooter {
     pub fn markup(
         &self,
         scale: f64,
-        sheet: &str,
+        fields: &Fields<'_>,
         font: &dyn Fn(Option<&str>) -> String,
         vertical: &str,
     ) -> String {
@@ -182,10 +206,16 @@ impl HeaderFooter {
             out.push_str(&format!("align({align} + {vertical})["));
             for run in &self.sections[i] {
                 let body = match &run.piece {
-                    Piece::Text(t) if t == "\u{0}A" => text_with_line_breaks(sheet),
                     Piece::Text(t) => text_with_line_breaks(t),
                     Piece::Page => "#context counter(page).display()".to_string(),
                     Piece::Pages => super::layout::LAST_PAGE.to_string(),
+                    Piece::Field(field) => text_with_line_breaks(match field {
+                        Field::Sheet => fields.sheet,
+                        Field::File => fields.file,
+                        Field::Path => "",
+                        Field::Date => fields.date,
+                        Field::Time => fields.time,
+                    }),
                 };
                 let mut content = format!(
                     "#text(font: {}, size: {}, weight: \"{}\", style: \"{}\")[{body}]",
@@ -236,7 +266,23 @@ mod tests {
             plain.sections[1][0].piece,
             Piece::Text("Confidential & internal".into())
         );
-        assert!(HeaderFooter::parse("&D &T", &base()).unsupported);
+        let dated = HeaderFooter::parse("&L&F&C&D &T&R&Z&F", &base());
+        assert!(!dated.unsupported);
+        assert_eq!(dated.sections[0][0].piece, Piece::Field(Field::File));
+        assert_eq!(dated.sections[1][0].piece, Piece::Field(Field::Date));
+        assert_eq!(dated.sections[1][2].piece, Piece::Field(Field::Time));
+        assert_eq!(dated.sections[2][0].piece, Piece::Field(Field::Path));
+        let fields = Fields {
+            sheet: "Sales",
+            file: FILE_NAME,
+            date: "12/22/2026",
+            time: "6:00 PM",
+        };
+        let markup = dated.markup(1.0, &fields, &|_| "\"Arial\"".into(), "top");
+        for shown in ["document.xlsx", "12/22/2026", "6:00 PM"] {
+            assert!(markup.contains(shown), "{shown} in {markup}");
+        }
+        assert!(HeaderFooter::parse("&G", &base()).unsupported);
         assert!(HeaderFooter::parse("", &base()).is_empty());
     }
 }

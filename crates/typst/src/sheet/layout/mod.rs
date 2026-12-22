@@ -8,12 +8,14 @@
 //! The pieces: `breaks` cuts a sheet into pages, `page_setup` writes each
 //! sheet's page and its header and footer, `table` writes a block of rows
 //! as a table, `cell` one table cell, `text` a cell's text, `charts` the
-//! charts drawn over cells, and `fit` the rows measured before layout.
+//! charts drawn over cells, `headings` the row numbers and column letters
+//! printed around them, and `fit` the rows measured before layout.
 
 mod breaks;
 mod cell;
 mod drawings;
 mod fit;
+mod headings;
 mod page_setup;
 mod table;
 mod text;
@@ -26,6 +28,7 @@ use super::area::{print_blocks, prints_something};
 use super::formula::Evaluator;
 use super::{Sheet, Workbook};
 use crate::fonts::FontSet;
+use headings::{Headings, headings};
 
 pub struct Generated {
     pub source: String,
@@ -137,6 +140,7 @@ struct Page<'p> {
     fixed: bool,
     /// The rows were planned to fill one page (see `Gen::plan_pages`).
     planned: bool,
+    headings: Option<Headings>,
 }
 
 /// What a table prints: its columns, title rows and body rows.
@@ -150,6 +154,10 @@ struct Block<'s> {
     /// `header` then the body rows: the table's rows by position.
     all_rows: Vec<u32>,
     scale: f64,
+    /// Row numbers printed to the left of the cells.
+    headings: Option<Headings>,
+    /// Column letters printed above them (on the page's first table).
+    letters: bool,
 }
 
 /// A page's rows sorted by where they print: those above the title rows,
@@ -199,26 +207,37 @@ impl<'a> Gen<'a> {
             return;
         }
         let scale = self.sheet_scale(sheet, &blocks);
+        let headings = headings(self.book, sheet, &blocks);
         let start = self.out.len();
         self.page_setup(sheet);
         self.sheet_start = Some((start, page.first_page_number));
         if page.center_vertically {
             self.approximations.insert("vertical-centring");
         }
-        for (cols, rows) in blocks {
-            self.print_block(index, sheet, &cols, &rows, scale);
+        for (cols, rows) in &blocks {
+            self.print_block(index, sheet, cols, rows, scale, headings);
         }
     }
 
     /// One print area (or the used range) of a sheet, page by page.
-    fn print_block(&mut self, index: usize, sheet: &Sheet, cols: &[u32], rows: &[u32], s: f64) {
+    fn print_block(
+        &mut self,
+        index: usize,
+        sheet: &Sheet,
+        cols: &[u32],
+        rows: &[u32],
+        s: f64,
+        headings: Option<Headings>,
+    ) {
         let page = sheet.page;
-        let avail_w = (page.width - page.left - page.right).max(36.0);
+        let row_numbers = headings.map_or(0.0, |h| h.width * s);
+        let avail_w = (page.width - page.left - page.right - row_numbers).max(36.0);
         let groups = breaks::column_groups(sheet, cols, s, avail_w);
         if page.over_then_down && groups.len() > 1 {
             self.approximations.insert("page-order");
         }
-        let chunks = self.row_pages(sheet, cols, rows, s);
+        let letters = headings.map_or(0.0, |h| h.height * s);
+        let chunks = self.row_pages(sheet, cols, rows, s, letters);
         for group in &groups {
             for (pages, fixed, planned) in &chunks {
                 for rows in pages {
@@ -230,6 +249,7 @@ impl<'a> Gen<'a> {
                         rows,
                         fixed: *fixed,
                         planned: *planned,
+                        headings,
                     };
                     self.block(index, sheet, &page, s);
                 }
@@ -250,7 +270,9 @@ impl<'a> Gen<'a> {
         if centred {
             self.out.push_str("#align(center)[\n");
         }
-        if !before.is_empty() {
+        // Letters head the page, above the rows printed first.
+        let letters_first = !before.is_empty();
+        if letters_first {
             let block = Block {
                 index,
                 sheet,
@@ -259,6 +281,8 @@ impl<'a> Gen<'a> {
                 header: Vec::new(),
                 all_rows: before,
                 scale,
+                headings: page.headings,
+                letters: page.headings.is_some(),
             };
             self.table(&block);
         }
@@ -271,6 +295,8 @@ impl<'a> Gen<'a> {
                 all_rows: header.iter().chain(&body).copied().collect(),
                 header,
                 scale,
+                headings: page.headings,
+                letters: page.headings.is_some() && !letters_first,
             };
             self.table(&block);
         }

@@ -84,6 +84,7 @@ pub fn workbook(xlsx: &[u8], fonts: &FontSet) -> Result<Workbook, Error> {
         book.approximations.insert("pattern-fills");
     }
     let mdw = max_digit_width(&styles, fonts);
+    book.digit_width = mdw;
     let mut text_bytes = 0;
     let sheet_list: Vec<&Element> = root
         .child("sheets")
@@ -371,17 +372,9 @@ impl SheetReader<'_> {
             sheet.header = hf.child("oddHeader").map(Element::text);
             sheet.footer = hf.child("oddFooter").map(Element::text);
         }
-        if visible {
-            if root.child("legacyDrawingHF").is_some() {
-                self.book.unsupported.insert("header-fields");
-            }
-            if root
-                .child("printOptions")
-                .and_then(|p| p.attr("headings"))
-                .is_some_and(truthy)
-            {
-                self.book.unsupported.insert("headings");
-            }
+        // Pictures in the header or footer.
+        if root.child("legacyDrawingHF").is_some() {
+            self.unsupported(visible, "header-fields");
         }
         sheet
     }
@@ -681,6 +674,7 @@ impl SheetReader<'_> {
             page.center_horizontally = options.attr("horizontalCentered").is_some_and(truthy);
             page.center_vertically = options.attr("verticalCentered").is_some_and(truthy);
             page.grid_lines = options.attr("gridLines").is_some_and(truthy);
+            page.headings = options.attr("headings").is_some_and(truthy);
         }
         page
     }

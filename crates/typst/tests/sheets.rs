@@ -130,6 +130,50 @@ fn hidden_rows_and_columns_are_not_printed() {
     assert!(!rendered.source.contains("AD-200"));
 }
 
+#[test]
+fn headings_and_header_fields_print() {
+    let xlsx = report_with(|xml| {
+        xml.replace("<pageMargins", r#"<printOptions headings="1"/><pageMargins"#)
+            .replace(
+                "</worksheet>",
+                "<headerFooter><oddHeader>&amp;L&amp;F&amp;C&amp;D &amp;T&amp;R&amp;A</oddHeader></headerFooter></worksheet>",
+            )
+    });
+    let options = Options {
+        // 2026-12-20 18:05 UTC.
+        created: Some(1_797_789_900),
+        ..Options::default()
+    };
+    let rendered = convert_xlsx(&xlsx, &fonts(), options).unwrap();
+    assert!(
+        rendered.unsupported.is_empty(),
+        "{:?}",
+        rendered.unsupported
+    );
+    // Column letters above, row numbers to the left, framed.
+    for heading in ["[A]", "[E]", "[1]", "[12]"] {
+        assert!(rendered.source.contains(heading), "missing {heading}");
+    }
+    assert!(rendered.source.contains("align: center + horizon, stroke:"));
+    // Cells move right and down past them.
+    assert!(rendered.source.contains("table.cell(x: 1, y: 1"));
+    for field in ["document.xlsx", "12/20/2026", "6:05 PM"] {
+        assert!(rendered.source.contains(field), "missing {field}");
+    }
+    // A picture in the header still falls back.
+    let pictured = report_with(|xml| {
+        xml.replace(
+            "</worksheet>",
+            r#"<legacyDrawingHF r:id="rId9"/></worksheet>"#,
+        )
+    });
+    assert!(
+        xlsx_gaps(&pictured, &fonts())
+            .unwrap()
+            .contains("header-fields")
+    );
+}
+
 /// The report fixture with a drawing: a picture, a preset arrow with text,
 /// a custom outline, and a shape not printed.
 fn report_with_drawing() -> Vec<u8> {

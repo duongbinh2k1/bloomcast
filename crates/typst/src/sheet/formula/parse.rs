@@ -774,27 +774,3 @@ fn is_name(word: &str) -> bool {
 pub(super) fn moved(n: u32, by: i64) -> Option<u32> {
     u32::try_from(i64::from(n) + by).ok()
 }
-
-/// `A` → 0, `AB` → 27.
-pub fn column_number(letters: &str) -> Option<u32> {
-    let mut n: u32 = 0;
-    for c in letters.chars() {
-        let d = u32::from(c.to_ascii_uppercase()) - u32::from('A') + 1;
-        if !(1..=26).contains(&d) {
-            return None;
-        }
-        n = n.checked_mul(26)?.checked_add(d)?;
-    }
-    n.checked_sub(1)
-}
-
-/// `B3` → (row 2, column 1).
-pub fn cell_ref(text: &str) -> Option<(u32, u32)> {
-    let text = text.replace('$', "");
-    let split = text.find(|c: char| c.is_ascii_digit())?;
-    let (letters, digits) = text.split_at(split);
-    Some((
-        digits.parse::<u32>().ok()?.checked_sub(1)?,
-        column_number(letters)?,
-    ))
-}

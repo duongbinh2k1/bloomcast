@@ -91,7 +91,7 @@ impl Gen<'_> {
         if let Some(h) = slot.strut {
             content = with_strut(content, h, s);
         }
-        let mut attrs = span_attrs(slot);
+        let mut attrs = span_attrs(slot, super::headings::offset(block));
         for part in look {
             let _ = write!(attrs, ", {part}");
         }
@@ -221,8 +221,10 @@ fn slot_size(block: &Block<'_>, slot: &Slot) -> (f64, f64) {
 }
 
 /// `x`, `y` and any spans of a cell.
-fn span_attrs(slot: &Slot) -> String {
-    let mut attrs = format!("x: {}, y: {}", slot.x, slot.y);
+/// A cell's position and spans, moved by `offset` for the headings
+/// before it.
+fn span_attrs(slot: &Slot, offset: (usize, usize)) -> String {
+    let mut attrs = format!("x: {}, y: {}", slot.x + offset.0, slot.y + offset.1);
     if slot.colspan > 1 {
         let _ = write!(attrs, ", colspan: {}", slot.colspan);
     }

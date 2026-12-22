@@ -142,6 +142,8 @@ pub struct Page {
     pub center_horizontally: bool,
     pub center_vertically: bool,
     pub grid_lines: bool,
+    /// Row numbers and column letters printed around the cells.
+    pub headings: bool,
 }
 
 impl Default for Page {
@@ -163,6 +165,7 @@ impl Default for Page {
             center_horizontally: false,
             center_vertically: false,
             grid_lines: false,
+            headings: false,
         }
     }
 }
@@ -222,6 +225,9 @@ pub struct Workbook {
     pub names: HashMap<(String, Option<usize>), String>,
     /// Tables of every worksheet, for table references.
     pub tables: Vec<formula::Table>,
+    /// The widest digit of the Normal style's font, in pixels at 96 dpi:
+    /// the unit of column widths.
+    pub digit_width: f64,
     /// When `TODAY()` and `NOW()` are, in seconds since the Unix epoch (UTC).
     pub now: i64,
     /// Every formula is computed and its value stored in its cell.
@@ -454,10 +460,9 @@ pub fn describe(feature: &str) -> Option<&'static str> {
         "table-styles" => {
             "a table style the Typst backend cannot follow (one the workbook names but does not define, banded rows with hidden rows, very many tables)"
         }
-        "header-fields" => "a header or footer showing the date, time, file path or a picture",
+        "header-fields" => "a picture in a header or footer",
         "header-variants" => "a different first-page or even-page header or footer",
         "rotated-text" => "rotated or vertical text in a cell",
-        "headings" => "row and column headings printed",
         _ => return None,
     })
 }

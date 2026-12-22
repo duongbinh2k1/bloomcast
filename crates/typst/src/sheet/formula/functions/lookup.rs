@@ -4,19 +4,6 @@
 use super::args::{Call, cells, ok};
 use super::*;
 
-/// `A1`-style column letters of a 0-based column.
-fn column_letters(mut col: u32) -> String {
-    let mut out = Vec::new();
-    loop {
-        out.push(char::from(b'A' + (col % 26) as u8));
-        if col < 26 {
-            break;
-        }
-        col = col / 26 - 1;
-    }
-    out.iter().rev().collect()
-}
-
 /// A sheet name as a reference spells it: quoted unless it is a plain word.
 fn sheet_prefix(name: &str) -> String {
     let plain = name.chars().all(|c| c.is_alphanumeric() || c == '_')
