@@ -1,8 +1,8 @@
 //! The legend: one entry per series (or per point of a pie).
 
 use super::Host;
-use super::canvas::{Canvas, Font, Measure, Rect};
-use super::draw::*;
+use super::canvas::{Canvas, Font, Measure, Pen, Rect};
+use super::draw::{marker, point_fill, resolved_stroke, series_colour, series_fill};
 use super::read::{Chart, Kind, MarkerShape};
 use crate::drawingml::Paint;
 
@@ -10,7 +10,7 @@ use crate::drawingml::Paint;
 pub(super) struct Entry {
     pub text: String,
     pub fill: Option<Paint>,
-    pub line: Option<(Paint, f64, bool)>,
+    pub line: Option<Pen>,
     pub marker: bool,
 }
 
@@ -52,13 +52,18 @@ pub(super) fn legend_entries(chart: &Chart, host: &Host<'_>) -> Vec<Entry> {
             if !hidden.contains(&index) {
                 let colour = series_colour(group, series, host);
                 let entry = match group.kind {
-                    Kind::Line => Entry {
-                        text: series.name.clone(),
-                        fill: None,
-                        line: resolved_stroke(series.look.stroke, colour, 2.25),
-                        marker: group.markers
-                            && series.marker.is_none_or(|m| m.shape != MarkerShape::None),
-                    },
+                    Kind::Line | Kind::Scatter | Kind::Radar { filled: false } => {
+                        let marker = group.markers
+                            && series.marker.is_none_or(|m| m.shape != MarkerShape::None);
+                        Entry {
+                            text: series.name.clone(),
+                            // The marker's colour, for a key of markers alone.
+                            fill: marker.then_some(colour),
+                            line: resolved_stroke(series.look.stroke, colour, 2.25)
+                                .filter(|_| group.joined),
+                            marker,
+                        }
+                    }
                     _ => Entry {
                         text: series.name.clone(),
                         fill: series_fill(series, colour),
@@ -83,9 +88,13 @@ pub(super) fn legend_box(
     entries: &[Entry],
     font: &Font,
 ) -> Rect {
-    let line = measure.line(font);
-    let key = font.size * 0.7;
-    let gap = font.size * 0.4;
+    let metrics = Metrics {
+        font,
+        line: measure.line(font),
+        key: font.size * 0.7,
+        gap: font.size * 0.4,
+    };
+    let Metrics { line, key, gap, .. } = metrics;
     let widths: Vec<f64> = entries
         .iter()
         .map(|e| key + gap + measure.width(&e.text, font))
@@ -118,7 +127,7 @@ pub(super) fn legend_box(
                 let mut x = free.x + (free.w - total).max(0.0) / 2.0;
                 let y = top + r as f64 * line * 1.2;
                 for i in row {
-                    entry(canvas, &entries[*i], x, y, widths[*i], line, key, gap, font);
+                    entry(canvas, &entries[*i], (x, y), widths[*i], &metrics);
                     x += widths[*i] + spacing;
                 }
             }
@@ -157,13 +166,9 @@ pub(super) fn legend_box(
                 entry(
                     canvas,
                     e,
-                    x,
-                    top + i as f64 * line * 1.25,
+                    (x, top + i as f64 * line * 1.25),
                     width,
-                    line,
-                    key,
-                    gap,
-                    font,
+                    &metrics,
                 );
             }
             let used = width + font.size;
@@ -183,18 +188,24 @@ pub(super) fn legend_box(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(super) fn entry(
-    canvas: &mut Canvas,
-    e: &Entry,
-    x: f64,
-    y: f64,
-    width: f64,
+/// The legend's font and the sizes of its rows and keys.
+struct Metrics<'f> {
+    font: &'f Font,
+    /// A row's height.
     line: f64,
+    /// A key's width, and the gap after it.
     key: f64,
     gap: f64,
-    font: &Font,
-) {
+}
+
+/// Entry `e` at `(x, y)`, `width` wide: its key, then its text.
+fn entry(canvas: &mut Canvas, e: &Entry, (x, y): (f64, f64), width: f64, metrics: &Metrics<'_>) {
+    let Metrics {
+        font,
+        line,
+        key,
+        gap,
+    } = *metrics;
     let middle = y + line / 2.0;
     if let Some(stroke) = e.line {
         canvas.line(
@@ -213,6 +224,17 @@ pub(super) fn entry(
                 None,
             );
         }
+    } else if e.marker {
+        let size = key * 0.55;
+        marker(
+            canvas,
+            x + key / 2.0,
+            middle,
+            size,
+            MarkerShape::Circle,
+            e.fill,
+            None,
+        );
     } else if e.fill.is_some() {
         canvas.rect(
             Rect {

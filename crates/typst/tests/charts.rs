@@ -54,9 +54,50 @@ fn doughnut() -> Vec<u8> {
     ))
 }
 
-/// A chart type outside the subset.
+/// A category axis `1` (or a value axis, for scatter charts) and value
+/// axis `2`; `secondary` adds value axis `4` on the right, crossing a
+/// hidden category axis `3`.
+fn axes(x_is_value: bool, secondary: bool) -> String {
+    let x = if x_is_value { "valAx" } else { "catAx" };
+    let mut out = format!(
+        r##"<c:{x}><c:axId val="1"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/><c:crossAx val="2"/></c:{x}><c:valAx><c:axId val="2"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="l"/><c:majorGridlines/><c:numFmt formatCode="#,##0" sourceLinked="0"/><c:crossAx val="1"/></c:valAx>"##
+    );
+    if secondary {
+        out.push_str(r#"<c:catAx><c:axId val="3"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="1"/><c:axPos val="b"/><c:crossAx val="4"/></c:catAx><c:valAx><c:axId val="4"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="r"/><c:numFmt formatCode="0%" sourceLinked="0"/><c:crossAx val="3"/><c:crosses val="max"/></c:valAx>"#);
+    }
+    out
+}
+
+/// A scatter series: x values `xs`, y values `ys`.
+fn xy_series(xs: &[f64], ys: &[f64]) -> String {
+    let points = |values: &[f64]| {
+        values
+            .iter()
+            .enumerate()
+            .map(|(i, v)| format!(r#"<c:pt idx="{i}"><c:v>{v}</c:v></c:pt>"#))
+            .collect::<String>()
+    };
+    format!(
+        r#"<c:ser><c:idx val="0"/><c:order val="0"/><c:tx><c:v>Đo đạc</c:v></c:tx><c:xVal><c:numLit><c:ptCount val="{}"/>{}</c:numLit></c:xVal><c:yVal><c:numLit><c:ptCount val="{}"/>{}</c:numLit></c:yVal></c:ser>"#,
+        xs.len(),
+        points(xs),
+        ys.len(),
+        points(ys),
+    )
+}
+
+/// A scatter chart of points only.
 fn scatter() -> Vec<u8> {
-    chart_part(r#"<c:scatterChart><c:scatterStyle val="lineMarker"/></c:scatterChart>"#)
+    chart_part(&format!(
+        r#"<c:scatterChart><c:scatterStyle val="marker"/>{}<c:axId val="1"/><c:axId val="2"/></c:scatterChart>{}"#,
+        xy_series(&[1.5, 3.0, 7.0], &[10.0, 40.0, 25.0]),
+        axes(true, false),
+    ))
+}
+
+/// A chart type outside the subset.
+fn bubbles() -> Vec<u8> {
+    chart_part(r#"<c:bubbleChart><c:varyColors val="0"/></c:bubbleChart>"#)
 }
 
 fn docx_with_chart(chart: Vec<u8>, anchored: bool) -> Vec<u8> {
@@ -120,7 +161,7 @@ fn doughnut_slices_carry_their_share() {
 
 #[test]
 fn charts_outside_the_subset_fall_back() {
-    let docx = docx_with_chart(scatter(), false);
+    let docx = docx_with_chart(bubbles(), false);
     match convert(&docx, &fonts(), Options::default()) {
         Err(Error::Unsupported(features)) => assert_eq!(features, vec!["charts"]),
         other => panic!("expected unsupported, got {:?}", other.map(|r| r.pages)),
@@ -165,7 +206,7 @@ fn slide_charts_fill_their_frame() {
             .contains("box(width: 400pt, height: 200pt, clip: true)")
     );
     assert!(rendered.source.contains("Doanh thu theo miền"));
-    let pptx = deck_with_chart(scatter());
+    let pptx = deck_with_chart(bubbles());
     match convert_pptx(&pptx, &fonts(), Options::default()) {
         Err(Error::Unsupported(features)) => assert_eq!(features, vec!["charts"]),
         other => panic!("expected unsupported, got {:?}", other.map(|r| r.pages)),
@@ -237,4 +278,217 @@ fn sheet_charts_read_the_computed_cells() {
     assert!(source.contains("Máy lọc không khí AD-200"));
     // Placed from the cell of its top-left corner, clipped to the page's columns.
     assert!(source.contains("clip: true, place(top + left, dx: 0pt, box(width: "));
+}
+
+#[test]
+fn scatter_points_sit_at_their_x_values() {
+    let docx = docx_with_chart(scatter(), false);
+    let source = typst_source(&docx, &fonts()).unwrap();
+    // One marker per point, no line between them (`scatterStyle marker`).
+    assert_eq!(source.matches("circle(radius").count(), 3 + 1, "{source}");
+    assert!(!source.contains("curve.line"), "{source}");
+    // The x axis is a value axis: its ticks are numbers, 0 to 8.
+    assert!(source.contains("#\"8\""), "{source}");
+    assert!(source.contains("Đo đạc"));
+}
+
+#[test]
+fn radar_series_close_round_their_spokes() {
+    let docx = docx_with_chart(
+        chart_part(&format!(
+            r#"<c:radarChart><c:radarStyle val="marker"/>{}<c:axId val="1"/><c:axId val="2"/></c:radarChart>{}"#,
+            series(0, "Điểm", "Sheet1!$B$2:$B$4", &[3.0, 5.0, 4.0]),
+            axes(false, false),
+        )),
+        false,
+    );
+    let source = typst_source(&docx, &fonts()).unwrap();
+    for category in ["Bắc", "Trung", "Nam"] {
+        assert!(source.contains(category), "{category}");
+    }
+    // A ring per tick, the series closed back to its first point.
+    assert!(source.matches("curve.close").count() >= 3, "{source}");
+    assert_eq!(source.matches("circle(radius").count(), 3 + 1);
+}
+
+#[test]
+fn secondary_axis_groups_have_their_own_scale() {
+    let docx = docx_with_chart(
+        chart_part(&format!(
+            r#"<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/>{}<c:axId val="1"/><c:axId val="2"/></c:barChart><c:lineChart><c:grouping val="standard"/>{}<c:axId val="3"/><c:axId val="4"/></c:lineChart>{}"#,
+            series(0, "Doanh thu", "Sheet1!$B$2:$B$4", &[120.0, 340.0, 260.0]),
+            series(1, "Biên lợi nhuận", "Sheet1!$C$2:$C$4", &[0.12, 0.3, 0.18]),
+            axes(false, true),
+        )),
+        false,
+    );
+    let source = typst_source(&docx, &fonts()).unwrap();
+    // Primary ticks in thousands of units, secondary ones in percent.
+    assert!(source.contains("#\"400\""), "{source}");
+    assert!(source.contains("#\"35%\""), "{source}");
+    assert!(source.contains("Biên lợi nhuận"));
+}
+
+/// `c:view3D` with `rotX`, `rotY` and right-angled axes or not.
+fn view(tilt: i32, turn: i32, right_angles: bool) -> String {
+    format!(
+        r#"<c:view3D><c:rotX val="{tilt}"/><c:rotY val="{turn}"/><c:rAngAx val="{}"/></c:view3D>"#,
+        u8::from(right_angles)
+    )
+}
+
+/// A chart part whose `c:chart` starts with `view`.
+fn solid_part(view: &str, plot: &str) -> Vec<u8> {
+    String::from_utf8(chart_part(plot))
+        .unwrap()
+        .replace("<c:plotArea>", &format!("{view}<c:plotArea>"))
+        .into_bytes()
+}
+
+#[test]
+fn three_d_columns_and_pies_are_drawn_as_solids() {
+    let columns = solid_part(
+        &view(15, 20, true),
+        &format!(
+            r#"<c:bar3DChart><c:barDir val="col"/><c:grouping val="clustered"/>{}<c:shape val="box"/><c:axId val="1"/><c:axId val="2"/><c:axId val="0"/></c:bar3DChart>{}"#,
+            series(0, "Năm 2025", "Sheet1!$B$2:$B$4", &[12.5, 8.25, 15.0]),
+            axes(false, false),
+        ),
+    );
+    let source = typst_source(&docx_with_chart(columns, false), &fonts()).unwrap();
+    // Each column: its front, its top and its side.
+    assert!(source.matches("rect(width").count() >= 3, "{source}");
+    assert!(source.matches("curve.close").count() >= 6, "{source}");
+    let pie = solid_part(
+        &view(30, 0, false),
+        &format!(
+            r#"<c:pie3DChart><c:varyColors val="1"/>{}</c:pie3DChart>"#,
+            series(0, "Thị phần", "Sheet1!$B$2:$B$4", &[50.0, 30.0, 20.0]),
+        ),
+    );
+    let source = typst_source(&docx_with_chart(pie, false), &fonts()).unwrap();
+    // Three slices on top, and walls for the ones reaching the front half.
+    assert!(source.matches("curve.close").count() > 3, "{source}");
+}
+
+#[test]
+fn charts_the_projection_cannot_show_fall_back() {
+    let bar = |view: &str, shape: &str, grouping: &str| {
+        solid_part(
+            view,
+            &format!(
+                r#"<c:bar3DChart><c:barDir val="col"/><c:grouping val="{grouping}"/>{}<c:shape val="{shape}"/><c:axId val="1"/><c:axId val="2"/><c:axId val="0"/></c:bar3DChart>{}"#,
+                series(0, "Năm 2025", "Sheet1!$B$2:$B$4", &[12.5, 8.25, 15.0]),
+                axes(false, false),
+            ),
+        )
+    };
+    let refused = [
+        // A perspective view, cylinders, series one behind another.
+        bar(&view(15, 20, false), "box", "clustered"),
+        bar(&view(15, 20, true), "cylinder", "clustered"),
+        bar(&view(15, 20, true), "box", "standard"),
+        // Seen from behind.
+        bar(&view(15, 180, true), "box", "clustered"),
+        // A radar of two spokes has no web to draw.
+        chart_part(&format!(
+            r#"<c:radarChart><c:radarStyle val="marker"/>{}<c:axId val="1"/><c:axId val="2"/></c:radarChart>{}"#,
+            series(0, "Điểm", "Sheet1!$B$2:$B$3", &[3.0, 5.0]).replace(
+                r#"<c:ptCount val="3"/>"#,
+                r#"<c:ptCount val="2"/>"#
+            ).replace(r#"<c:pt idx="2"><c:v>Nam</c:v></c:pt>"#, ""),
+            axes(false, false),
+        )),
+        // A log scale, a data table, values past any scale.
+        chart_part(&format!(
+            r#"<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/>{}<c:axId val="1"/><c:axId val="2"/></c:barChart>{}"#,
+            series(0, "A", "Sheet1!$B$2:$B$4", &[1.0, 10.0, 100.0]),
+            axes(false, false).replacen(
+                r#"<c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="l"/>"#,
+                r#"<c:logBase val="10"/><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="l"/>"#,
+                1
+            ),
+        )),
+        chart_part(&format!(
+            r#"<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/>{}<c:axId val="1"/><c:axId val="2"/></c:barChart>{}<c:dTable><c:showKeys val="1"/></c:dTable>"#,
+            series(0, "A", "Sheet1!$B$2:$B$4", &[1.0, 2.0, 3.0]),
+            axes(false, false),
+        )),
+        chart_part(&format!(
+            r#"<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/>{}<c:axId val="1"/><c:axId val="2"/></c:barChart>{}"#,
+            series(0, "A", "Sheet1!$B$2:$B$4", &[1.0, 1e305, 3.0]),
+            axes(false, false),
+        )),
+        // Rings of a doughnut, one per series.
+        chart_part(&format!(
+            r#"<c:doughnutChart><c:varyColors val="1"/>{}{}<c:holeSize val="50"/></c:doughnutChart>"#,
+            series(0, "A", "Sheet1!$B$2:$B$4", &[1.0, 2.0, 3.0]),
+            series(1, "B", "Sheet1!$C$2:$C$4", &[1.0, 2.0, 3.0]),
+        )),
+        // A third pair of axes.
+        chart_part(&format!(
+            r#"<c:barChart><c:barDir val="col"/>{}<c:axId val="1"/><c:axId val="2"/></c:barChart><c:lineChart>{}<c:axId val="5"/><c:axId val="6"/></c:lineChart><c:lineChart>{}<c:axId val="3"/><c:axId val="4"/></c:lineChart>{}"#,
+            series(0, "A", "Sheet1!$B$2:$B$4", &[1.0, 2.0, 3.0]),
+            series(1, "B", "Sheet1!$C$2:$C$4", &[1.0, 2.0, 3.0]),
+            series(2, "C", "Sheet1!$D$2:$D$4", &[1.0, 2.0, 3.0]),
+            axes(false, true),
+        )),
+    ];
+    for chart in refused {
+        let docx = docx_with_chart(chart, false);
+        match convert(&docx, &fonts(), Options::default()) {
+            Err(Error::Unsupported(features)) => assert_eq!(features, vec!["charts"]),
+            other => panic!("expected unsupported, got {:?}", other.map(|r| r.pages)),
+        }
+    }
+}
+
+#[test]
+fn exploded_slices_pull_away_from_the_centre() {
+    let pie = |explosion: u32| {
+        let part = chart_part(&format!(
+            r#"<c:pieChart><c:varyColors val="1"/>{}<c:firstSliceAng val="0"/></c:pieChart>"#,
+            series(0, "Thị phần", "Sheet1!$B$2:$B$4", &[50.0, 30.0, 20.0]).replace(
+                "<c:cat>",
+                &format!(r#"<c:explosion val="{explosion}"/><c:cat>"#)
+            ),
+        ));
+        typst_source(&docx_with_chart(part, false), &fonts()).unwrap()
+    };
+    // Every slice moves, so the drawing differs; and still three slices.
+    let (whole, apart) = (pie(0), pie(25));
+    assert_ne!(whole, apart);
+    assert_eq!(apart.matches("curve.close").count(), 3, "{apart}");
+}
+
+#[test]
+fn a_three_d_column_of_zero_draws_no_box() {
+    let columns = solid_part(
+        &view(15, 20, true),
+        &format!(
+            r#"<c:bar3DChart><c:barDir val="col"/><c:grouping val="clustered"/>{}<c:shape val="box"/><c:axId val="1"/><c:axId val="2"/><c:axId val="0"/></c:bar3DChart>{}"#,
+            series(0, "Năm 2025", "Sheet1!$B$2:$B$4", &[12.5, 0.0, 15.0]),
+            axes(false, false),
+        ),
+    );
+    let source = typst_source(&docx_with_chart(columns, false), &fonts()).unwrap();
+    // Two columns: a top and a side each.
+    assert_eq!(source.matches("curve.close").count(), 4, "{source}");
+}
+
+#[test]
+fn scatter_axes_cross_where_the_chart_says() {
+    // The y axis crosses the x axis at 4, its labels beside it.
+    let part = chart_part(&format!(
+        r#"<c:scatterChart><c:scatterStyle val="marker"/>{}<c:axId val="1"/><c:axId val="2"/></c:scatterChart>{}"#,
+        xy_series(&[1.5, 3.0, 7.0], &[10.0, 40.0, 25.0]),
+        axes(true, false).replace(
+            r#"<c:crossAx val="1"/></c:valAx>"#,
+            r#"<c:tickLblPos val="nextTo"/><c:crossAx val="1"/><c:crossesAt val="4"/></c:valAx>"#,
+        ),
+    ));
+    let crossed = typst_source(&docx_with_chart(part, false), &fonts()).unwrap();
+    let plain = typst_source(&docx_with_chart(scatter(), false), &fonts()).unwrap();
+    assert_ne!(crossed, plain);
+    assert!(crossed.contains("#\"40\""), "{crossed}");
 }

@@ -1,20 +1,27 @@
-//! Charts (`c:chartSpace` parts) drawn with Typst: column, bar, line, area,
-//! pie and doughnut charts, clustered, stacked or 100% stacked, with their
-//! title, legend, axes, gridlines and data labels. The same drawing serves
-//! documents, workbooks and presentations: [`markup`] gives a Typst
-//! expression for a box of the chart's size, which each format places
-//! where its frame says. Other chart types (3-D, scatter, radar, stock,
-//! combinations on a secondary axis…) are reported as `charts`, so the
-//! document goes to the fallback converter.
+//! Charts (`c:chartSpace` parts) drawn with Typst: column, bar, line,
+//! area, scatter, radar, pie and doughnut charts, clustered, stacked or
+//! 100% stacked, groups on a secondary value axis, 3-D columns, bars and
+//! pies, with their title, legend, axes, gridlines and data labels. The
+//! same drawing serves documents, workbooks and presentations: [`markup`]
+//! gives a Typst expression for a box of the chart's size, which each
+//! format places where its frame says. Other charts (bubble, stock,
+//! surface, bar of pie, 3-D lines and areas, perspective 3-D, trendlines…)
+//! are reported as `charts`, so the document goes to the fallback
+//! converter.
 
 mod axes;
 mod canvas;
 mod draw;
 mod legend;
+mod map;
 mod pie;
+mod radar;
 mod read;
 mod scale;
 mod series;
+mod solid;
+mod stack;
+mod ticks;
 
 use crate::drawingml::{Paint, Palette};
 use crate::drawingml::{Rgb, from_hsl, hsl};
@@ -22,8 +29,9 @@ use crate::fonts::FontSet;
 use crate::xml::Element;
 
 /// What `charts` means in a list of unsupported features.
-pub(crate) const DESCRIPTION: &str = "a chart other than column, bar, line, area, pie or doughnut \
-     (3-D, scatter, radar, stock, a secondary axis, trendlines…)";
+pub(crate) const DESCRIPTION: &str = "a chart other than column, bar, line, area, scatter, radar, \
+     pie or doughnut (bubble, stock, surface, 3-D lines or areas, a perspective 3-D view, a log scale, \
+     trendlines…)";
 
 /// A cell a chart reads in a workbook: its shown text and its number.
 #[derive(Debug, Clone, PartialEq)]
@@ -121,6 +129,20 @@ pub(crate) fn automatic(palette: &Palette, index: usize) -> Paint {
 pub(crate) fn luminance(rgb: Rgb, modulate: f64, offset: f64) -> Rgb {
     let (h, s, l) = hsl(rgb);
     from_hsl(h, s, (l * modulate + offset).clamp(0.0, 1.0))
+}
+
+/// `paint` darkened to `share` of its lightness, for the faces of a 3-D
+/// shape turned away from the light.
+pub(crate) fn shade(paint: Option<Paint>, share: f64) -> Option<Paint> {
+    paint.map(|p| Paint {
+        rgb: luminance(p.rgb, share, 0.0),
+        ..p
+    })
+}
+
+/// `tx1` lightened to `share` (0.85: gridlines, 0.75: axis lines).
+pub(crate) fn grey(host: &Host<'_>, share: f64) -> Rgb {
+    luminance(scheme(host.palette, "tx1"), 1.0 - share, share)
 }
 
 /// The scheme colour `name` (`tx1`, `bg1`…) through the palette's map.

@@ -6,9 +6,13 @@ use crate::drawingml::Paint;
 use crate::markup::{pt, string, text_with_line_breaks};
 
 /// Drawing commands, as Typst markup.
+#[derive(Default)]
 pub(super) struct Canvas {
     pub out: String,
 }
+
+/// An outline as drawn: its paint, thickness and whether it is dashed.
+pub(super) type Pen = (Paint, f64, bool);
 
 /// A text style with every property decided.
 #[derive(Debug, Clone)]
@@ -21,7 +25,7 @@ pub(super) struct Font {
 }
 
 /// A rectangle in points.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub(super) struct Rect {
     pub x: f64,
     pub y: f64,
@@ -30,7 +34,7 @@ pub(super) struct Rect {
 }
 
 impl Canvas {
-    pub fn rect(&mut self, r: Rect, fill: Option<Paint>, stroke: Option<(Paint, f64, bool)>) {
+    pub fn rect(&mut self, r: Rect, fill: Option<Paint>, stroke: Option<Pen>) {
         if fill.is_none() && stroke.is_none() || r.w <= 0.0 || r.h <= 0.0 {
             return;
         }
@@ -45,7 +49,7 @@ impl Canvas {
         ));
     }
 
-    pub fn line(&mut self, from: (f64, f64), to: (f64, f64), stroke: (Paint, f64, bool)) {
+    pub fn line(&mut self, from: (f64, f64), to: (f64, f64), stroke: Pen) {
         self.out.push_str(&format!(
             "#place(top + left, line(start: ({}, {}), end: ({}, {}), stroke: {}))",
             pt(from.0),
@@ -57,12 +61,7 @@ impl Canvas {
     }
 
     /// A curve through `commands` (Typst `curve.*` calls).
-    pub fn curve(
-        &mut self,
-        commands: &[String],
-        fill: Option<Paint>,
-        stroke: Option<(Paint, f64, bool)>,
-    ) {
+    pub fn curve(&mut self, commands: &[String], fill: Option<Paint>, stroke: Option<Pen>) {
         if commands.is_empty() || fill.is_none() && stroke.is_none() {
             return;
         }
@@ -112,11 +111,24 @@ impl Canvas {
     }
 }
 
+/// Straight segments through `points`, `closed` back to the first.
+pub(super) fn straight(points: &[(f64, f64)], closed: bool) -> Vec<String> {
+    points
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            let verb = if i == 0 { "move" } else { "line" };
+            format!("curve.{verb}({})", point(p.0, p.1))
+        })
+        .chain(closed.then(|| "curve.close(mode: \"straight\")".to_string()))
+        .collect()
+}
+
 pub(super) fn point(x: f64, y: f64) -> String {
     format!("({}, {})", pt(x), pt(y))
 }
 
-pub(super) fn stroke_markup(stroke: Option<(Paint, f64, bool)>) -> String {
+pub(super) fn stroke_markup(stroke: Option<Pen>) -> String {
     match stroke {
         None => "none".to_string(),
         Some((paint, width, dashed)) => format!(

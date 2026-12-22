@@ -4,7 +4,7 @@
 //! top-left corner.
 
 use super::axes::axes_chart;
-use super::canvas::{Canvas, Measure, Rect, point, stroke_markup};
+use super::canvas::{Canvas, Measure, Pen, Rect, point, stroke_markup};
 use super::legend::{legend_box, legend_entries};
 use super::read::{Chart, Fill, Group, Kind, Labels, Look, MarkerShape, Series, Stroke, TextStyle};
 use super::{Host, automatic, scheme};
@@ -71,14 +71,14 @@ pub fn chart(chart: &Chart, width: f64, height: f64, host: &Host<'_>) -> String 
         None => free,
     };
     let inner = chart.plot_layout.is_some_and(|l| l.inner);
-    if chart
-        .groups
-        .iter()
-        .all(|g| matches!(g.kind, Kind::Pie { .. }))
-    {
-        super::pie::draw(&mut canvas, &measure, chart, plot, &base);
-    } else {
-        axes_chart(&mut canvas, &measure, chart, plot, inner, &base);
+    match chart.groups.first() {
+        Some(group) if matches!(group.kind, Kind::Pie { .. }) => {
+            super::pie::draw(&mut canvas, &measure, chart, group, plot, &base);
+        }
+        Some(group) if matches!(group.kind, Kind::Radar { .. }) => {
+            super::radar::draw(&mut canvas, &measure, chart, group, plot, &base);
+        }
+        _ => axes_chart(&mut canvas, &measure, chart, plot, inner, &base),
     }
 
     format!(
@@ -112,11 +112,7 @@ pub(super) fn area(canvas: &mut Canvas, r: Rect, look: &Look, host: &Host<'_>) {
 
 /// An outline's paint, width and dash, `automatic` filling in its colour;
 /// `None` for no line.
-pub(super) fn resolved_stroke(
-    stroke: Option<Stroke>,
-    automatic: Paint,
-    width: f64,
-) -> Option<(Paint, f64, bool)> {
+pub(super) fn resolved_stroke(stroke: Option<Stroke>, automatic: Paint, width: f64) -> Option<Pen> {
     match stroke {
         Some(s) if s.hidden => None,
         Some(s) => Some((
@@ -136,7 +132,7 @@ pub(super) fn marker(
     size: f64,
     shape: MarkerShape,
     fill: Option<Paint>,
-    stroke: Option<(Paint, f64, bool)>,
+    stroke: Option<Pen>,
 ) {
     let r = size / 2.0;
     let commands: Vec<String> = match shape {
@@ -181,6 +177,15 @@ pub(super) fn marker(
 pub(super) fn series_colour(group: &Group, series: &Series, host: &Host<'_>) -> Paint {
     let _ = group;
     automatic(host.palette, series.index)
+}
+
+/// A series' own outline, drawn in `colour` unless it names one; `None`
+/// when it sets none, as bars, areas and filled shapes draw none then.
+pub(super) fn series_outline(series: &Series, colour: Paint) -> Option<Pen> {
+    series
+        .look
+        .stroke
+        .and_then(|s| resolved_stroke(Some(s), colour, 0.75))
 }
 
 /// A series' fill: its own, else `colour`; `None` when it has none.
