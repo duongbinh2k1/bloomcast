@@ -98,7 +98,8 @@ impl Generator<'_> {
                     .filter(|_| cell.row_span == 1)
                     .map(|h| h - margins.top - margins.bottom)
                     .filter(|h| *h > 0.0);
-                self.cell(cell, sides.stroke(), own_inset, !row.cant_split, min_height);
+                let stroke = sides.stroke();
+                self.cell(cell, index, stroke, own_inset, !row.cant_split, min_height);
                 self.cell_width = outer;
             }
             if header && index + 1 == table.header_rows {
@@ -108,9 +109,12 @@ impl Generator<'_> {
         self.out.push_str(")]]\n");
     }
 
+    /// Cell `cell` of row `y`, placed at its grid column: a row whose
+    /// cells stop short of the grid's end leaves its last columns empty.
     fn cell(
         &mut self,
         cell: &Cell,
+        y: usize,
         stroke: String,
         own_inset: Option<Margins>,
         breakable: bool,
@@ -123,8 +127,8 @@ impl Generator<'_> {
         };
         let _ = write!(
             self.out,
-            "table.cell(colspan: {}, rowspan: {}, align: left + {valign}",
-            cell.col_span, cell.row_span,
+            "table.cell(x: {}, y: {y}, colspan: {}, rowspan: {}, align: left + {valign}",
+            cell.column, cell.col_span, cell.row_span,
         );
         if let Some(fill) = &cell.fill {
             let _ = write!(self.out, ", fill: {}", rgb_hex(fill));

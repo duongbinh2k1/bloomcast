@@ -1,6 +1,10 @@
-//! Pictures, line shapes, anchors and text frames.
+//! Pictures, shapes, anchors and text frames.
+
+use std::sync::Arc;
 
 use super::Block;
+use crate::drawingml::Design;
+use crate::slides::anchored::DrawingPart;
 
 /// Consecutive paragraphs sharing one `w:framePr`. A frame anchored to the
 /// text is placed from the paragraph after it.
@@ -78,7 +82,61 @@ pub struct ChartPart {
     pub theme: Option<std::sync::Arc<[u8]>>,
 }
 
-/// A picture or line placed relative to its paragraph, the margin or the page.
+/// A shape or group of shapes (`wps:wsp`, `wpg:wgp`), drawn `width` ×
+/// `height` points by the DrawingML renderer slides and sheets use; the
+/// text of its text boxes is the document's own.
+#[derive(Debug, Clone)]
+pub struct Shape {
+    pub width: f64,
+    pub height: f64,
+    /// The part whose root is the shape's `a:graphicData`, with the
+    /// pictures it uses.
+    pub drawing: Arc<DrawingPart>,
+    /// The document theme's colours, fonts and styles.
+    pub design: Arc<Design>,
+    /// Its text boxes, in the order the renderer meets them.
+    pub text_boxes: Vec<TextBox>,
+}
+
+/// Shapes are the same when they draw the same part.
+impl PartialEq for Shape {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.drawing, &other.drawing)
+            && Arc::ptr_eq(&self.design, &other.design)
+            && (self.width, self.height) == (other.width, other.height)
+            && self.text_boxes == other.text_boxes
+    }
+}
+
+/// A horizontal rule (VML `o:hr`, as an HTML `<hr>` comes into Word): a
+/// bar across a share of the line.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Rule {
+    /// Share of the line's width, from 0 to 1.
+    pub share: f64,
+    pub height: f64,
+    /// `RRGGBB`.
+    pub color: String,
+    pub align: RuleAlign,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RuleAlign {
+    Left,
+    Center,
+    Right,
+}
+
+/// The content of a text box (`w:txbxContent`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct TextBox {
+    /// Width of the text inside the box's insets, in points.
+    pub width: f64,
+    pub blocks: Vec<Block>,
+}
+
+/// A picture or shape placed relative to its paragraph, the margin or the
+/// page.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Anchor {
     pub content: Floating,
@@ -112,7 +170,7 @@ pub enum WrapKind {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Floating {
     Image(Image),
-    Line(Line),
+    Shape(Shape),
 }
 
 impl Floating {
@@ -120,23 +178,9 @@ impl Floating {
     pub fn size(&self) -> (f64, f64) {
         match self {
             Self::Image(image) => (image.width, image.height),
-            Self::Line(line) => (line.width, line.height),
+            Self::Shape(shape) => (shape.width, shape.height),
         }
     }
-}
-
-/// A straight line shape across its frame (top-left to bottom-right, or
-/// the other diagonal when flipped).
-#[derive(Debug, Clone, PartialEq)]
-pub struct Line {
-    pub width: f64,
-    pub height: f64,
-    /// Stroke thickness in points.
-    pub stroke: f64,
-    /// `RRGGBB`.
-    pub color: String,
-    /// Runs bottom-left to top-right.
-    pub rising: bool,
 }
 
 /// One axis of an anchor's position.

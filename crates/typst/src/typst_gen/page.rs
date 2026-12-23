@@ -7,10 +7,10 @@ use super::Generator;
 use crate::drawingml::Palette;
 use crate::drawingml::Theme;
 use crate::fonts::FontSet;
-use crate::markup::{pt, rgb_hex, string_on_one_line};
+use crate::markup::{pt, string_on_one_line};
 use crate::model::{
-    Anchor, Block, ChartPart, Floating, HeaderFooters, Image, PageSetup, Placement, Position,
-    PositionFrom, Section, SectionStart,
+    Block, ChartPart, HeaderFooters, Image, PageSetup, Placement, Position, PositionFrom, Section,
+    SectionStart,
 };
 use crate::styles::ThemeFonts;
 
@@ -227,40 +227,6 @@ fn chart_call(chart: &ChartPart, width: f64, height: f64, fonts: &FontSet) -> St
 
 /// Typst draws nothing for a zero size; Word still shows a hairline.
 const MIN_IMAGE_SIZE: f64 = 0.5;
-
-/// A floating picture, placed from the top-left of its paragraph's block
-/// (column and paragraph) or, through `here()`, from the page or margin.
-pub(super) fn anchor_code(anchor: &Anchor, page: &PageSetup, fonts: &FontSet) -> String {
-    let (width, height) = anchor.content.size();
-    let image = match &anchor.content {
-        Floating::Image(image) => image_call(image, fonts),
-        Floating::Line(line) => {
-            let (from, to) = if line.rising {
-                (
-                    format!("(0pt, {})", pt(line.height)),
-                    format!("({}, 0pt)", pt(line.width)),
-                )
-            } else {
-                (
-                    "(0pt, 0pt)".to_string(),
-                    format!("({}, {})", pt(line.width), pt(line.height)),
-                )
-            };
-            format!(
-                "line(start: {from}, end: {to}, stroke: {} + {})",
-                pt(line.stroke),
-                rgb_hex(&line.color)
-            )
-        }
-    };
-    place_code(
-        anchor.horizontal,
-        anchor.vertical,
-        (width, height),
-        &image,
-        page,
-    )
-}
 
 /// `body` of the given size placed from the top-left of the enclosing
 /// block (text-relative axes) or, through `here()`, from the page or margin.

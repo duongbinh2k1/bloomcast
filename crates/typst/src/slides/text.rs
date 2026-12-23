@@ -96,12 +96,6 @@ impl<'a> Render<'a> {
         if !paragraphs.iter().any(|p| has_text(p)) {
             return None;
         }
-        if attr(&bodies, "vert").is_some_and(|v| v != "horz") {
-            self.unsupported.insert("vertical-text");
-        }
-        let inset = |key: &str, default: f64| emu(attr(&bodies, key)).unwrap_or(default);
-        let (left, right) = (inset("lIns", INSET_X), inset("rIns", INSET_X));
-        let (top, bottom) = (inset("tIns", INSET_Y), inset("bIns", INSET_Y));
         let wrap = attr(&bodies, "wrap") != Some("none");
         let autofit = bodies
             .last()
@@ -119,23 +113,36 @@ impl<'a> Render<'a> {
             })
             .unwrap_or((1.0, 0.0));
         let content = self.paragraphs(ctx, &paragraphs, style, autofit, wrap);
-        let columns = attr(&bodies, "numCol")
+        Some(self.text_frame(&bodies, &content, w, h))
+    }
+
+    /// `content` in a `w` × `h` frame laid out as the text body properties
+    /// `bodies` (the last one winning) say: insets, columns and where the
+    /// text sits.
+    pub fn text_frame(&mut self, bodies: &[&Element], content: &str, w: f64, h: f64) -> String {
+        if attr(bodies, "vert").is_some_and(|v| v != "horz") {
+            self.unsupported.insert("vertical-text");
+        }
+        let inset = |key: &str, default: f64| emu(attr(bodies, key)).unwrap_or(default);
+        let (left, right) = (inset("lIns", INSET_X), inset("rIns", INSET_X));
+        let (top, bottom) = (inset("tIns", INSET_Y), inset("bIns", INSET_Y));
+        let columns = attr(bodies, "numCol")
             .and_then(|n| n.parse::<usize>().ok())
             .unwrap_or(1);
         let content = if columns > 1 {
             format!(
                 "#columns({columns}, gutter: {})[{content}]",
-                pt(emu(attr(&bodies, "spcCol")).unwrap_or(0.0))
+                pt(emu(attr(bodies, "spcCol")).unwrap_or(0.0))
             )
         } else {
-            content
+            content.to_string()
         };
-        let anchor = match attr(&bodies, "anchor") {
+        let anchor = match attr(bodies, "anchor") {
             Some("ctr") => "horizon",
             Some("b") => "bottom",
             _ => "top",
         };
-        Some(format!(
+        format!(
             "block(width: {}, height: {}, inset: (left: {}, right: {}, top: {}, bottom: {}), breakable: false)[#align({anchor})[#block(width: 100%)[{content}]]]",
             pt(w),
             pt(h),
@@ -143,7 +150,7 @@ impl<'a> Render<'a> {
             pt(right),
             pt(top),
             pt(bottom)
-        ))
+        )
     }
 
     /// Paragraphs in sequence, as flowing content (also for table cells).

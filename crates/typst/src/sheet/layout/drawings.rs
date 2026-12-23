@@ -98,6 +98,7 @@ impl Gen<'_> {
             design: &self.book.design,
             fonts: self.fonts,
             media_prefix: &prefix,
+            text_boxes: &[],
         };
         let drawn = anchored::draw(&source, element, (w, h));
         self.files.extend(drawn.files);

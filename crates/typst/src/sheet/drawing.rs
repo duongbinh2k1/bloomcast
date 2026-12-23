@@ -5,7 +5,7 @@
 //! series refer to, read after the workbook's formulas are computed (a
 //! rendered workbook's chart caches are stale).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use bloomcast_ooxml::{Package, TargetMode};
@@ -13,8 +13,8 @@ use bloomcast_ooxml::{Package, TargetMode};
 use super::formula::{Value, cell_ref};
 use super::{Sheet, Workbook, numfmt};
 use crate::chart::Cell;
-use crate::parse::media::{IMAGE_FORMATS, METAFILE_FORMATS};
 use crate::slides::Layer;
+pub use crate::slides::anchored::DrawingPart;
 use crate::xml::Element;
 
 /// English Metric Units per point.
@@ -58,20 +58,6 @@ pub enum Content {
         part: Arc<DrawingPart>,
         anchor: usize,
     },
-}
-
-/// A drawing part with its relationships and the pictures they point at.
-#[derive(Debug)]
-pub struct DrawingPart {
-    pub layer: Layer,
-    pub media: BTreeMap<String, Arc<[u8]>>,
-}
-
-impl DrawingPart {
-    /// The anchor element `index` of the part.
-    pub fn anchor(&self, index: usize) -> Option<&Element> {
-        self.layer.root.elements().nth(index)
-    }
 }
 
 /// The drawings of the drawing `rel_id` of sheet part `sheet_part`; what
@@ -169,22 +155,8 @@ pub fn read(
         });
     }
     if !objects.is_empty() {
-        // The pictures the part's relationships point at.
-        let media = drawing_rels
-            .iter()
-            .filter(|(_, target)| {
-                target.rsplit_once('.').is_some_and(|(_, ext)| {
-                    let ext = ext.to_ascii_lowercase();
-                    IMAGE_FORMATS.contains(&ext.as_str())
-                        || METAFILE_FORMATS.contains(&ext.as_str())
-                })
-            })
-            .filter_map(|(_, target)| Some((target.clone(), package.part(target)?.into())))
-            .collect();
-        let part = Arc::new(DrawingPart {
-            layer: Layer::new(drawing_part, root, drawing_rels.into_iter().collect()),
-            media,
-        });
+        let layer = Layer::new(drawing_part, root, drawing_rels.into_iter().collect());
+        let part = Arc::new(DrawingPart::new(package, layer));
         drawings.extend(
             objects
                 .into_iter()

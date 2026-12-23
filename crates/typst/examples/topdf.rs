@@ -62,6 +62,12 @@ fn main() {
                         eprintln!("  formula: {problem}");
                     }
                 }
+                // The markup Typst refused, to see why.
+                if let Some(typ) = flag("--typ")
+                    && let Ok(source) = bloomcast_typst::typst_source(&docx, &fonts)
+                {
+                    std::fs::write(typ, source).expect("write typ");
+                }
                 std::process::exit(1);
             }
         }

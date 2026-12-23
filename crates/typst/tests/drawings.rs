@@ -255,7 +255,7 @@ fn metafile_pictures_are_drawn_as_svg() {
 }
 
 #[test]
-fn unreadable_metafiles_and_floating_vml_are_outside_the_subset() {
+fn unreadable_metafiles_are_outside_the_subset_and_floating_vml_is_placed() {
     let mut broken = tiny_emf();
     broken.truncate(60);
     let body = format!(
@@ -272,11 +272,12 @@ fn unreadable_metafiles_and_floating_vml_are_outside_the_subset() {
         r#"<w:p><w:r><w:pict {VML}><v:shape style="position:absolute;width:10pt;height:10pt"><v:imagedata r:id="rIdE"/></v:shape></w:pict></w:r></w:p>"#
     );
     let docx = docx_with_media(&body, &[("rIdE", "a.emf", tiny_emf())]);
-    let error = convert(&docx, &fonts(), Options::default()).unwrap_err();
+    let source = typst_source(&docx, &fonts()).unwrap();
     assert!(
-        matches!(&error, Error::Unsupported(f) if f.contains(&"shapes")),
-        "{error:?}"
+        source.contains("#place(top + left, dx: 0pt, dy: 0pt, image("),
+        "{source}"
     );
+    convert(&docx, &fonts(), Options::default()).unwrap();
 }
 
 /// A one-cell table of `width` twips, aligned by `jc`, on a page 480pt wide

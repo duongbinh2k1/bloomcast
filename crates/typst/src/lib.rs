@@ -130,7 +130,9 @@ pub fn describe(feature: &str) -> &'static str {
         "frames" => "a frame Typst cannot place (from the page, centred or without a width)",
         "images" => "a picture that cannot be read",
         "charts" => chart::DESCRIPTION,
-        "shapes" => "a shape, text box, SmartArt or WordArt",
+        "shapes" => {
+            "a VML group, freeform or WordArt, a linked text box, a drawing canvas or SmartArt"
+        }
         "symbols" => "a symbol character (Insert → Symbol)",
         "text-wrap" => {
             "text wrapped around a picture in a table cell, header or footer, or centred or placed from the page"
@@ -138,7 +140,6 @@ pub fn describe(feature: &str) -> &'static str {
         "unequal-columns" => {
             "columns of unequal widths whose text flows from one column to the next"
         }
-        "uneven-rows" => "a table row that starts after the first grid column",
         other => sheet::describe(other)
             .or_else(|| slides::describe(other))
             .unwrap_or("a feature outside the subset"),
@@ -157,7 +158,7 @@ pub fn convert(docx: &[u8], fonts: &Arc<FontSet>, options: Options) -> Result<Re
     }
     let mut timings = Timings::default();
     let started = Instant::now();
-    let document = parse::read(docx)?;
+    let mut document = parse::read(docx)?;
     timings.parse = started.elapsed();
     if options.mode == Mode::Strict && !document.unsupported.is_empty() {
         return Err(Error::Unsupported(
@@ -177,7 +178,9 @@ pub fn convert(docx: &[u8], fonts: &Arc<FontSet>, options: Options) -> Result<Re
     unsupported.extend(generated.unsupported.iter().copied());
 
     let started = Instant::now();
-    let paged = typeset(&generated.source, fonts, &document.files)?;
+    let mut files = std::mem::take(&mut document.files);
+    files.extend(generated.files);
+    let paged = typeset(&generated.source, fonts, &files)?;
     timings.layout = started.elapsed();
     let mut approximations = generated.approximations;
     if has_label(&paged, typst_gen::UNBALANCED_LABEL) {

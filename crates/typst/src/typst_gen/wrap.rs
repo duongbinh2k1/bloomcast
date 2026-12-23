@@ -11,10 +11,9 @@ use std::fmt::Write;
 
 use super::Generator;
 use super::decoration::Frame;
-use super::page::image_call;
 use crate::markup::pt;
 use crate::model::{
-    Align, Anchor, Block, Floating, Image, Inline, Paragraph, Placement, PositionFrom, WrapKind,
+    Align, Anchor, Block, Floating, Inline, Paragraph, Placement, PositionFrom, WrapKind,
 };
 
 /// Typst function laying out a wrapped picture and its paragraphs, written
@@ -78,7 +77,7 @@ const MAX_BESIDE: usize = 40;
 
 /// Where a wrapped picture goes in its column.
 struct Placed<'a> {
-    image: &'a Image,
+    content: &'a Floating,
     /// Left edge from the column's left edge, in points.
     x: f64,
     /// Top from the anchor paragraph's top, in points.
@@ -91,7 +90,6 @@ impl Generator<'_> {
     pub(super) fn wrap_anchor(&self, paragraph: &Paragraph) -> Option<usize> {
         paragraph.anchors.iter().position(|anchor| {
             anchor.wrap.is_some()
-                && matches!(anchor.content, Floating::Image(_))
                 && anchor.vertical.from == PositionFrom::Text
                 && self.placed(anchor).is_some()
         })
@@ -109,14 +107,15 @@ impl Generator<'_> {
         let placed = self.placed(anchor).expect("wrap_anchor checked it");
         let mut first = first.clone();
         first.anchors.remove(which);
-        let (width, height) = (placed.image.width, placed.image.height);
+        let (width, height) = placed.content.size();
+        let body = self.floating(placed.content);
         let bottom = (placed.y + height + wrap.bottom).max(0.0);
         let picture = format!(
             "block(width: 100%, height: {})[#place(top + left, dx: {}, dy: {}, {})]",
             pt(bottom),
             pt(placed.x),
             pt(placed.y),
-            image_call(placed.image, self.fonts)
+            body
         );
         if wrap.kind == WrapKind::TopAndBottom {
             let _ = writeln!(self.out, "#{picture}");
@@ -264,17 +263,16 @@ impl Generator<'_> {
     /// A picture's place in the column, or `None` for one centred (text
     /// on both sides) or of a position this layout cannot follow.
     fn placed<'a>(&self, anchor: &'a Anchor) -> Option<Placed<'a>> {
-        let Floating::Image(image) = &anchor.content else {
-            return None;
-        };
+        let content = &anchor.content;
+        let (width, _) = content.size();
         let column = self.column_width;
         let x = match (anchor.horizontal.from, anchor.horizontal.place) {
             (PositionFrom::Page, Placement::Offset(x)) => x - self.page.margin_left,
             (_, Placement::Offset(x)) => x,
             (_, Placement::Start) => 0.0,
-            (_, Placement::End) => column - image.width,
+            (_, Placement::End) => column - width,
             (_, Placement::Center) if anchor.wrap?.kind == WrapKind::TopAndBottom => {
-                (column - image.width) / 2.0
+                (column - width) / 2.0
             }
             (_, Placement::Center) => return None,
         };
@@ -282,7 +280,7 @@ impl Generator<'_> {
             Placement::Offset(y) => y,
             _ => 0.0,
         };
-        Some(Placed { image, x, y })
+        Some(Placed { content, x, y })
     }
 }
 

@@ -32,9 +32,22 @@ fn definition(line: &str) -> Option<(String, Definition)> {
     let name = fields.next()?.to_string();
     let av = compact_guides(fields.next()?);
     let gd = compact_guides(fields.next()?);
-    let _text_rect = fields.next()?;
+    let text = fields
+        .next()?
+        .split(',')
+        .map(str::to_string)
+        .collect::<Vec<_>>();
+    let text = <[String; 4]>::try_from(text).ok();
     let paths = fields.map(PathDef::compact).collect::<Option<Vec<_>>>()?;
-    Some((name, Definition { av, gd, paths }))
+    Some((
+        name,
+        Definition {
+            av,
+            gd,
+            text,
+            paths,
+        },
+    ))
 }
 
 pub(super) fn get(name: &str) -> Option<&'static Definition> {

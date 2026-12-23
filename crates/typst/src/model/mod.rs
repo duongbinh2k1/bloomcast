@@ -228,6 +228,10 @@ pub enum Inline {
     },
     /// A picture in the line of text.
     Image(Image),
+    /// A shape in the line of text.
+    Shape(Shape),
+    /// A horizontal rule on a line of its own.
+    Rule(Rule),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

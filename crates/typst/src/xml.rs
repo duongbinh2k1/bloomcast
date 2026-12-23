@@ -26,6 +26,18 @@ pub enum Node {
 }
 
 impl Element {
+    /// An element made in code (a VML shape written as DrawingML).
+    pub fn new(name: &str, attrs: &[(&str, String)], children: Vec<Element>) -> Self {
+        Element {
+            name: name.to_string(),
+            attrs: attrs
+                .iter()
+                .map(|(key, value)| ((*key).to_string(), value.clone()))
+                .collect(),
+            children: children.into_iter().map(Node::Element).collect(),
+        }
+    }
+
     pub fn attr(&self, name: &str) -> Option<&str> {
         self.attrs
             .iter()

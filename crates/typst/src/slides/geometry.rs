@@ -47,6 +47,20 @@ impl<'e> Geometry<'e> {
         adjust: Vec::new(),
     };
 
+    /// Where the text of a `w` × `h` points shape goes, from its top-left
+    /// corner: the geometry's text rectangle, or the whole frame.
+    pub(crate) fn text_area(&self, w: f64, h: f64) -> [f64; 4] {
+        let rect = match self {
+            Geometry::Preset { name, adjust } => {
+                Definition::preset(name).and_then(|d| d.text_rect(w, h, adjust))
+            }
+            Geometry::Custom(element) => {
+                Definition::custom(element).and_then(|d| d.text_rect(w, h, &[]))
+            }
+        };
+        rect.map_or([0.0, 0.0, w, h], |[l, t, r, b]| [l, t, r - l, b - t])
+    }
+
     fn name(&self) -> &str {
         match self {
             Geometry::Preset { name, .. } => name,

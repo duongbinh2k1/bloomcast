@@ -26,6 +26,8 @@ pub(crate) struct Definition {
     av: Vec<(String, String)>,
     /// Guides (`gdLst`).
     gd: Vec<(String, String)>,
+    /// The text rectangle (`a:rect`): left, top, right and bottom.
+    text: Option<[String; 4]>,
     paths: Vec<PathDef>,
 }
 
@@ -107,9 +109,14 @@ impl Definition {
                 })
                 .unwrap_or_default()
         };
+        let text = geometry.child("rect").and_then(|rect| {
+            let side = |key: &str| rect.attr(key).map(str::to_string);
+            Some([side("l")?, side("t")?, side("r")?, side("b")?])
+        });
         let definition = Definition {
             av: guides("avLst"),
             gd: guides("gdLst"),
+            text,
             paths: geometry
                 .child("pathLst")
                 .map(|list| {
@@ -132,6 +139,37 @@ impl Definition {
     /// The outline of a `w` × `h` points shape whose own adjust values
     /// (`a:avLst` of its `prstGeom`) are `adjust`.
     pub(crate) fn outlines(&self, w: f64, h: f64, adjust: &[(String, String)]) -> Vec<Outline> {
+        let guides = self.guides(w, h, adjust);
+        self.paths
+            .iter()
+            .map(|p| Outline {
+                elements: path::elements(p, &guides, w, h),
+                fill: p.fill,
+                stroke: p.stroke,
+            })
+            .filter(|o| !o.elements.is_empty())
+            .collect()
+    }
+
+    /// Where the text of a `w` × `h` points shape goes: its left, top,
+    /// right and bottom in points; `None` when the geometry gives no text
+    /// rectangle (the text takes the whole frame).
+    pub(crate) fn text_rect(
+        &self,
+        w: f64,
+        h: f64,
+        adjust: &[(String, String)],
+    ) -> Option<[f64; 4]> {
+        let text = self.text.as_ref()?;
+        let guides = self.guides(w, h, adjust);
+        let [l, t, r, b] = text.each_ref().map(|side| guides.arg(side));
+        (r > l && b > t).then_some([l, t, r, b])
+    }
+
+    /// The guides of a `w` × `h` points shape: its own adjust values
+    /// (`a:avLst` of its `prstGeom`) in place of the defaults, then the
+    /// geometry's guides.
+    fn guides(&self, w: f64, h: f64, adjust: &[(String, String)]) -> Guides {
         let mut guides = Guides::new(w, h);
         // The shape's own adjust values replace the defaults.
         for (name, formula) in adjust {
@@ -147,15 +185,7 @@ impl Definition {
         for (name, formula) in &self.gd {
             guides.define(name, formula);
         }
-        self.paths
-            .iter()
-            .map(|p| Outline {
-                elements: path::elements(p, &guides, w, h),
-                fill: p.fill,
-                stroke: p.stroke,
-            })
-            .filter(|o| !o.elements.is_empty())
-            .collect()
+        guides
     }
 }
 

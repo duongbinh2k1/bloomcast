@@ -8,11 +8,13 @@ use std::fmt::Write;
 
 use crate::fonts::FontSet;
 use crate::markup::{pt, rgb_hex, string_on_one_line};
+use crate::slides::Files;
 
 mod columns;
 mod decoration;
 mod frames;
 mod page;
+mod shapes;
 mod table;
 mod tabs;
 mod wrap;
@@ -22,13 +24,16 @@ use crate::model::{
     Paragraph, RunProps, SectionStart, VerticalAlign,
 };
 use decoration::Frame;
-use page::{anchor_code, image_call};
+use page::{image_call, place_code};
 use table::{LINE_SEPARATOR, breakable_words};
 
 pub use columns::{OVERFLOW_LABEL, UNBALANCED_LABEL};
 
 pub struct Generated {
     pub source: String,
+    /// Pictures the shapes use, by virtual path (the document's own are in
+    /// `Document::files`).
+    pub files: Files,
     /// Word fonts that were replaced by another family (`from → to`).
     pub substitutions: BTreeSet<String>,
     /// Things rendered only approximately (e.g. tab stops).
@@ -62,6 +67,8 @@ pub fn generate(document: &Document, fonts: &FontSet) -> Generated {
         body_bottom: 0.0,
         separators: Vec::new(),
         balance_helper: false,
+        files: Files::new(),
+        shapes: 0,
     };
     generator.preamble(&document.separator);
     let preamble_end = generator.out.len();
@@ -124,6 +131,7 @@ pub fn generate(document: &Document, fonts: &FontSet) -> Generated {
     }
     Generated {
         source: generator.out,
+        files: generator.files,
         substitutions: generator.substitutions,
         approximations: generator.approximations,
         unsupported: generator.unsupported,
@@ -154,6 +162,9 @@ struct Generator<'a> {
     separators: Vec<columns::Separator>,
     /// `bloomcast-balance` has been defined.
     balance_helper: bool,
+    /// Pictures the shapes drawn so far use, and how many shapes that is.
+    files: Files,
+    shapes: usize,
 }
 
 impl Generator<'_> {
@@ -362,11 +373,13 @@ impl Generator<'_> {
             // Drawn over the text, which does not make way for it.
             self.unsupported.insert("text-wrap");
         }
-        let anchors: String = paragraph
-            .anchors
-            .iter()
-            .map(|a| anchor_code(a, &self.page, self.fonts))
-            .collect();
+        let mut anchors = String::new();
+        for anchor in &paragraph.anchors {
+            let body = self.floating(&anchor.content);
+            let size = anchor.content.size();
+            let placed = place_code(anchor.horizontal, anchor.vertical, size, &body, &self.page);
+            anchors.push_str(&placed);
+        }
         let mut double = false;
         let decoration = decoration::block_args(props, frame, &mut double);
         if double {
@@ -472,6 +485,11 @@ impl Generator<'_> {
             Inline::Image(image) => {
                 let _ = write!(self.out, "#box({})", image_call(image, self.fonts));
             }
+            Inline::Shape(shape) => {
+                let markup = self.shape_call(shape);
+                let _ = write!(self.out, "#box({markup})");
+            }
+            Inline::Rule(rule) => self.out.push_str(&shapes::rule_call(rule)),
             Inline::LineBreak => self.out.push_str("#linebreak()"),
             Inline::Tab(_) => {
                 let _ = write!(self.out, "#h({})", pt(self.page.default_tab));

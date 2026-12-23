@@ -171,9 +171,11 @@ impl<'a> Render<'a> {
             return;
         }
         match element.name.as_str() {
-            "sp" | "cxnSp" => self.shape(ctx, element, transform),
+            // Word's shapes and groups (`wps:wsp`, `wpg:wgp`) are written
+            // as a slide's.
+            "sp" | "cxnSp" | "wsp" => self.shape(ctx, element, transform),
             "pic" => self.picture(ctx, element, transform),
-            "grpSp" => self.group(ctx, element, transform, master),
+            "grpSp" | "wgp" => self.group(ctx, element, transform, master),
             "graphicFrame" => self.graphic_frame(ctx, element, transform),
             "AlternateContent" => {
                 if let Some(fallback) = element.child("Fallback") {
@@ -236,14 +238,30 @@ impl<'a> Render<'a> {
         if let Some(drawn) = self.geometry(&geometry, &frame, &fill, stroke.as_deref()) {
             let _ = write!(body, "#place(top + left, {drawn})");
         }
-        if let Some(tx) = shape.child("txBody") {
+        let [x, y, w, h] = geometry.text_area(frame.w, frame.h);
+        let text = if let Some(tx) = shape.child("txBody") {
             let text_style = self.text_style(ctx, shape, &inherited, style);
-            if let Some(text) = self.text_body(ctx, tx, &text_style, frame.w, frame.h) {
-                if frame.flip_v {
-                    self.approximations.insert("flipped-text");
-                }
-                let _ = write!(body, "#place(top + left, {text})");
+            let text = self.text_body(ctx, tx, &text_style, w, h);
+            if text.is_some() && frame.flip_v {
+                self.approximations.insert("flipped-text");
             }
+            text
+        } else if shape.child("txbx").is_some()
+            && let Some(text) = self.next_text_box()
+        {
+            let bodies: Vec<&Element> = shape.child("bodyPr").into_iter().collect();
+            Some(self.text_frame(&bodies, text, w, h))
+        } else {
+            None
+        };
+        if let Some(text) = text {
+            // Most geometries' text rectangle is the whole frame.
+            let offset = if (x, y) == (0.0, 0.0) {
+                String::new()
+            } else {
+                format!("dx: {}, dy: {}, ", pt(x), pt(y))
+            };
+            let _ = write!(body, "#place(top + left, {offset}{text})");
         }
         if !body.is_empty() {
             self.place(&frame, &body);

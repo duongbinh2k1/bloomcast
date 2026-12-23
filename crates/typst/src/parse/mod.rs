@@ -9,6 +9,7 @@ use unicode_normalization::UnicodeNormalization;
 
 use crate::Error;
 use crate::drawing::{self, Drawing};
+use crate::drawingml::Design;
 use crate::model::{
     Block, Columns, Document, FieldKind, HeaderFooters, Inline, PageSetup, Paragraph,
     ParagraphProps, RunProps, Section, SectionStart,
@@ -19,7 +20,9 @@ use crate::xml::{self, Element};
 
 mod frames;
 pub(crate) mod media;
+mod shapes;
 mod table;
+mod vml;
 
 pub fn read(docx: &[u8]) -> Result<Document, Error> {
     let package =
@@ -57,6 +60,7 @@ pub fn read(docx: &[u8]) -> Result<Document, Error> {
     reader.theme = package
         .part(&format!("{folder}/theme/theme1.xml"))
         .map(Into::into);
+    reader.design = std::sync::Arc::new(Design::read(theme.as_ref(), None));
     reader.footnotes = notes("footnotes.xml", "footnote")?;
     reader.endnotes.notes = notes("endnotes.xml", "endnote")?;
     reader.endnotes.format = endnote_pr
@@ -157,6 +161,8 @@ struct Reader<'a> {
     unsupported: BTreeSet<&'static str>,
     /// The theme part's bytes, for the charts' colours and fonts.
     theme: Option<std::sync::Arc<[u8]>>,
+    /// The theme as shapes draw with it.
+    design: std::sync::Arc<Design>,
 }
 
 impl<'a> Reader<'a> {
@@ -175,6 +181,7 @@ impl<'a> Reader<'a> {
             endnotes: Endnotes::default(),
             unsupported: BTreeSet::new(),
             theme: None,
+            design: std::sync::Arc::new(Design::read(None, None)),
         }
     }
 
@@ -560,23 +567,22 @@ impl<'a> Reader<'a> {
                     self.unsupported.insert("symbols");
                 }
                 "drawing" => self.drawing(child, current),
-                // A shape with a fallback: a straight line is drawn from the
-                // shape itself (its fallback picture is often blank), any
-                // other shape from its fallback.
+                // A drawing with a fallback (VML for older Words): drawn from
+                // the drawing itself when this backend reads it.
                 "AlternateContent" => {
-                    let line = child
+                    let drawn = child
                         .child("Choice")
                         .and_then(|choice| choice.child("drawing"))
-                        .filter(|d| matches!(drawing::read(d), Drawing::Line(..)));
-                    match (line, child.child("Fallback")) {
-                        (Some(line), _) => self.drawing(line, current),
+                        .filter(|d| !matches!(drawing::read(d), Drawing::Other));
+                    match (drawn, child.child("Fallback")) {
+                        (Some(drawn), _) => self.drawing(drawn, current),
                         (None, Some(fallback)) => self.run_content(fallback, &props, current, out),
                         (None, None) => {
                             self.unsupported.insert("shapes");
                         }
                     }
                 }
-                "pict" | "object" => self.vml_picture(child, current),
+                "pict" | "object" => self.vml(child, current),
                 "footnoteReference" => {
                     if let Some(note) = self.footnote(child) {
                         current.inlines.push(note);

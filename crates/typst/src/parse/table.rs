@@ -5,6 +5,10 @@ use crate::model::{Align, Cell, CellAlign, Margins, Row, Table};
 use crate::styles::{cell_borders, margin_sides, table_borders, toggle, twips};
 use crate::xml::Element;
 
+/// Word's widest table: 63 grid columns. A larger span or offset is only a
+/// hostile file, and would size the merge bookkeeping.
+const MAX_GRID_COLUMNS: usize = 63;
+
 impl Reader<'_> {
     pub(super) fn table(&mut self, tbl: &Element) -> Table {
         let tblpr = tbl.child("tblPr");
@@ -53,16 +57,14 @@ impl Reader<'_> {
         let mut rows: Vec<Row> = Vec::new();
         let mut header_rows = 0;
         let mut counting_headers = true;
-        let mut merge_origin: Vec<Option<(usize, usize)>> = vec![None; columns.len().max(1)];
+        // By grid column: the cell a vertical merge started from there.
+        let mut merge_origin: Vec<Option<MergeOrigin>> = vec![None; columns.len().max(1)];
         for tr in tbl.elements().filter(|e| e.name == "tr") {
             let trpr = tr.child("trPr");
             if counting_headers && trpr.and_then(|p| p.child("tblHeader")).is_some_and(toggle) {
                 header_rows += 1;
             } else {
                 counting_headers = false;
-            }
-            if trpr.and_then(|p| p.child("gridBefore")).is_some() {
-                self.unsupported.insert("uneven-rows");
             }
             let min_height = trpr
                 .and_then(|p| p.child("trHeight"))
@@ -71,32 +73,47 @@ impl Reader<'_> {
             let cant_split = trpr.and_then(|p| p.child("cantSplit")).is_some_and(toggle);
             let row_index = rows.len();
             let mut cells = Vec::new();
-            let mut grid = 0;
+            // Grid columns left empty before the row's first cell.
+            let mut grid = trpr
+                .and_then(|p| p.child_val("gridBefore"))
+                .and_then(|v| v.parse::<usize>().ok())
+                .unwrap_or(0)
+                .min(MAX_GRID_COLUMNS);
             for tc in cells_of(tr) {
                 let tcpr = tc.child("tcPr");
                 let span = tcpr
                     .and_then(|p| p.child_val("gridSpan"))
                     .and_then(|v| v.parse::<usize>().ok())
                     .unwrap_or(1)
-                    .max(1);
+                    .clamp(1, MAX_GRID_COLUMNS);
                 if grid >= merge_origin.len() {
                     merge_origin.resize(grid + span, None);
                 }
-                match tcpr.and_then(|p| p.child("vMerge")) {
-                    Some(v) if v.attr("val") != Some("restart") => {
-                        // Continuation: extend the origin's row span, emit nothing.
-                        if let Some((r, c)) = merge_origin[grid]
-                            && let Some(origin) =
-                                rows.get_mut(r).and_then(|row| row.cells.get_mut(c))
-                        {
-                            origin.row_span += 1;
-                        }
-                        grid += span;
-                        continue;
+                let merge = tcpr.and_then(|p| p.child("vMerge"));
+                let continues = merge
+                    .is_some_and(|v| v.attr("val") != Some("restart"))
+                    .then(|| merge_origin[grid].as_mut())
+                    .flatten()
+                    // Word merges a cell into the one right above it, of
+                    // the same width; any other stays a cell of its own.
+                    .filter(|o| o.span == span && o.last_row + 1 == row_index);
+                if let Some(origin) = continues {
+                    origin.last_row = row_index;
+                    if let Some(cell) = rows
+                        .get_mut(origin.row)
+                        .and_then(|row| row.cells.get_mut(origin.cell))
+                    {
+                        cell.row_span += 1;
                     }
-                    Some(_) => merge_origin[grid] = Some((row_index, cells.len())),
-                    None => merge_origin[grid] = None,
+                    grid += span;
+                    continue;
                 }
+                merge_origin[grid] = merge.map(|_| MergeOrigin {
+                    row: row_index,
+                    cell: cells.len(),
+                    span,
+                    last_row: row_index,
+                });
                 let mut blocks = Vec::new();
                 for child in tc.elements() {
                     self.block(child, &mut blocks);
@@ -144,6 +161,17 @@ impl Reader<'_> {
             align,
         }
     }
+}
+
+/// Where a vertical merge (`w:vMerge`) started, and the last row it
+/// reaches so far.
+#[derive(Debug, Clone, Copy)]
+struct MergeOrigin {
+    /// The row and the index among its cells of the merged cell.
+    row: usize,
+    cell: usize,
+    span: usize,
+    last_row: usize,
 }
 
 /// `w:tc` of a row, looking through content controls around cells.

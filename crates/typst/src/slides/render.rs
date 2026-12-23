@@ -48,6 +48,10 @@ pub(super) struct Render<'a> {
     pub substitutions: BTreeSet<String>,
     pub approximations: Features,
     pub unsupported: Features,
+    /// The text of the Word text boxes to draw, in order, and how many
+    /// have been drawn.
+    text_boxes: &'a [String],
+    text_boxes_drawn: usize,
 }
 
 /// What a shape is drawn for: the slide being printed, the part whose
@@ -111,7 +115,22 @@ impl<'a> Render<'a> {
             substitutions: BTreeSet::new(),
             approximations: Features::new(),
             unsupported: Features::new(),
+            text_boxes: &[],
+            text_boxes_drawn: 0,
         }
+    }
+
+    /// Draws Word text boxes with `text_boxes`, their text written as
+    /// markup, the first box's first.
+    pub fn with_text_boxes(self, text_boxes: &'a [String]) -> Self {
+        Render { text_boxes, ..self }
+    }
+
+    /// The text of the next Word text box.
+    pub fn next_text_box(&mut self) -> Option<&'a str> {
+        let text = self.text_boxes.get(self.text_boxes_drawn)?;
+        self.text_boxes_drawn += 1;
+        Some(text)
     }
 
     /// The source written and what was found writing it.
