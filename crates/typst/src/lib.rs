@@ -125,9 +125,13 @@ pub fn describe(feature: &str) -> &'static str {
         "alt-chunks" => "an embedded document (altChunk)",
         "endnotes" => "an endnote inside a footnote, with a custom mark, or missing",
         "equations" => "an equation",
-        "floating-tables" => "a floating table",
+        "floating-tables" => {
+            "a floating table Typst cannot place (down the page, with text on both sides or by another table)"
+        }
         "footnotes" => "a footnote inside a footnote, with a custom mark, or missing",
-        "frames" => "a frame Typst cannot place (from the page, centred or without a width)",
+        "frames" => {
+            "a frame Typst cannot place (down the page, with text on both sides or without a width)"
+        }
         "images" => "a picture that cannot be read",
         "charts" => chart::DESCRIPTION,
         "shapes" => {

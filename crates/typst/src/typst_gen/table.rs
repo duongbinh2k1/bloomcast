@@ -14,7 +14,7 @@ impl Generator<'_> {
     /// where Typst's `align` would keep it at the left.
     fn table_offset(&self, table: &Table) -> (f64, &'static str) {
         let total: f64 = table.columns.iter().sum();
-        let available = self.cell_width.unwrap_or(self.column_width);
+        let available = self.text_width();
         match table.align {
             Align::Left | Align::Justify => (table.indent, "left"),
             _ if total <= 0.0 || available <= 0.0 => (

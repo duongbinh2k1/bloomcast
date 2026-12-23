@@ -1,7 +1,7 @@
 //! Tables: grid, borders, indent, cell merges and shading.
 
-use super::Reader;
-use crate::model::{Align, Cell, CellAlign, Margins, Row, Table};
+use super::{Reader, frames};
+use crate::model::{Align, Block, Cell, CellAlign, Margins, Row, Table};
 use crate::styles::{cell_borders, margin_sides, table_borders, toggle, twips};
 use crate::xml::Element;
 
@@ -10,7 +10,16 @@ use crate::xml::Element;
 const MAX_GRID_COLUMNS: usize = 63;
 
 impl Reader<'_> {
-    pub(super) fn table(&mut self, tbl: &Element) -> Table {
+    /// A `w:tbl`: in the text, or in the frame its `w:tblpPr` floats it in.
+    pub(super) fn table_block(&mut self, tbl: &Element) -> Block {
+        let table = self.table(tbl);
+        match tbl.child("tblPr").and_then(|p| p.child("tblpPr")) {
+            Some(position) => frames::floating_table(position, table),
+            None => Block::Table(table),
+        }
+    }
+
+    fn table(&mut self, tbl: &Element) -> Table {
         let tblpr = tbl.child("tblPr");
         let columns: Vec<f64> = tbl
             .child("tblGrid")
@@ -49,9 +58,6 @@ impl Reader<'_> {
             .and_then(|i| i.attr("w"))
             .and_then(twips)
             .unwrap_or(0.0);
-        if tblpr.and_then(|p| p.child("tblpPr")).is_some() {
-            self.unsupported.insert("floating-tables");
-        }
 
         // (row, grid column) of each cell that starts a vertical merge.
         let mut rows: Vec<Row> = Vec::new();

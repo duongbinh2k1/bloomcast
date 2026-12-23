@@ -2,25 +2,25 @@
 
 use std::sync::Arc;
 
-use super::Block;
+use super::{Block, Margins};
 use crate::drawingml::Design;
 use crate::slides::anchored::DrawingPart;
 
-/// Consecutive paragraphs sharing one `w:framePr`. A frame anchored to the
-/// text is placed from the paragraph after it.
+/// Consecutive paragraphs sharing one `w:framePr`, or a floating table
+/// (`w:tblpPr`). A frame anchored to the text is placed from the paragraph
+/// after it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TextFrame {
     pub horizontal: Position,
     pub vertical: Position,
-    /// `w:w`; `None` sizes the frame to its text.
+    /// `w:w`, or the table's; `None` sizes the frame to its text.
     pub width: Option<f64>,
     /// `w:h` and whether it is exact (`w:hRule="exact"`) or a minimum.
     pub height: Option<(f64, bool)>,
     pub wrap: FrameWrap,
-    /// Gap kept between the frame and text beside it (`w:hSpace`), and
-    /// above and below it (`w:vSpace`), in points.
-    pub space_x: f64,
-    pub space_y: f64,
+    /// Gaps kept between the frame and the text around it (`w:hSpace` and
+    /// `w:vSpace`; a table's `w:leftFromText`…).
+    pub gaps: Margins,
     pub drop_cap: Option<DropCap>,
     pub blocks: Vec<Block>,
 }
@@ -205,6 +205,19 @@ pub enum Placement {
     Start,
     Center,
     End,
+}
+
+impl Placement {
+    /// Where something `size` long starts on a stretch of `span` points
+    /// from `start`.
+    pub fn along(self, start: f64, span: f64, size: f64) -> f64 {
+        match self {
+            Self::Offset(offset) => start + offset,
+            Self::Start => start,
+            Self::Center => start + (span - size) / 2.0,
+            Self::End => start + span - size,
+        }
+    }
 }
 
 impl FrameProps {

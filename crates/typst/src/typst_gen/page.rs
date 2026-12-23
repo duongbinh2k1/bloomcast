@@ -9,8 +9,8 @@ use crate::drawingml::Theme;
 use crate::fonts::FontSet;
 use crate::markup::{pt, string_on_one_line};
 use crate::model::{
-    Block, ChartPart, HeaderFooters, Image, PageSetup, Placement, Position, PositionFrom, Section,
-    SectionStart,
+    Block, ChartPart, HeaderFooters, Image, PageSetup, Placement, Position, PositionFrom, Row,
+    Section, SectionStart,
 };
 use crate::styles::ThemeFonts;
 
@@ -27,6 +27,7 @@ impl Generator<'_> {
         section: &Section,
         previous: Option<&Section>,
     ) -> bool {
+        self.page_start = false;
         let columns = section.columns.page_count();
         if let Some(previous) = previous {
             let same_page = previous.page == section.page
@@ -88,6 +89,7 @@ impl Generator<'_> {
         let _ = writeln!(self.out, "#metadata(none) <{}>", section_label(index));
         self.headers_and_footers(index, section);
         self.restart_numbering(&page);
+        self.page_start = true;
         false
     }
 
@@ -122,33 +124,55 @@ impl Generator<'_> {
         );
     }
 
-    /// The height of the tallest of these stories, when all are made of
-    /// paragraphs (one line each, as headers and footers mostly are);
-    /// `None` when there is none or one holds something else.
+    /// The height of the tallest of these stories, each line of text taken
+    /// as one (as headers and footers mostly are); `None` when there is none
+    /// or one holds something of unknown height.
     fn stories_height(&self, stories: &HeaderFooters) -> Option<f64> {
         [&stories.default, &stories.first, &stories.even]
             .into_iter()
             .flatten()
-            .map(|blocks| {
-                blocks.iter().try_fold(0.0, |height, block| match block {
-                    Block::Paragraph(paragraph) => {
-                        let (above, below) = self.line_box(paragraph);
-                        let props = &paragraph.props;
-                        Some(
-                            height
-                                + above
-                                + below
-                                + props.space_before.unwrap_or(0.0)
-                                + props.space_after.unwrap_or(0.0),
-                        )
-                    }
-                    _ => None,
-                })
-            })
+            .map(|blocks| self.least_height(blocks))
             .try_fold(None, |tallest: Option<f64>, height| {
                 height.map(|h| Some(tallest.map_or(h, |t| t.max(h))))
             })
             .flatten()
+    }
+
+    /// The height `blocks` take when every paragraph is one line; `None`
+    /// when they hold a break or a frame in the text.
+    pub(super) fn least_height(&self, blocks: &[Block]) -> Option<f64> {
+        blocks.iter().try_fold(0.0, |height, block| {
+            let own = match block {
+                Block::Paragraph(paragraph) => {
+                    let (above, below) = self.line_box(paragraph);
+                    let props = &paragraph.props;
+                    above
+                        + below
+                        + props.space_before.unwrap_or(0.0)
+                        + props.space_after.unwrap_or(0.0)
+                }
+                Block::Table(table) => table
+                    .rows
+                    .iter()
+                    .map(|row| self.least_row_height(row))
+                    .sum(),
+                // Placed on the page, not in the text.
+                Block::Frame(frame) if frame.vertical.from != PositionFrom::Text => 0.0,
+                _ => return None,
+            };
+            Some(height + own)
+        })
+    }
+
+    fn least_row_height(&self, row: &Row) -> f64 {
+        row.cells
+            .iter()
+            .filter(|cell| cell.row_span == 1)
+            .filter_map(|cell| {
+                let text = self.least_height(&cell.blocks)?;
+                Some(cell.margins.top + text + cell.margins.bottom)
+            })
+            .fold(row.min_height.unwrap_or(0.0), f64::max)
     }
 
     /// Code that picks the first, even or default story of a page; "first"
@@ -180,9 +204,10 @@ impl Generator<'_> {
 
     /// The Typst markup of a header or footer story.
     fn story(&mut self, blocks: &[Block]) -> String {
-        let saved = std::mem::take(&mut self.out);
-        self.blocks(blocks, false);
-        std::mem::replace(&mut self.out, saved)
+        self.in_story = true;
+        let story = self.capture(|g| g.blocks(blocks, false));
+        self.in_story = false;
+        story
     }
 }
 
@@ -228,6 +253,28 @@ fn chart_call(chart: &ChartPart, width: f64, height: f64, fonts: &FontSet) -> St
 /// Typst draws nothing for a zero size; Word still shows a hairline.
 const MIN_IMAGE_SIZE: f64 = 0.5;
 
+/// The page coordinate of something `size` long on an axis of the page, or
+/// `None` when it is placed from the text.
+fn absolute(position: Position, size: f64, page: f64, margins: (f64, f64)) -> Option<f64> {
+    let (start, span) = match position.from {
+        PositionFrom::Page => (0.0, page),
+        PositionFrom::Margin => (margins.0, page - margins.0 - margins.1),
+        PositionFrom::Text => return None,
+    };
+    Some(position.place.along(start, span, size))
+}
+
+/// The top on the page of something `height` tall, unless placed from the
+/// text.
+pub(super) fn page_y(vertical: Position, height: f64, page: &PageSetup) -> Option<f64> {
+    absolute(
+        vertical,
+        height,
+        page.height,
+        (page.margin_top, page.margin_bottom),
+    )
+}
+
 /// `body` of the given size placed from the top-left of the enclosing
 /// block (text-relative axes) or, through `here()`, from the page or margin.
 pub(super) fn place_code(
@@ -237,42 +284,13 @@ pub(super) fn place_code(
     body: &str,
     page: &PageSetup,
 ) -> String {
-    let text_width = page.width - page.margin_left - page.margin_right;
-    let text_height = page.height - page.margin_top - page.margin_bottom;
-    // Absolute (page) coordinate of an axis, or `None` when it is relative
-    // to the paragraph block.
-    let absolute = |from: PositionFrom, place: Placement, start: f64, span: f64, size: f64| {
-        let origin = match from {
-            PositionFrom::Page => 0.0,
-            PositionFrom::Margin => start,
-            PositionFrom::Text => return None,
-        };
-        let span = if from == PositionFrom::Page {
-            span + 2.0 * start
-        } else {
-            span
-        };
-        Some(match place {
-            Placement::Offset(offset) => origin + offset,
-            Placement::Start => origin,
-            Placement::Center => origin + (span - size) / 2.0,
-            Placement::End => origin + span - size,
-        })
-    };
     let x = absolute(
-        horizontal.from,
-        horizontal.place,
-        page.margin_left,
-        text_width,
+        horizontal,
         width,
+        page.width,
+        (page.margin_left, page.margin_right),
     );
-    let y = absolute(
-        vertical.from,
-        vertical.place,
-        page.margin_top,
-        text_height,
-        height,
-    );
+    let y = page_y(vertical, height, page);
     let relative = |place: Placement| match place {
         Placement::Offset(offset) => pt(offset),
         _ => "0pt".to_string(),

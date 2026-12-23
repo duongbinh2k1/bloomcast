@@ -371,7 +371,7 @@ impl<'a> Reader<'a> {
     fn block(&mut self, element: &Element, out: &mut Vec<Block>) {
         match element.name.as_str() {
             "p" => self.paragraph(element, out),
-            "tbl" => out.push(Block::Table(self.table(element))),
+            "tbl" => out.push(self.table_block(element)),
             "sdt" => {
                 if let Some(content) = element.child("sdtContent") {
                     for child in content.elements() {

@@ -1,10 +1,50 @@
 //! Frames (`w:framePr`): consecutive paragraphs with the same frame
 //! properties become one `Block::Frame`. Paragraphs whose frame places
-//! nothing stay in the text, as Word flows them.
+//! nothing stay in the text, as Word flows them. A floating table
+//! (`w:tblpPr`) is a frame around the table, placed by the same rules.
 
 use crate::model::{
-    Block, DropCap, FrameProps, FrameWrap, Placement, Position, PositionFrom, TextFrame,
+    Align, Block, DropCap, FrameProps, FrameWrap, Margins, Placement, Position, PositionFrom,
+    Table, TextFrame,
 };
+use crate::styles::twips;
+use crate::xml::Element;
+
+/// `table` as its `w:tblpPr` (`position`) places it. The place replaces the
+/// table's own alignment and indent; one that states only distances from
+/// the text leaves the table in it.
+pub(super) fn floating_table(position: &Element, table: Table) -> Block {
+    let length = |key: &str| position.attr(key).and_then(twips);
+    let text = |key: &str| position.attr(key).map(str::to_string);
+    let props = FrameProps {
+        x: length("tblpX"),
+        x_align: text("tblpXSpec"),
+        y: length("tblpY"),
+        y_align: text("tblpYSpec"),
+        h_anchor: text("horzAnchor"),
+        v_anchor: text("vertAnchor"),
+        ..FrameProps::default()
+    };
+    if !props.places() {
+        return Block::Table(table);
+    }
+    let gap = |key: &str| length(key).unwrap_or(0.0).max(0.0);
+    Block::Frame(Box::new(TextFrame {
+        width: Some(table.columns.iter().sum()).filter(|w| *w > 0.0),
+        gaps: Margins {
+            top: gap("topFromText"),
+            left: gap("leftFromText"),
+            bottom: gap("bottomFromText"),
+            right: gap("rightFromText"),
+        },
+        blocks: vec![Block::Table(Table {
+            align: Align::Left,
+            indent: 0.0,
+            ..table
+        })],
+        ..resolve(&props)
+    }))
+}
 
 /// `blocks` with each run of framed paragraphs gathered into a frame.
 pub(super) fn group(blocks: Vec<Block>) -> Vec<Block> {
@@ -82,6 +122,8 @@ fn resolve(props: &FrameProps) -> TextFrame {
         // `auto` (the default) sizes the frame to its text.
         _ => None,
     };
+    let space_x = props.h_space.unwrap_or(0.0).max(0.0);
+    let space_y = props.v_space.unwrap_or(0.0).max(0.0);
     TextFrame {
         horizontal,
         vertical,
@@ -92,8 +134,12 @@ fn resolve(props: &FrameProps) -> TextFrame {
             Some("none") => FrameWrap::None,
             _ => FrameWrap::Around,
         },
-        space_x: props.h_space.unwrap_or(0.0).max(0.0),
-        space_y: props.v_space.unwrap_or(0.0).max(0.0),
+        gaps: Margins {
+            top: space_y,
+            left: space_x,
+            bottom: space_y,
+            right: space_x,
+        },
         drop_cap: match props.drop_cap.as_deref() {
             Some("drop") => Some(DropCap::Drop {
                 lines: props.lines.unwrap_or(1).max(1),

@@ -63,3 +63,30 @@ pub fn docx_with_media(body: &str, media: &[(&str, &str, Vec<u8>)]) -> Vec<u8> {
     }
     package.write().unwrap()
 }
+
+/// A package with `body`, whose section takes `header` (WordprocessingML)
+/// as its default header.
+pub fn docx_with_header(body: &str, header: &str) -> Vec<u8> {
+    let body = body.replacen(
+        "<w:sectPr>",
+        r#"<w:sectPr><w:headerReference w:type="default" r:id="rIdH"/>"#,
+        1,
+    );
+    let mut package =
+        bloomcast_ooxml::Package::read(&docx_with_body(&body), &Default::default()).unwrap();
+    let xml = format!(
+        r#"<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">{header}</w:hdr>"#
+    );
+    package
+        .set_part("word/header9.xml", xml.into_bytes())
+        .unwrap();
+    package
+        .add_relationship(
+            "word/document.xml",
+            "rIdH",
+            "http://schemas.openxmlformats.org/officeDocument/2006/relationships/header",
+            "header9.xml",
+        )
+        .unwrap();
+    package.write().unwrap()
+}

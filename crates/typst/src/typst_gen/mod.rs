@@ -63,6 +63,8 @@ pub fn generate(document: &Document, fonts: &FontSet) -> Generated {
         body: None,
         page_columns: 1,
         in_columns: false,
+        in_story: false,
+        page_start: false,
         body_top: 0.0,
         body_bottom: 0.0,
         separators: Vec::new(),
@@ -127,6 +129,7 @@ pub fn generate(document: &Document, fonts: &FontSet) -> Generated {
         generator
             .out
             .push_str("#v(6pt)\n#line(length: 144pt, stroke: 0.5pt)\n#v(6pt)\n");
+        generator.page_start = false;
         generator.blocks(&document.endnotes, true);
     }
     Generated {
@@ -155,6 +158,10 @@ struct Generator<'a> {
     page_columns: usize,
     /// Inside a `columns` block (a continuous section with its own columns).
     in_columns: bool,
+    /// Writing a header or footer.
+    in_story: bool,
+    /// The section being written starts a page.
+    page_start: bool,
     /// Top and bottom of the page body, from the page top, in points.
     body_top: f64,
     body_bottom: f64,
@@ -168,6 +175,11 @@ struct Generator<'a> {
 }
 
 impl Generator<'_> {
+    /// Width of the text being written: the table cell's or the column's.
+    fn text_width(&self) -> f64 {
+        self.cell_width.unwrap_or(self.column_width)
+    }
+
     fn preamble(&mut self, separator: &Paragraph) {
         let (default_font, _) = self.fonts.resolve(None);
         let _ = writeln!(
@@ -245,8 +257,14 @@ impl Generator<'_> {
                 Block::Frame(frame) => {
                     gap_painted = false;
                     let mut taken = frames::Taken::default();
+                    let page_start = top_level
+                        && !self.in_columns
+                        && match index.checked_sub(1) {
+                            None => self.page_start,
+                            Some(previous) => blocks[previous] == Block::PageBreak,
+                        };
                     let code = self.capture(|g| {
-                        taken = g.frame(frame, &blocks[index + 1..], top_level);
+                        taken = g.frame(frame, &blocks[index + 1..], top_level, page_start);
                     });
                     if taken.in_flow {
                         self.spacing(pending_after);
