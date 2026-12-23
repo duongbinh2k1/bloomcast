@@ -2,18 +2,15 @@
 //! connector of a worksheet drawing's anchor, or a Word drawing's shape or
 //! group, through the same renderer as a slide's, fitted to their box.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
-
-use bloomcast_ooxml::Package;
 
 use super::render::{Ctx, Render};
 use super::shape::Transform;
-use super::{Features, Files, Layer, Parts, Slide, Styles, emu};
-use crate::drawingml::Design;
+use super::{Features, Files, Parts, Slide, Styles};
+use crate::drawingml::{Design, Layer, emu};
 use crate::fonts::FontSet;
 use crate::markup::pt;
-use crate::parse::media::{IMAGE_FORMATS, METAFILE_FORMATS};
 use crate::xml::Element;
 
 /// Excel's text size for a shape whose text gives none.
@@ -27,56 +24,6 @@ pub(crate) struct Drawn {
     pub substitutions: BTreeSet<String>,
     pub approximations: Features,
     pub unsupported: Features,
-}
-
-/// A part holding DrawingML objects, with its relationships and the
-/// pictures its objects use.
-#[derive(Debug)]
-pub struct DrawingPart {
-    pub layer: Layer,
-    pub media: BTreeMap<String, Arc<[u8]>>,
-}
-
-impl DrawingPart {
-    /// `layer` with the pictures its objects refer to (`r:embed`) read
-    /// from `package`.
-    pub fn new(package: &Package, layer: Layer) -> Self {
-        let mut media = BTreeMap::new();
-        collect_media(package, &layer, &layer.root, &mut media);
-        DrawingPart { layer, media }
-    }
-
-    /// The object element `index` of the part's root.
-    pub fn anchor(&self, index: usize) -> Option<&Element> {
-        self.layer.root.elements().nth(index)
-    }
-}
-
-/// The pictures `element` and its descendants refer to, by part name.
-fn collect_media(
-    package: &Package,
-    layer: &Layer,
-    element: &Element,
-    media: &mut BTreeMap<String, Arc<[u8]>>,
-) {
-    let picture = element
-        .attr("embed")
-        .and_then(|id| layer.rels.get(id))
-        .filter(|part| {
-            part.rsplit_once('.').is_some_and(|(_, ext)| {
-                let ext = ext.to_ascii_lowercase();
-                IMAGE_FORMATS.contains(&ext.as_str()) || METAFILE_FORMATS.contains(&ext.as_str())
-            })
-        });
-    if let Some(part) = picture
-        && !media.contains_key(part)
-        && let Some(bytes) = package.part(part)
-    {
-        media.insert(part.clone(), bytes.into());
-    }
-    for child in element.elements() {
-        collect_media(package, layer, child, media);
-    }
 }
 
 /// Where an anchor's objects come from and how they look.

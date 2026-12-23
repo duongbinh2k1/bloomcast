@@ -3,9 +3,9 @@
 
 use super::table::Spans;
 use super::{Block, Gen};
-use crate::drawingml::Palette;
+use crate::drawingml::{DrawingPart, Palette};
 use crate::markup::pt;
-use crate::sheet::drawing::{self, Content, DrawingPart, SheetDrawing};
+use crate::sheet::drawing::{self, Content, SheetDrawing};
 use crate::slides::anchored;
 
 impl Gen<'_> {

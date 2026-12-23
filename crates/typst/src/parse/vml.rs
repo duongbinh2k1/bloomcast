@@ -9,7 +9,7 @@ use super::media::place;
 use crate::drawing::Frame;
 use crate::model::{
     Floating, Image, Inline, Paragraph, Placement, Position, PositionFrom, Rule, RuleAlign, Wrap,
-    WrapKind,
+    WrapKind, WrapSides,
 };
 use crate::xml::Element;
 
@@ -159,13 +159,15 @@ impl Style {
 
 /// `w10:wrap`: text makes way for a floating shape only when it says so.
 fn wrap(shape: &Element) -> Option<Wrap> {
-    let kind = match shape.child("wrap")?.attr("type")? {
+    let element = shape.child("wrap")?;
+    let kind = match element.attr("type")? {
         "square" | "tight" | "through" => WrapKind::Square,
         "topAndBottom" => WrapKind::TopAndBottom,
         _ => return None,
     };
     Some(Wrap {
         kind,
+        sides: WrapSides::read(element.attr("side")),
         top: 0.0,
         bottom: 0.0,
         left: 0.0,

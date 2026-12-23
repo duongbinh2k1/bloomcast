@@ -9,7 +9,7 @@ use super::{Deck, Features, Files, Layer, Parts, Slide, Styles};
 use crate::drawingml::{Palette, colour};
 use crate::fonts::FontSet;
 use crate::markup::{pt, string};
-use crate::parse::media::{IMAGE_FORMATS, METAFILE_FORMATS, metafile_svg};
+use crate::pictures::{IMAGE_FORMATS, METAFILE_FORMATS, metafile_svg};
 use crate::xml::Element;
 
 pub struct Generated {

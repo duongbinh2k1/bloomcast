@@ -27,40 +27,12 @@ use std::sync::Arc;
 use bloomcast_ooxml::{Limits, Package, TargetMode};
 
 use crate::Error;
-use crate::drawingml::{Design, Palette};
+use crate::drawingml::{Design, Layer, Palette, emu};
 use crate::fonts::FontSet;
 use crate::xml::{self, Element};
 
-/// English Metric Units per point.
-const EMU_PER_POINT: f64 = 12_700.0;
-
-pub fn emu(value: Option<&str>) -> Option<f64> {
-    value?.parse::<f64>().ok().map(|v| v / EMU_PER_POINT)
-}
-
-/// A slide, layout or master part with its relationships.
-#[derive(Debug)]
-pub struct Layer {
-    pub part: String,
-    pub root: Element,
-    /// Relationship id → part name (internal targets only).
-    pub rels: HashMap<String, String>,
-    /// (relationship type, part name), for the parts a layer depends on.
-    kinds: Vec<(String, String)>,
-}
-
+/// What slides, layouts and masters say in their layer.
 impl Layer {
-    /// A part read elsewhere (a worksheet's drawing), with its internal
-    /// relationships.
-    pub fn new(part: String, root: Element, rels: HashMap<String, String>) -> Self {
-        Layer {
-            part,
-            root,
-            rels,
-            kinds: Vec::new(),
-        }
-    }
-
     /// The shape tree (`p:cSld/p:spTree`).
     pub fn tree(&self) -> Option<&Element> {
         self.root.child("cSld")?.child("spTree")

@@ -3,14 +3,8 @@
 use super::Reader;
 use crate::drawing::{self, Drawing, Frame};
 use crate::model::{Anchor, ChartPart, Floating, Image, Inline, Paragraph};
+use crate::pictures::{IMAGE_FORMATS, METAFILE_FORMATS, metafile_svg};
 use crate::xml::Element;
-
-/// Image formats Typst can draw, by file extension.
-pub(crate) const IMAGE_FORMATS: [&str; 6] = ["png", "jpg", "jpeg", "gif", "svg", "webp"];
-/// Windows metafiles, drawn after conversion to SVG.
-pub(crate) const METAFILE_FORMATS: [&str; 2] = ["emf", "wmf"];
-/// Bounds on one metafile's input and SVG output.
-const METAFILE_MAX_BYTES: usize = 16 * 1024 * 1024;
 
 impl Reader<'_> {
     /// A picture, chart or shape in the line or anchored to the paragraph;
@@ -99,17 +93,6 @@ impl Reader<'_> {
         self.media.insert(part.clone(), path.clone());
         Some(path)
     }
-}
-
-/// An EMF or WMF picture as SVG; `None` when it cannot be read.
-/// (`crates/typst/fuzz` fuzzes the same call; keep its options in step.)
-pub(crate) fn metafile_svg(bytes: &[u8]) -> Option<Vec<u8>> {
-    let mut options = metafile::RenderOptions::default();
-    options.limits.max_input_bytes = METAFILE_MAX_BYTES;
-    options.limits.max_svg_bytes = METAFILE_MAX_BYTES;
-    metafile::to_svg(bytes, options)
-        .ok()
-        .map(|rendered| rendered.svg.into_bytes())
 }
 
 /// A picture or shape in the line of text, or anchored when it has a

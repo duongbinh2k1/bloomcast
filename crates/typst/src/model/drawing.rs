@@ -3,8 +3,7 @@
 use std::sync::Arc;
 
 use super::{Block, Margins};
-use crate::drawingml::Design;
-use crate::slides::anchored::DrawingPart;
+use crate::drawingml::{Design, DrawingPart};
 
 /// Consecutive paragraphs sharing one `w:framePr`, or a floating table
 /// (`w:tblpPr`). A frame anchored to the text is placed from the paragraph
@@ -150,6 +149,7 @@ pub struct Anchor {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Wrap {
     pub kind: WrapKind,
+    pub sides: WrapSides,
     /// Space kept free around the picture (`distT`, `distB`, `distL`,
     /// `distR`), in points.
     pub top: f64,
@@ -165,6 +165,29 @@ pub enum WrapKind {
     Square,
     /// Text stops above the picture and goes on below it.
     TopAndBottom,
+}
+
+/// Which sides of a float text may run on (`wrapText`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum WrapSides {
+    #[default]
+    Both,
+    Left,
+    Right,
+    /// Whichever is wider.
+    Largest,
+}
+
+impl WrapSides {
+    /// A `wrapText` or VML `side` value.
+    pub fn read(value: Option<&str>) -> Self {
+        match value {
+            Some("left") => Self::Left,
+            Some("right") => Self::Right,
+            Some("largest") => Self::Largest,
+            _ => Self::Both,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]

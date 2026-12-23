@@ -10,21 +10,11 @@ use std::fmt::Write;
 
 use super::Generator;
 use super::page::{page_y, place_code};
-use super::wrap::Beside;
+use super::wrap::{Beside, Room, Side, room};
 use crate::markup::pt;
-use crate::model::{Block, DropCap, FrameWrap, Paragraph, Placement, PositionFrom, TextFrame};
-
-/// Word runs text beside a frame only where an inch is left for it.
-const MIN_BESIDE: f64 = 72.0;
-
-/// Where text goes around a frame.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Room {
-    /// On one side of it.
-    Beside,
-    /// Only above and below it.
-    Below,
-}
+use crate::model::{
+    Block, DropCap, FrameWrap, Paragraph, Placement, PositionFrom, TextFrame, WrapSides,
+};
 
 /// What writing a frame took up.
 #[derive(Debug, Default)]
@@ -88,8 +78,10 @@ impl Generator<'_> {
                 let y = self.top_from_text(frame, rest, page_start);
                 match (self.room(frame), y) {
                     (Some(Room::Below), Some(y)) => self.block_frame(frame, y),
-                    (Some(Room::Beside), Some(y)) if top_level && !starts_with_float(rest) => {
-                        let beside = self.beside_frame(frame, y);
+                    (Some(Room::Beside(side)), Some(y))
+                        if top_level && !starts_with_float(rest) =>
+                    {
+                        let beside = self.beside_frame(frame, side, y);
                         return Taken::beside(self.wrap_region(&beside, rest, 0, None));
                     }
                     _ => {
@@ -118,17 +110,12 @@ impl Generator<'_> {
         self.in_story && self.cell_width.is_none()
     }
 
-    /// Where text finds room around the frame; `None` when that is on both
-    /// sides, which this layout has no way to fill, or its width is unknown.
+    /// Where text finds room around the frame; `None` when this layout
+    /// cannot fill it or the frame's width is unknown.
     fn room(&self, frame: &TextFrame) -> Option<Room> {
-        let x = self.frame_x(frame)?;
-        let left = x - frame.gaps.left;
-        let right = self.text_width() - x - frame.width? - frame.gaps.right;
-        match (left >= MIN_BESIDE, right >= MIN_BESIDE) {
-            (true, true) => None,
-            (false, false) => Some(Room::Below),
-            _ => Some(Room::Beside),
-        }
+        let left = self.frame_x(frame)? - frame.gaps.left;
+        let taken = frame.gaps.left + frame.width? + frame.gaps.right;
+        room(left, self.text_width() - left - taken, WrapSides::default())
     }
 
     /// Whether the frame stands on the bottom margin with the text above it.
@@ -148,10 +135,7 @@ impl Generator<'_> {
         page_start: bool,
     ) -> Option<f64> {
         let line = match rest.first() {
-            Some(Block::Paragraph(next)) => {
-                let (above, below) = self.line_box(next);
-                above + below
-            }
+            Some(Block::Paragraph(next)) => self.line_pitch(next),
             _ => 0.0,
         };
         if frame.vertical.from == PositionFrom::Text {
@@ -159,10 +143,7 @@ impl Generator<'_> {
                 Placement::Offset(y) => y.max(0.0),
                 _ => 0.0,
             };
-            if y >= line && y > 0.0 {
-                // Word keeps the lines above the frame at full width.
-                self.approximations.insert("text-wrap-offset");
-            }
+            self.note_lines_above(y, line);
             return Some(y);
         }
         if !page_start || matches!(frame.vertical.place, Placement::Center | Placement::End) {
@@ -208,25 +189,19 @@ impl Generator<'_> {
 
     /// The frame's left edge in the column, when its width is known.
     fn frame_x(&self, frame: &TextFrame) -> Option<f64> {
-        let width = frame.width?;
-        let (start, span) = match frame.horizontal.from {
-            PositionFrom::Page => (-self.page.margin_left, self.page.width),
-            PositionFrom::Margin | PositionFrom::Text => (0.0, self.text_width()),
-        };
-        Some(frame.horizontal.place.along(start, span, width))
+        Some(self.column_x(frame.horizontal, frame.width?))
     }
 
     /// A frame text runs beside, laid out like a wrapped picture; its top
     /// is `y` from the text's.
-    fn beside_frame(&mut self, frame: &TextFrame, y: f64) -> Beside {
+    fn beside_frame(&mut self, frame: &TextFrame, side: Side, y: f64) -> Beside {
         let width = frame.width.unwrap_or_default();
         let x = self.frame_x(frame).unwrap_or_default();
         let column = self.text_width();
         let gaps = frame.gaps;
-        let (side, left, reserve) = if x + width / 2.0 < column / 2.0 {
-            ("left", x, x + width + gaps.right)
-        } else {
-            ("right", gaps.left, column - x + gaps.left)
+        let (left, reserve) = match side {
+            Side::Left => (x, x + width + gaps.right),
+            Side::Right => (gaps.left, column - x + gaps.left),
         };
         Beside {
             side,
@@ -331,7 +306,7 @@ impl Generator<'_> {
         // The capital's foot on line `lines`'s baseline.
         let baseline = (lines - 1.0) * pitch + above;
         let beside = Beside {
-            side: "left",
+            side: Side::Left,
             reserve: None,
             picture: format!(
                 "context {{ let c = box(text(top-edge: \"cap-height\", bottom-edge: \"baseline\")[{capital}]); let m = measure(c); block(width: m.width + {}, height: {}, place(top + left, dy: {} - m.height, c)) }}",

@@ -1,5 +1,5 @@
-//! Text wrapped around a floating picture. Typst has no such wrapping, so a
-//! picture at the left or right of the column that text runs beside is laid
+//! Text wrapped around a floating picture, shape, frame or table (`frames.rs`
+//! places the last two). Typst has no such wrapping, so a picture at the left or right of the column that text runs beside is laid
 //! out in a two-column grid: the picture on its side, and in the narrower
 //! column the anchor paragraph and the plain paragraphs after it, as long as
 //! their lines start above the picture's bottom. The paragraph that crosses
@@ -13,7 +13,8 @@ use super::Generator;
 use super::decoration::Frame;
 use crate::markup::pt;
 use crate::model::{
-    Align, Anchor, Block, Floating, Inline, Paragraph, Placement, PositionFrom, WrapKind,
+    Align, Anchor, Block, Floating, Inline, Paragraph, Placement, Position, PositionFrom, Wrap,
+    WrapKind, WrapSides,
 };
 
 /// Typst function laying out a wrapped picture and its paragraphs, written
@@ -66,10 +67,49 @@ pub(super) const HELPERS: &str = "\
 /// Something text runs beside: its side, the width it keeps and its
 /// bottom (`None`: measured), and its markup.
 pub(super) struct Beside {
-    pub side: &'static str,
+    pub side: Side,
     pub reserve: Option<f64>,
     pub picture: String,
     pub bottom: Option<f64>,
+}
+
+/// Word runs text beside a float only where an inch is left for it.
+const MIN_BESIDE: f64 = 72.0;
+
+/// The side of the column a float stands at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Side {
+    Left,
+    Right,
+}
+
+/// Where text finds room around a float.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Room {
+    /// Beside it, the float standing at this side.
+    Beside(Side),
+    /// Only above and below it.
+    Below,
+}
+
+/// Where text goes around a float with `left` and `right` points free
+/// beside it; `None` when on both sides, which this layout cannot fill.
+pub(super) fn room(left: f64, right: f64, sides: WrapSides) -> Option<Room> {
+    let (may_left, may_right) = match sides {
+        WrapSides::Both => (true, true),
+        WrapSides::Left => (true, false),
+        WrapSides::Right => (false, true),
+        WrapSides::Largest => (left > right, left <= right),
+    };
+    match (
+        may_left && left >= MIN_BESIDE,
+        may_right && right >= MIN_BESIDE,
+    ) {
+        (true, true) => None,
+        (true, false) => Some(Room::Beside(Side::Right)),
+        (false, true) => Some(Room::Beside(Side::Left)),
+        (false, false) => Some(Room::Below),
+    }
 }
 
 /// Most paragraphs that may run beside one picture.
@@ -82,6 +122,8 @@ struct Placed<'a> {
     x: f64,
     /// Top from the anchor paragraph's top, in points.
     y: f64,
+    wrap: Wrap,
+    room: Room,
 }
 
 impl Generator<'_> {
@@ -89,9 +131,7 @@ impl Generator<'_> {
     /// this backend can lay the wrapping out.
     pub(super) fn wrap_anchor(&self, paragraph: &Paragraph) -> Option<usize> {
         paragraph.anchors.iter().position(|anchor| {
-            anchor.wrap.is_some()
-                && anchor.vertical.from == PositionFrom::Text
-                && self.placed(anchor).is_some()
+            anchor.vertical.from == PositionFrom::Text && self.placed(anchor).is_some()
         })
     }
 
@@ -103,42 +143,35 @@ impl Generator<'_> {
             return (0, 0.0);
         };
         let anchor = &first.anchors[which];
-        let wrap = anchor.wrap.expect("wrap_anchor checked it");
         let placed = self.placed(anchor).expect("wrap_anchor checked it");
+        let wrap = placed.wrap;
         let mut first = first.clone();
         first.anchors.remove(which);
         let (width, height) = placed.content.size();
         let body = self.floating(placed.content);
         let bottom = (placed.y + height + wrap.bottom).max(0.0);
+        // At the right, the cell starts where the reserved width does.
+        let x = match placed.room {
+            Room::Beside(Side::Right) => wrap.left,
+            Room::Beside(Side::Left) | Room::Below => placed.x,
+        };
         let picture = format!(
             "block(width: 100%, height: {})[#place(top + left, dx: {}, dy: {}, {})]",
             pt(bottom),
-            pt(placed.x),
+            pt(x),
             pt(placed.y),
             body
         );
-        if wrap.kind == WrapKind::TopAndBottom {
+        let line = self.line_pitch(&first);
+        self.note_lines_above(placed.y, line);
+        let Room::Beside(side) = placed.room else {
             let _ = writeln!(self.out, "#{picture}");
             self.paragraph(&first, Frame::default());
             return (1, first.props.space_after.unwrap_or(0.0));
-        }
-        if placed.y > 0.0 {
-            // Word keeps the lines above the picture at full width.
-            self.approximations.insert("text-wrap-offset");
-        }
-        let column = self.column_width;
-        let left = placed.x + width / 2.0 < column / 2.0;
-        let (side, reserve, picture) = if left {
-            ("left", placed.x + width + wrap.right, picture)
-        } else {
-            // The cell starts where the reserved width does.
-            let start = placed.x - wrap.left;
-            let picture = picture.replacen(
-                &format!("dx: {}", pt(placed.x)),
-                &format!("dx: {}", pt(placed.x - start)),
-                1,
-            );
-            ("right", column - start, picture)
+        };
+        let reserve = match side {
+            Side::Left => placed.x + width + wrap.right,
+            Side::Right => self.text_width() - placed.x + wrap.left,
         };
         let beside = Beside {
             side,
@@ -164,7 +197,10 @@ impl Generator<'_> {
         let _ = writeln!(
             self.out,
             "#bloomcast-wrap(\"{}\", {}, {}, {}, (",
-            beside.side,
+            match beside.side {
+                Side::Left => "left",
+                Side::Right => "right",
+            },
             length(beside.reserve),
             beside.picture,
             length(beside.bottom)
@@ -260,27 +296,49 @@ impl Generator<'_> {
         std::mem::replace(&mut self.out, saved)
     }
 
-    /// A picture's place in the column, or `None` for one centred (text
-    /// on both sides) or of a position this layout cannot follow.
+    /// Where a float text makes way for goes in its column, or `None` when
+    /// this layout cannot put the text around it.
     fn placed<'a>(&self, anchor: &'a Anchor) -> Option<Placed<'a>> {
+        let wrap = anchor.wrap?;
         let content = &anchor.content;
         let (width, _) = content.size();
-        let column = self.column_width;
-        let x = match (anchor.horizontal.from, anchor.horizontal.place) {
-            (PositionFrom::Page, Placement::Offset(x)) => x - self.page.margin_left,
-            (_, Placement::Offset(x)) => x,
-            (_, Placement::Start) => 0.0,
-            (_, Placement::End) => column - width,
-            (_, Placement::Center) if anchor.wrap?.kind == WrapKind::TopAndBottom => {
-                (column - width) / 2.0
-            }
-            (_, Placement::Center) => return None,
+        let x = self.column_x(anchor.horizontal, width);
+        let room = match wrap.kind {
+            WrapKind::TopAndBottom => Room::Below,
+            WrapKind::Square => room(
+                x - wrap.left,
+                self.text_width() - x - width - wrap.right,
+                wrap.sides,
+            )?,
         };
         let y = match anchor.vertical.place {
             Placement::Offset(y) => y,
             _ => 0.0,
         };
-        Some(Placed { content, x, y })
+        Some(Placed {
+            content,
+            x,
+            y,
+            wrap,
+            room,
+        })
+    }
+
+    /// The left edge in the column of a float `width` points wide.
+    pub(super) fn column_x(&self, horizontal: Position, width: f64) -> f64 {
+        let (start, span) = match horizontal.from {
+            PositionFrom::Page => (-self.page.margin_left, self.page.width),
+            PositionFrom::Margin | PositionFrom::Text => (0.0, self.text_width()),
+        };
+        horizontal.place.along(start, span, width)
+    }
+
+    /// Notes a float whose top is `y` below its text's when a `line` fits
+    /// above it: Word keeps the lines there at full width.
+    pub(super) fn note_lines_above(&mut self, y: f64, line: f64) {
+        if y > 0.0 && y >= line {
+            self.approximations.insert("text-wrap-offset");
+        }
     }
 }
 

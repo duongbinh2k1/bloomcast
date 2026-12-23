@@ -323,3 +323,31 @@ fn rows_keep_their_minimum_height() {
     let rendered = convert(&docx_with_body(body), &fonts(), BEST_EFFORT).unwrap();
     assert!(rendered.pdf.starts_with(b"%PDF"));
 }
+
+#[test]
+fn text_runs_on_the_side_a_picture_leaves_free() {
+    // A 100pt picture 150pt into a column of 415pt: room on both sides.
+    let source = |wrap_text: &str, width: u32| {
+        let body = format!(
+            r#"<w:p><w:r><w:drawing><wp:anchor distL="0" distR="0"><wp:positionH relativeFrom="column"><wp:posOffset>1905000</wp:posOffset></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV><wp:extent cx="{width}" cy="635000"/><wp:wrapSquare wrapText="{wrap_text}"/><a:graphic><a:graphicData><a:blip r:embed="rIdMedia1"/></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r><w:r><w:t>Words by the picture.</w:t></w:r></w:p>"#
+        );
+        convert(&docx_from("images", &body), &fonts(), Options::default()).map(|r| r.source)
+    };
+    let both = source("bothSides", 1_270_000);
+    assert!(
+        matches!(&both, Err(Error::Unsupported(f)) if f.contains(&"text-wrap")),
+        "{both:?}"
+    );
+    let right = source("right", 1_270_000).unwrap();
+    assert!(
+        right.contains(r#"#bloomcast-wrap("left", 250pt,"#),
+        "{right}"
+    );
+    let left = source("left", 1_270_000).unwrap();
+    assert!(left.contains(r#"#bloomcast-wrap("right","#), "{left}");
+    let largest = source("largest", 1_270_000).unwrap();
+    assert!(largest.contains(r#"#bloomcast-wrap("left","#), "{largest}");
+    // Less than an inch on the right: text goes on below, as beside a table.
+    let below = source("right", 2_540_000).unwrap();
+    assert!(!below.contains("#bloomcast-wrap("), "{below}");
+}

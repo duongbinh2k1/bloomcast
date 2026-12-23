@@ -366,6 +366,12 @@ impl Generator<'_> {
         }
     }
 
+    /// From one baseline of the paragraph to the next, in points.
+    fn line_pitch(&self, paragraph: &Paragraph) -> f64 {
+        let (above, below) = self.line_box(paragraph);
+        above + below
+    }
+
     fn paragraph(&mut self, paragraph: &Paragraph, frame: Frame) {
         let props = &paragraph.props;
         let left = props.indent_left.unwrap_or(0.0);

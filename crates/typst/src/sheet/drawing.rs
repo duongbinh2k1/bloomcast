@@ -13,8 +13,7 @@ use bloomcast_ooxml::{Package, TargetMode};
 use super::formula::{Value, cell_ref};
 use super::{Sheet, Workbook, numfmt};
 use crate::chart::Cell;
-use crate::slides::Layer;
-pub use crate::slides::anchored::DrawingPart;
+use crate::drawingml::{DrawingPart, Layer};
 use crate::xml::Element;
 
 /// English Metric Units per point.

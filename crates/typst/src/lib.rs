@@ -13,6 +13,7 @@ pub mod model;
 mod numbering;
 mod parallel;
 mod parse;
+mod pictures;
 pub mod sheet;
 pub mod slides;
 mod styles;
@@ -139,7 +140,7 @@ pub fn describe(feature: &str) -> &'static str {
         }
         "symbols" => "a symbol character (Insert → Symbol)",
         "text-wrap" => {
-            "text wrapped around a picture in a table cell, header or footer, or centred or placed from the page"
+            "text wrapped around a picture in a table cell, header or footer, on both of its sides, or placed from the page"
         }
         "unequal-columns" => {
             "columns of unequal widths whose text flows from one column to the next"

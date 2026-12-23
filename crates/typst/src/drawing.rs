@@ -2,7 +2,7 @@
 //! drawn by the DrawingML shape renderer), its size and (for `wp:anchor`)
 //! its position.
 
-use crate::model::{Placement, Position, PositionFrom, Wrap, WrapKind};
+use crate::model::{Placement, Position, PositionFrom, Wrap, WrapKind, WrapSides};
 use crate::xml::Element;
 
 /// English Metric Units per point.
@@ -89,9 +89,9 @@ pub fn read(drawing: &Element) -> Drawing<'_> {
 
 /// The wrapping element of a `wp:anchor` and its distances from the text.
 fn wrap(frame: &Element) -> Option<Wrap> {
-    let kind = frame.elements().find_map(|e| match e.name.as_str() {
-        "wrapSquare" | "wrapTight" | "wrapThrough" => Some(WrapKind::Square),
-        "wrapTopAndBottom" => Some(WrapKind::TopAndBottom),
+    let (kind, element) = frame.elements().find_map(|e| match e.name.as_str() {
+        "wrapSquare" | "wrapTight" | "wrapThrough" => Some((WrapKind::Square, e)),
+        "wrapTopAndBottom" => Some((WrapKind::TopAndBottom, e)),
         _ => None,
     })?;
     let distance = |key: &str| {
@@ -102,6 +102,7 @@ fn wrap(frame: &Element) -> Option<Wrap> {
     };
     Some(Wrap {
         kind,
+        sides: WrapSides::read(element.attr("wrapText")),
         top: distance("distT"),
         bottom: distance("distB"),
         left: distance("distL"),

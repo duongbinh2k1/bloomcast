@@ -6,9 +6,8 @@ use std::sync::Arc;
 
 use super::Reader;
 use crate::drawing::Frame;
+use crate::drawingml::{DrawingPart, Layer, emu};
 use crate::model::{Shape, TextBox};
-use crate::slides::anchored::DrawingPart;
-use crate::slides::{Layer, emu};
 use crate::xml::Element;
 
 /// Word's default left and right text box insets (`lIns`, `rIns`), in points.
