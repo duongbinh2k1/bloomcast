@@ -20,6 +20,14 @@ pub struct Table {
     pub indent: f64,
 }
 
+impl Table {
+    /// Width of `cell`'s text: its grid columns less its margins.
+    pub fn text_width(&self, cell: &Cell) -> f64 {
+        let columns = self.columns.iter().skip(cell.column).take(cell.col_span);
+        columns.sum::<f64>() - cell.margins.left - cell.margins.right
+    }
+}
+
 /// Which of a table's lines are drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct TableBorders {

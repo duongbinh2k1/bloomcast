@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use typst::foundations::Bytes;
-use typst::text::{Font, FontBook};
+use typst::text::{Font, FontBook, FontStretch};
 use typst::utils::LazyHash;
 
 /// Metric-compatible substitutes first, then same-class fallbacks.
@@ -122,7 +122,8 @@ impl FontSet {
         (fallback, word.is_some())
     }
 
-    /// The upright face of `family` closest to regular (or bold) weight.
+    /// The upright face of `family` closest to regular (or bold) weight, of
+    /// normal width as Typst picks it: Arial Narrow is a face of Arial.
     fn face(&self, family: &str, bold: bool) -> Option<&Font> {
         let weight = if bold { 700 } else { 400 };
         self.book
@@ -131,6 +132,7 @@ impl FontSet {
             .min_by_key(|f| {
                 let v = f.info().variant;
                 (
+                    v.stretch.distance(FontStretch::NORMAL),
                     v.weight.to_number().abs_diff(weight),
                     v.style != Default::default(),
                 )

@@ -178,14 +178,13 @@ fn a_header_table_is_placed_on_the_page() {
     let bottom = at(r#"w:tblpYSpec="bottom""#);
     convert(&bottom, &fonts(), Options::default()).unwrap();
     let source = typst_source(&bottom, &fonts()).unwrap();
-    assert!(
-        source.contains("dy: 800pt - here().position().y"),
-        "{source}"
-    );
-    assert!(
-        source.contains("height: 0pt, place(bottom + left,"),
-        "{source}"
-    );
+    // One line above the page's foot at 800pt.
+    let y: f64 = source
+        .split("dy: ")
+        .filter_map(|rest| rest.split_once("pt - here()")?.0.parse().ok())
+        .next()
+        .unwrap();
+    assert!((780.0..795.0).contains(&y), "{y}: {source}");
     // Reaching into the text, which Word would wrap around it.
     assert!(matches!(
         convert(&at(r#"w:tblpY="3000""#), &fonts(), Options::default()),

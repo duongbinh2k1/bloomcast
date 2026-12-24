@@ -9,8 +9,8 @@ use crate::drawingml::Theme;
 use crate::fonts::FontSet;
 use crate::markup::{pt, string_on_one_line};
 use crate::model::{
-    Block, ChartPart, HeaderFooters, Image, PageSetup, Placement, Position, PositionFrom, Row,
-    Section, SectionStart,
+    Block, ChartPart, HeaderFooters, Image, PageSetup, Placement, Position, PositionFrom, Section,
+    SectionStart, Story,
 };
 use crate::styles::ThemeFonts;
 
@@ -27,7 +27,7 @@ impl Generator<'_> {
         section: &Section,
         previous: Option<&Section>,
     ) -> bool {
-        self.page_start = false;
+        self.page_top = None;
         let columns = section.columns.page_count();
         if let Some(previous) = previous {
             let same_page = previous.page == section.page
@@ -54,28 +54,17 @@ impl Generator<'_> {
         }
         let page = section.page;
         self.page = page;
-        // Word moves the text clear of a header or footer taller than its
-        // margin.
-        let margin_top = self
-            .stories_height(&section.headers)
-            .map_or(page.margin_top, |h| {
-                page.margin_top.max(page.header_distance + h)
-            });
-        let margin_bottom = self
-            .stories_height(&section.footers)
-            .map_or(page.margin_bottom, |h| {
-                page.margin_bottom.max(page.footer_distance + h)
-            });
-        self.body_top = margin_top;
-        self.body_bottom = page.height - margin_bottom;
+        let (first, rest) = Margins::of(section, columns);
+        self.body_top = rest.top;
+        self.body_bottom = page.height - rest.bottom;
         let _ = writeln!(
             self.out,
             "#set page(width: {}, height: {}, margin: (top: {}, right: {}, bottom: {}, left: {}), columns: {columns})",
             pt(page.width),
             pt(page.height),
-            pt(margin_top),
+            pt(rest.top),
             pt(page.margin_right),
-            pt(margin_bottom),
+            pt(rest.bottom),
             pt(page.margin_left),
         );
         if columns > 1 {
@@ -87,9 +76,21 @@ impl Generator<'_> {
         }
         self.page_columns = columns;
         let _ = writeln!(self.out, "#metadata(none) <{}>", section_label(index));
-        self.headers_and_footers(index, section);
+        self.headers_and_footers(index, section, first);
         self.restart_numbering(&page);
-        self.page_start = true;
+        // Typst's margins are the same on each page of the section: a first
+        // page whose own header or footer is taller gives up some text.
+        if first.top > rest.top {
+            let _ = writeln!(self.out, "#v({})", pt(first.top - rest.top));
+        }
+        if first.bottom > rest.bottom {
+            let _ = writeln!(
+                self.out,
+                "#place(bottom, float: true, clearance: 0pt, block(height: {}))",
+                pt(first.bottom - rest.bottom)
+            );
+        }
+        self.page_top = Some(first.top.max(rest.top));
         false
     }
 
@@ -102,7 +103,7 @@ impl Generator<'_> {
     /// Word's header and footer stories as Typst page header/footer: the
     /// header hangs from `w:header` below the page top, the footer stands on
     /// `w:footer` above the page bottom, inside the margins.
-    fn headers_and_footers(&mut self, index: usize, section: &Section) {
+    fn headers_and_footers(&mut self, index: usize, section: &Section, first: Margins) {
         if section.headers.is_empty() && section.footers.is_empty() {
             if index > 0 {
                 self.out.push_str("#set page(header: none, footer: none)\n");
@@ -110,8 +111,8 @@ impl Generator<'_> {
             return;
         }
         let page = section.page;
-        let header = self.story_switch(&section.headers, &page, index);
-        let footer = self.story_switch(&section.footers, &page, index);
+        let header = self.story_switch(&section.headers, &page, index, first, "top");
+        let footer = self.story_switch(&section.footers, &page, index, first, "bottom");
         let top = page.header_distance.min(page.margin_top).max(0.0);
         let bottom = page.footer_distance.min(page.margin_bottom).max(0.0);
         let _ = writeln!(
@@ -124,72 +125,30 @@ impl Generator<'_> {
         );
     }
 
-    /// The height of the tallest of these stories, each line of text taken
-    /// as one (as headers and footers mostly are); `None` when there is none
-    /// or one holds something of unknown height.
-    fn stories_height(&self, stories: &HeaderFooters) -> Option<f64> {
-        [&stories.default, &stories.first, &stories.even]
-            .into_iter()
-            .flatten()
-            .map(|blocks| self.least_height(blocks))
-            .try_fold(None, |tallest: Option<f64>, height| {
-                height.map(|h| Some(tallest.map_or(h, |t| t.max(h))))
-            })
-            .flatten()
-    }
-
-    /// The height `blocks` take when every paragraph is one line; `None`
-    /// when they hold a break or a frame in the text.
-    pub(super) fn least_height(&self, blocks: &[Block]) -> Option<f64> {
-        blocks.iter().try_fold(0.0, |height, block| {
-            let own = match block {
-                Block::Paragraph(paragraph) => {
-                    let (above, below) = self.line_box(paragraph);
-                    let props = &paragraph.props;
-                    above
-                        + below
-                        + props.space_before.unwrap_or(0.0)
-                        + props.space_after.unwrap_or(0.0)
-                }
-                Block::Table(table) => table
-                    .rows
-                    .iter()
-                    .map(|row| self.least_row_height(row))
-                    .sum(),
-                // Placed on the page, not in the text.
-                Block::Frame(frame) if frame.vertical.from != PositionFrom::Text => 0.0,
-                _ => return None,
-            };
-            Some(height + own)
-        })
-    }
-
-    fn least_row_height(&self, row: &Row) -> f64 {
-        row.cells
-            .iter()
-            .filter(|cell| cell.row_span == 1)
-            .filter_map(|cell| {
-                let text = self.least_height(&cell.blocks)?;
-                Some(cell.margins.top + text + cell.margins.bottom)
-            })
-            .fold(row.min_height.unwrap_or(0.0), f64::max)
-    }
-
     /// Code that picks the first, even or default story of a page; "first"
     /// is the first page of the section.
-    fn story_switch(&mut self, stories: &HeaderFooters, page: &PageSetup, index: usize) -> String {
-        let mut code = |blocks: &Option<Vec<Block>>| match blocks {
-            Some(blocks) => format!("[{}]", self.story(blocks)),
-            None => "none".to_string(),
-        };
-        let default = code(&stories.default);
+    fn story_switch(
+        &mut self,
+        stories: &HeaderFooters,
+        page: &PageSetup,
+        index: usize,
+        first_margins: Margins,
+        edge: &str,
+    ) -> String {
+        let default = self.story_code(&stories.default, edge);
         let first = if page.title_page {
-            code(&stories.first)
+            // Kept out of the first page's own body.
+            let body = (self.body_top, self.body_bottom);
+            self.body_top = first_margins.top;
+            self.body_bottom = page.height - first_margins.bottom;
+            let first = self.story_code(&stories.first, edge);
+            (self.body_top, self.body_bottom) = body;
+            first
         } else {
             default.clone()
         };
         let even = if page.even_and_odd {
-            code(&stories.even)
+            self.story_code(&stories.even, edge)
         } else {
             default.clone()
         };
@@ -202,12 +161,93 @@ impl Generator<'_> {
         )
     }
 
+    /// The code of a story hanging from the `edge` of its margin. One that
+    /// was measured keeps its height: Typst would squeeze its table rows
+    /// into the margin, which on a first page may be shorter than it.
+    fn story_code(&mut self, story: &Option<Story>, edge: &str) -> String {
+        let Some(Story { blocks, height }) = story else {
+            return "none".to_string();
+        };
+        let markup = self.story(blocks);
+        match height {
+            Some(height) => format!(
+                "place({edge}, block(width: 100%, height: {}, [{markup}]))",
+                pt(*height)
+            ),
+            None => format!("[{markup}]"),
+        }
+    }
+
     /// The Typst markup of a header or footer story.
-    fn story(&mut self, blocks: &[Block]) -> String {
+    pub(super) fn story(&mut self, blocks: &[Block]) -> String {
         self.in_story = true;
         let story = self.capture(|g| g.blocks(blocks, false));
         self.in_story = false;
         story
+    }
+}
+
+/// The least text a page keeps between a tall header and footer.
+const MIN_BODY: f64 = 72.0;
+
+/// The margins above and below a page's text.
+#[derive(Debug, Clone, Copy)]
+struct Margins {
+    top: f64,
+    bottom: f64,
+}
+
+impl Margins {
+    /// The margins of the section's first page and of its others: Word
+    /// moves the text clear of a header or footer taller than its margin.
+    /// Page columns cannot give way on the first page only, so there every
+    /// page takes the larger margins.
+    fn of(section: &Section, columns: usize) -> (Self, Self) {
+        let page = &section.page;
+        let clear = |story: &Option<Story>, margin: f64, distance: f64, exact: bool| {
+            let height = story.as_ref().and_then(|s| s.height).filter(|_| !exact);
+            height.map_or(margin, |h| margin.max(distance + h))
+        };
+        let of = |story: fn(&HeaderFooters) -> &Option<Story>| {
+            let top = clear(
+                story(&section.headers),
+                page.margin_top,
+                page.header_distance,
+                page.exact_top,
+            );
+            let bottom = clear(
+                story(&section.footers),
+                page.margin_bottom,
+                page.footer_distance,
+                page.exact_bottom,
+            );
+            let top = top
+                .min(page.height - page.margin_bottom - MIN_BODY)
+                .max(0.0);
+            let bottom = bottom.min(page.height - top - MIN_BODY).max(0.0);
+            Self { top, bottom }
+        };
+        let mut rest = of(|stories| &stories.default);
+        if page.even_and_odd {
+            rest = rest.max(of(|stories| &stories.even));
+        }
+        let first = if page.title_page {
+            of(|stories| &stories.first)
+        } else {
+            rest
+        };
+        if columns > 1 {
+            let both = first.max(rest);
+            return (both, both);
+        }
+        (first, rest)
+    }
+
+    fn max(self, other: Self) -> Self {
+        Self {
+            top: self.top.max(other.top),
+            bottom: self.bottom.max(other.bottom),
+        }
     }
 }
 

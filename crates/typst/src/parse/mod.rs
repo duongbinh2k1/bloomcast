@@ -12,7 +12,7 @@ use crate::drawing::{self, Drawing};
 use crate::drawingml::Design;
 use crate::model::{
     Block, Columns, Document, FieldKind, HeaderFooters, Inline, PageSetup, Paragraph,
-    ParagraphProps, RunProps, Section, SectionStart,
+    ParagraphProps, RunProps, Section, SectionStart, Story,
 };
 use crate::numbering::{self, NumberRef, Numbering};
 use crate::styles::{StyleSheet, ThemeFonts, paragraph_props, toggle, twips};
@@ -268,7 +268,7 @@ impl<'a> Reader<'a> {
         &mut self,
         body_relationships: &HashMap<String, String>,
         id: &str,
-    ) -> Result<Option<Vec<Block>>, Error> {
+    ) -> Result<Option<Story>, Error> {
         let Some(part) = body_relationships.get(id) else {
             return Ok(None);
         };
@@ -281,7 +281,10 @@ impl<'a> Reader<'a> {
             self.block(child, &mut story);
         }
         self.relationships = body_relationships.clone();
-        Ok(Some(frames::group(story)))
+        Ok(Some(Story {
+            blocks: frames::group(story),
+            height: None,
+        }))
     }
 
     /// Page setup and the header/footer references: (header?, type, r:id).
@@ -298,6 +301,8 @@ impl<'a> Reader<'a> {
         }
         if let Some(margin) = sect.child("pgMar") {
             let get = |k: &str| margin.attr(k).and_then(twips);
+            page.exact_top = get("top").is_some_and(|top| top < 0.0);
+            page.exact_bottom = get("bottom").is_some_and(|bottom| bottom < 0.0);
             page.margin_top = get("top").map_or(page.margin_top, f64::abs);
             page.margin_bottom = get("bottom").map_or(page.margin_bottom, f64::abs);
             page.margin_left = get("left").unwrap_or(page.margin_left);

@@ -112,8 +112,9 @@ pub fn read_model(docx: &[u8]) -> Result<model::Document, Error> {
 /// Features of a DOCX outside the Typst subset that show without layout:
 /// those found reading it and writing the markup. Layout can still refuse
 /// unequal columns that run past their page.
-pub fn subset_gaps(docx: &[u8], fonts: &FontSet) -> Result<BTreeSet<&'static str>, Error> {
-    let document = parse::read(docx)?;
+pub fn subset_gaps(docx: &[u8], fonts: &Arc<FontSet>) -> Result<BTreeSet<&'static str>, Error> {
+    let mut document = parse::read(docx)?;
+    typst_gen::fit_stories(&mut document, fonts)?;
     let mut gaps = document.unsupported.clone();
     gaps.extend(typst_gen::generate(&document, fonts).unsupported);
     Ok(gaps)
@@ -152,8 +153,9 @@ pub fn describe(feature: &str) -> &'static str {
 }
 
 /// The Typst source for a DOCX (best effort), for inspection.
-pub fn typst_source(docx: &[u8], fonts: &FontSet) -> Result<String, Error> {
-    let document = parse::read(docx)?;
+pub fn typst_source(docx: &[u8], fonts: &Arc<FontSet>) -> Result<String, Error> {
+    let mut document = parse::read(docx)?;
+    typst_gen::fit_stories(&mut document, fonts)?;
     Ok(typst_gen::generate(&document, fonts).source)
 }
 
@@ -172,6 +174,10 @@ pub fn convert(docx: &[u8], fonts: &Arc<FontSet>, options: Options) -> Result<Re
     }
 
     let started = Instant::now();
+    typst_gen::fit_stories(&mut document, fonts)?;
+    // Measuring headers is laying out text: it counts as layout.
+    let fitting = started.elapsed();
+    let started = Instant::now();
     let generated = typst_gen::generate(&document, fonts);
     timings.generate = started.elapsed();
     if options.mode == Mode::Strict && !generated.unsupported.is_empty() {
@@ -186,7 +192,7 @@ pub fn convert(docx: &[u8], fonts: &Arc<FontSet>, options: Options) -> Result<Re
     let mut files = std::mem::take(&mut document.files);
     files.extend(generated.files);
     let paged = typeset(&generated.source, fonts, &files)?;
-    timings.layout = started.elapsed();
+    timings.layout = fitting + started.elapsed();
     let mut approximations = generated.approximations;
     if has_label(&paged, typst_gen::UNBALANCED_LABEL) {
         approximations.insert("column-balance");

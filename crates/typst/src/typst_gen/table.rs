@@ -70,15 +70,7 @@ impl Generator<'_> {
                     bottom: index + cell.row_span >= table.rows.len(),
                     right: cell.column + cell.col_span >= grid_width,
                 };
-                let width: f64 = table
-                    .columns
-                    .iter()
-                    .skip(cell.column)
-                    .take(cell.col_span)
-                    .sum::<f64>()
-                    - cell.margins.left
-                    - cell.margins.right;
-                let outer = self.cell_width.replace(width);
+                let outer = self.cell_width.replace(table.text_width(cell));
                 let sides = cell_sides(&table.borders, cell, edges);
                 // Word gives a row's border its own height above the text
                 // (and the table's last border below it); Typst draws
@@ -312,7 +304,7 @@ impl Sides {
 /// A single Word border (`sz` 4 = half a point).
 const LINE: &str = "0.5pt + black";
 /// Its width in points.
-const BORDER: f64 = 0.5;
+pub(super) const BORDER: f64 = 0.5;
 
 #[cfg(test)]
 mod tests {

@@ -12,6 +12,7 @@ use crate::slides::Files;
 
 mod columns;
 mod decoration;
+mod fit;
 mod frames;
 mod page;
 mod shapes;
@@ -28,6 +29,7 @@ use page::{image_call, place_code};
 use table::{LINE_SEPARATOR, breakable_words};
 
 pub use columns::{OVERFLOW_LABEL, UNBALANCED_LABEL};
+pub use fit::fit_stories;
 
 pub struct Generated {
     pub source: String,
@@ -44,34 +46,9 @@ pub struct Generated {
 }
 
 pub fn generate(document: &Document, fonts: &FontSet) -> Generated {
-    let mut generator = Generator {
-        fonts,
-        out: String::with_capacity(
-            4096 + document
-                .sections
-                .iter()
-                .map(|s| s.blocks.len())
-                .sum::<usize>()
-                * 256,
-        ),
-        substitutions: BTreeSet::new(),
-        approximations: BTreeSet::new(),
-        unsupported: BTreeSet::new(),
-        cell_width: None,
-        page: document.sections[0].page,
-        column_width: 0.0,
-        body: None,
-        page_columns: 1,
-        in_columns: false,
-        in_story: false,
-        page_start: false,
-        body_top: 0.0,
-        body_bottom: 0.0,
-        separators: Vec::new(),
-        balance_helper: false,
-        files: Files::new(),
-        shapes: 0,
-    };
+    let mut generator = Generator::new(document.sections[0].page, fonts);
+    let blocks: usize = document.sections.iter().map(|s| s.blocks.len()).sum();
+    generator.out.reserve(4096 + blocks * 256);
     generator.preamble(&document.separator);
     let preamble_end = generator.out.len();
     for (index, section) in document.sections.iter().enumerate() {
@@ -129,7 +106,7 @@ pub fn generate(document: &Document, fonts: &FontSet) -> Generated {
         generator
             .out
             .push_str("#v(6pt)\n#line(length: 144pt, stroke: 0.5pt)\n#v(6pt)\n");
-        generator.page_start = false;
+        generator.page_top = None;
         generator.blocks(&document.endnotes, true);
     }
     Generated {
@@ -160,8 +137,9 @@ struct Generator<'a> {
     in_columns: bool,
     /// Writing a header or footer.
     in_story: bool,
-    /// The section being written starts a page.
-    page_start: bool,
+    /// Where the text of the section being written starts on its first
+    /// page, from the page top; `None` when the section starts no page.
+    page_top: Option<f64>,
     /// Top and bottom of the page body, from the page top, in points.
     body_top: f64,
     body_bottom: f64,
@@ -174,7 +152,31 @@ struct Generator<'a> {
     shapes: usize,
 }
 
-impl Generator<'_> {
+impl<'a> Generator<'a> {
+    fn new(page: PageSetup, fonts: &'a FontSet) -> Self {
+        Self {
+            fonts,
+            out: String::new(),
+            substitutions: BTreeSet::new(),
+            approximations: BTreeSet::new(),
+            unsupported: BTreeSet::new(),
+            cell_width: None,
+            page,
+            column_width: 0.0,
+            body: None,
+            page_columns: 1,
+            in_columns: false,
+            in_story: false,
+            page_top: None,
+            body_top: 0.0,
+            body_bottom: 0.0,
+            separators: Vec::new(),
+            balance_helper: false,
+            files: Files::new(),
+            shapes: 0,
+        }
+    }
+
     /// Width of the text being written: the table cell's or the column's.
     fn text_width(&self) -> f64 {
         self.cell_width.unwrap_or(self.column_width)
@@ -257,14 +259,14 @@ impl Generator<'_> {
                 Block::Frame(frame) => {
                     gap_painted = false;
                     let mut taken = frames::Taken::default();
-                    let page_start = top_level
-                        && !self.in_columns
-                        && match index.checked_sub(1) {
-                            None => self.page_start,
-                            Some(previous) => blocks[previous] == Block::PageBreak,
-                        };
+                    let page_top = match index.checked_sub(1).map(|i| &blocks[i]) {
+                        _ if !top_level || self.in_columns => None,
+                        None => self.page_top,
+                        Some(Block::PageBreak) => Some(self.body_top),
+                        Some(_) => None,
+                    };
                     let code = self.capture(|g| {
-                        taken = g.frame(frame, &blocks[index + 1..], top_level, page_start);
+                        taken = g.frame(frame, &blocks[index + 1..], top_level, page_top);
                     });
                     if taken.in_flow {
                         self.spacing(pending_after);

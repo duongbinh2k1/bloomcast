@@ -37,14 +37,14 @@ impl Taken {
 }
 
 impl Generator<'_> {
-    /// Writes a frame found among `blocks` before `rest`; `page_start` when
-    /// nothing stands above it on its page.
+    /// Writes a frame found among `blocks` before `rest`; `page_top` is
+    /// where the text starts on its page when nothing stands above it there.
     pub(super) fn frame(
         &mut self,
         frame: &TextFrame,
         rest: &[Block],
         top_level: bool,
-        page_start: bool,
+        page_top: Option<f64>,
     ) -> Taken {
         match frame.drop_cap {
             Some(DropCap::Drop { lines }) => {
@@ -75,7 +75,7 @@ impl Generator<'_> {
                 return Taken::default();
             }
             FrameWrap::Around => {
-                let y = self.top_from_text(frame, rest, page_start);
+                let y = self.top_from_text(frame, rest, page_top);
                 match (self.room(frame), y) {
                     (Some(Room::Below), Some(y)) => self.block_frame(frame, y),
                     (Some(Room::Beside(side)), Some(y))
@@ -92,7 +92,7 @@ impl Generator<'_> {
                 }
             }
             FrameWrap::NotBeside => {
-                let y = self.top_from_text(frame, rest, page_start);
+                let y = self.top_from_text(frame, rest, page_top);
                 if y.is_none() {
                     self.approximations.insert("frame-position");
                 }
@@ -132,7 +132,7 @@ impl Generator<'_> {
         &mut self,
         frame: &TextFrame,
         rest: &[Block],
-        page_start: bool,
+        page_top: Option<f64>,
     ) -> Option<f64> {
         let line = match rest.first() {
             Some(Block::Paragraph(next)) => self.line_pitch(next),
@@ -146,21 +146,18 @@ impl Generator<'_> {
             self.note_lines_above(y, line);
             return Some(y);
         }
-        if !page_start || matches!(frame.vertical.place, Placement::Center | Placement::End) {
+        if matches!(frame.vertical.place, Placement::Center | Placement::End) {
             return None;
         }
-        let y = page_y(frame.vertical, 0.0, &self.page)? - self.body_top;
+        let y = page_y(frame.vertical, 0.0, &self.page)? - page_top?;
         (y < line.max(f64::EPSILON)).then_some(y)
     }
 
     /// Whether a frame a header or footer places on the page stays out of
     /// the page's body, which Word would wrap around it.
     fn clears_body(&self, frame: &TextFrame) -> bool {
-        let height = frame
-            .height
-            .map(|(height, _)| height)
-            .or_else(|| self.least_height(&frame.blocks));
-        let Some(height) = height else {
+        // Measured by `fit` when the document does not give it.
+        let Some((height, _)) = frame.height else {
             return false;
         };
         page_y(frame.vertical, height, &self.page)
@@ -168,7 +165,7 @@ impl Generator<'_> {
     }
 
     /// The frame's blocks in a block of its width and height.
-    fn frame_body(&mut self, frame: &TextFrame) -> String {
+    pub(super) fn frame_body(&mut self, frame: &TextFrame) -> String {
         let saved = self.cell_width;
         self.cell_width = frame.width;
         let content = self.capture(|g| g.blocks(&frame.blocks, false));

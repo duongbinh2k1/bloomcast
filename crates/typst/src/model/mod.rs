@@ -107,6 +107,11 @@ pub struct PageSetup {
     pub header_distance: f64,
     /// Page bottom to the footer's bottom (`w:pgMar/@w:footer`).
     pub footer_distance: f64,
+    /// `w:top` is negative: the margin stays as it is under a taller header,
+    /// which then prints over the text.
+    pub exact_top: bool,
+    /// The same for `w:bottom` and the footer.
+    pub exact_bottom: bool,
     /// `w:titlePg`: the first page has its own header and footer.
     pub title_page: bool,
     /// `w:evenAndOddHeaders` (settings): even pages have their own.
@@ -121,9 +126,18 @@ pub struct PageSetup {
 /// has none.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct HeaderFooters {
-    pub default: Option<Vec<Block>>,
-    pub first: Option<Vec<Block>>,
-    pub even: Option<Vec<Block>>,
+    pub default: Option<Story>,
+    pub first: Option<Story>,
+    pub even: Option<Story>,
+}
+
+/// The content of a header or footer.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Story {
+    pub blocks: Vec<Block>,
+    /// Its height in points, measured before layout when it may not fit
+    /// its margin; `None` when it does.
+    pub height: Option<f64>,
 }
 
 impl HeaderFooters {
@@ -134,6 +148,13 @@ impl HeaderFooters {
             first: self.first.or_else(|| previous.first.clone()),
             even: self.even.or_else(|| previous.even.clone()),
         }
+    }
+
+    /// The stories pages set up as `page` show.
+    pub fn shown_mut(&mut self, page: &PageSetup) -> impl Iterator<Item = &mut Story> {
+        let first = self.first.as_mut().filter(|_| page.title_page);
+        let even = self.even.as_mut().filter(|_| page.even_and_odd);
+        self.default.iter_mut().chain(first).chain(even)
     }
 
     pub fn is_empty(&self) -> bool {
@@ -152,6 +173,8 @@ impl Default for PageSetup {
             margin_bottom: 72.0,
             margin_left: 90.0,
             header_distance: 36.0,
+            exact_top: false,
+            exact_bottom: false,
             footer_distance: 36.0,
             title_page: false,
             even_and_odd: false,
