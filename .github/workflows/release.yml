@@ -172,7 +172,7 @@ jobs:
         shell: bash
         working-directory: bindings/java
       - if: ${{ !matrix.cross }}
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
@@ -198,7 +198,7 @@ jobs:
           merge-multiple: true
       - run: find bindings/java/native -type f | sort && test "$(find bindings/java/native -type f | wc -l)" -eq 5
       # Java 8, the floor the jar promises; the tests run on the packed jar's classes.
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "8"
