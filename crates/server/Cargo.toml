@@ -26,7 +26,7 @@ bloomcast-ooxml.workspace = true
 # Job ids; the version zip already brings in.
 getrandom = "0.4.4"
 # Returns freed memory to the system; glibc kept ~540 MB after large PDFs.
-mimalloc = { version = "0.1.52", default-features = false }
+mimalloc = { version = "3.7.3", default-features = false }
 reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
