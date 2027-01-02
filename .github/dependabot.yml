@@ -8,6 +8,11 @@ updates:
     schedule: {interval: weekly}
     groups:
       cargo: {patterns: ["*"]}
+    ignore:
+      # Keeps ~70% more memory after large PDFs (docs/en/testing.md, Benchmarks).
+      # Only this version: measure the next one again.
+      - dependency-name: mimalloc
+        versions: ["3.7.3"]
   - package-ecosystem: github-actions
     directory: /
     schedule: {interval: weekly}

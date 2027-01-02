@@ -108,4 +108,16 @@ Through Typst the server is bound by its CPUs (one conversion per CPU); LibreOff
 - glibc kept freed memory for good: after large tables, 2,000 more small PDFs still left 585 MB. With mimalloc it goes back to the system as work continues (211 MB after the same small PDFs), and the server is faster on every case, so the server uses mimalloc since 0.1.0-alpha.6.
 - Where memory is tight (a container limited to 1 GB or less), set `MIMALLOC_PURGE_DELAY=0`: memory is returned at once (145–340 MB after large tables), for 10–20% less throughput on large documents.
 
+**mimalloc 0.1.52 against 3.7.3** (2027-01-02, same VM and method, 6 s per case, mean of three alternating runs; the crates bundle mimalloc 3.3.2 and 3.7.3):
+
+| What | 0.1.52 (in use) | 3.7.3 |
+|---|---|---|
+| 1,000-row table → PDF (Typst), 4 clients | 27.8 req/s | 29.6 req/s |
+| Peak memory | 1,203 MB | 1,013 MB |
+| Memory kept after 2,000 small PDFs | 475 MB | 820 MB |
+| Memory kept after 10,000 more | 411 MB | 701 MB |
+
+- Small PDFs run at the same speed (within 2%). With `MIMALLOC_PURGE_DELAY=0` (two runs each), 3.7.3 prints the large table 19% faster with a lower peak (558 MB against 752 MB), but invoices are 13% slower as PDF and 16% slower as DOCX.
+- The server stays on 0.1.52, since returning memory is why it uses mimalloc. Dependabot skips 3.7.3 only; measure the next version the same way.
+
 The Node and Python bindings render as fast as Rust (same code; the call costs microseconds), and run renders in parallel (`renderAsync`; Python releases the GIL). Server numbers include HTTP, JSON and base64; each request is rendered, nothing is cached but the compiled template.

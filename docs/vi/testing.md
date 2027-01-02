@@ -108,4 +108,16 @@ Qua Typst, server bị giới hạn bởi số CPU (mỗi CPU một lần chuy�
 - glibc giữ luôn bộ nhớ đã giải phóng: sau bảng lớn, chạy thêm 2.000 PDF nhỏ vẫn còn 585 MB. Với mimalloc, bộ nhớ trả lại hệ thống khi server tiếp tục làm việc (211 MB sau cùng số PDF nhỏ đó), và server nhanh hơn ở mọi bài, nên từ 0.1.0-alpha.6 server dùng mimalloc.
 - Khi RAM hạn chế (container giới hạn 1 GB trở xuống), đặt `MIMALLOC_PURGE_DELAY=0`: bộ nhớ được trả ngay (145–340 MB sau bảng lớn), đổi lại throughput giảm 10–20% với tài liệu lớn.
 
+**mimalloc 0.1.52 so với 3.7.3** (2027-01-02, cùng máy ảo và cách đo, mỗi bài 6 giây, trung bình ba lượt chạy xen kẽ; hai gói này chứa mimalloc 3.3.2 và 3.7.3):
+
+| Việc | 0.1.52 (đang dùng) | 3.7.3 |
+|---|---|---|
+| Bảng 1.000 dòng → PDF (Typst), 4 client | 27,8 req/s | 29,6 req/s |
+| Bộ nhớ cao nhất | 1.203 MB | 1.013 MB |
+| Bộ nhớ còn giữ sau 2.000 PDF nhỏ | 475 MB | 820 MB |
+| Bộ nhớ còn giữ sau 10.000 PDF nữa | 411 MB | 701 MB |
+
+- PDF nhỏ chạy nhanh như nhau (chênh trong 2%). Với `MIMALLOC_PURGE_DELAY=0` (mỗi bản hai lượt), 3.7.3 in bảng lớn nhanh hơn 19% và có đỉnh bộ nhớ thấp hơn (558 MB so với 752 MB), nhưng hóa đơn ra PDF chậm hơn 13% và ra DOCX chậm hơn 16%.
+- Server giữ bản 0.1.52, vì trả lại bộ nhớ chính là lý do dùng mimalloc. Dependabot chỉ bỏ qua bản 3.7.3; bản kế tiếp cần đo lại theo cùng cách.
+
 Binding Node và Python render nhanh ngang Rust (cùng một code; mỗi lần gọi tốn vài micro giây), và chạy song song được (`renderAsync`; Python nhả GIL). Số của server gồm cả HTTP, JSON và base64; mọi request đều được render, chỉ template đã compile là được cache.
