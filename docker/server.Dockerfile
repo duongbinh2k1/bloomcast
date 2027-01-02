@@ -1,6 +1,6 @@
 # bloomcast-server. Build from the repository root:
 #   docker build -f docker/server.Dockerfile -t bloomcast-server .
-FROM rust:1.100-slim-bookworm AS build
+FROM rust:1.101-slim-bookworm AS build
 WORKDIR /src
 COPY . .
 RUN cargo build --release --locked -p bloomcast-server
