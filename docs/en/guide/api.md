@@ -96,7 +96,7 @@ The same engine in five languages, with the same API and byte-identical output. 
 
 | Language | Install |
 |---|---|
-| Rust | `cargo add bloomcast-core@0.1.0-alpha.6` |
+| Rust | `cargo add bloomcast-core@0.1.0-alpha.7` |
 | Node 22+ | `npm install @bloomcast/node@next` |
 | Python 3.10+ | `pip install --pre bloomcast` |
 | Java 8+ | the jar from the [GitHub release](https://github.com/duongbinh2k1/bloomcast/releases), below |
@@ -106,7 +106,7 @@ The same engine in five languages, with the same API and byte-identical output. 
 The engine itself, [`bloomcast-core`](https://crates.io/crates/bloomcast-core) on crates.io:
 ```toml
 [dependencies]
-bloomcast-core = "0.1.0-alpha.6"
+bloomcast-core = "0.1.0-alpha.7"
 serde_json = "1"
 ```
 ```rust

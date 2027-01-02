@@ -96,7 +96,7 @@ Cùng một engine cho năm ngôn ngữ, cùng API và kết quả giống hệt
 
 | Ngôn ngữ | Cài đặt |
 |---|---|
-| Rust | `cargo add bloomcast-core@0.1.0-alpha.6` |
+| Rust | `cargo add bloomcast-core@0.1.0-alpha.7` |
 | Node 22+ | `npm install @bloomcast/node@next` |
 | Python 3.10+ | `pip install --pre bloomcast` |
 | Java 8+ | jar trong [bản phát hành trên GitHub](https://github.com/duongbinh2k1/bloomcast/releases), bên dưới |
@@ -106,7 +106,7 @@ Cùng một engine cho năm ngôn ngữ, cùng API và kết quả giống hệt
 Chính engine, [`bloomcast-core`](https://crates.io/crates/bloomcast-core) trên crates.io:
 ```toml
 [dependencies]
-bloomcast-core = "0.1.0-alpha.6"
+bloomcast-core = "0.1.0-alpha.7"
 serde_json = "1"
 ```
 ```rust

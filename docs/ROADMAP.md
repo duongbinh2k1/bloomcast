@@ -37,7 +37,7 @@ Where Bloomcast stands and what comes next. Decisions already taken are in [`adr
 
 ## Next
 
-- [ ] **First release.** Name checked free and held on npm (org `bloomcast`); `0.1.0-alpha.4` published the wheels to PyPI, which holds that name (gate G4); `0.1.0-alpha.5` adds `@bloomcast/node` on npm (one package with every platform's prebuild, published by trusted publishing after the first version); `0.1.0-alpha.6` brings charts in the Typst backend and the server on mimalloc, and puts the six crates on crates.io (published by trusted publishing from the next tag). Still to do: tag v0.1.0.
+- [ ] **First release.** Name checked free and held on npm (org `bloomcast`); `0.1.0-alpha.4` published the wheels to PyPI, which holds that name (gate G4); `0.1.0-alpha.5` adds `@bloomcast/node` on npm (one package with every platform's prebuild, published by trusted publishing after the first version); `0.1.0-alpha.6` brings charts in the Typst backend and the server on mimalloc, and puts the six crates on crates.io (published by trusted publishing from the next tag); `0.1.0-alpha.7` prints more Word, Excel and PowerPoint files without LibreOffice (shapes, floating tables, tall headers, table styles, array formulas) and hardens the server. Still to do: tag v0.1.0.
 - [ ] **Word reference PDFs** for every fixture, so the fidelity report can score both backends against Word in CI and be published on the docs site.
 - [ ] Vietnamese sample templates (contract, invoice, official letter) built from scratch.
 - [ ] Host image resolvers and formatters from JavaScript and Python.

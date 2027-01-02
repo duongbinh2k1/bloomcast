@@ -4,7 +4,7 @@ All notable changes to this project. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.1.0-alpha.7] — 2027-01-02
 
 ### Security
 - Server: refuses to start with `BLOOMCAST_TEMPLATE_DIR` set and no `BLOOMCAST_API_KEY` unless `BLOOMCAST_ALLOW_ANONYMOUS=1`; `docker/compose.yaml` now listens on `127.0.0.1:8080` and sets that flag for local use.
