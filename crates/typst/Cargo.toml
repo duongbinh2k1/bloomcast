@@ -35,7 +35,7 @@ criterion.workspace = true
 typst-assets = { version = "=0.15.1", features = ["fonts"] }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 # The server's allocator, for the `topdf` example's timings.
-mimalloc = { version = "0.1.52", default-features = false }
+mimalloc = { version = "3.7.3", default-features = false }
 
 [[bench]]
 name = "pdf"
