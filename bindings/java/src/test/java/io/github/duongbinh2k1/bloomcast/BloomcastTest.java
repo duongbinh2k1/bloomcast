@@ -3,6 +3,7 @@ package io.github.duongbinh2k1.bloomcast;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -10,6 +11,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -227,6 +230,22 @@ class BloomcastTest {
         template.close();
         template.close();
         assertThrows(IllegalStateException.class, template::render);
+    }
+
+    /** An application server can hold a second copy of the library in the thread's class loader. */
+    @Test
+    void exceptionsComeFromTheCallersClassLoader() throws Exception {
+        URL classes = BloomcastException.class.getProtectionDomain().getCodeSource().getLocation();
+        Thread thread = Thread.currentThread();
+        ClassLoader before = thread.getContextClassLoader();
+        try (URLClassLoader other = new URLClassLoader(new URL[] {classes}, null);
+                Engine engine = new Engine()) {
+            assertNotSame(BloomcastException.class, other.loadClass(BloomcastException.class.getName()));
+            thread.setContextClassLoader(other);
+            assertThrows(BloomcastException.class, () -> engine.compile(new byte[] {1, 2, 3}));
+        } finally {
+            thread.setContextClassLoader(before);
+        }
     }
 
     @Test

@@ -4,6 +4,11 @@ All notable changes to this project. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- Java binding: built on `jni` 0.22; the Java API is the same. Exceptions are still looked up through the class loader of the library, not the thread's, which a new test covers.
+
 ## [0.1.0-alpha.7] — 2027-01-02
 
 ### Security
